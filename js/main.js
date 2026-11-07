@@ -3,11 +3,14 @@ import { render } from "./render.js";
 import {
   applyStory,
   attackSeat,
+  cancelPlace,
+  confirmPlace,
   continueHaunt,
   createTable,
   endTurn,
   perform,
   rollSpeed,
+  rotatePlace,
   step,
 } from "./table.js";
 
@@ -37,7 +40,7 @@ function paint() {
 
 function runAi() {
   let guard = 8;
-  while (guard-- > 0 && app.table && !app.table.winner && !app.table.haunt.pause && app.table.phase !== "story") {
+  while (guard-- > 0 && app.table && !app.table.winner && !app.table.pendingPlace && !app.table.haunt.pause && app.table.phase !== "story") {
     const seat = app.table.seats[app.table.active];
     if (!seat || seat.control !== "ai") break;
     playAiTurn(app.table);
@@ -113,7 +116,10 @@ function onClick(event) {
   }
   const seat = app.table.seats[app.table.active];
   if (seat?.control !== "human" && action !== "restart") return;
-  if (action === "roll") apply(rollSpeed(app.table));
+  if (action === "rotate") apply(rotatePlace(app.table, Number(trigger.dataset.turns)));
+  else if (action === "confirm") apply(confirmPlace(app.table));
+  else if (action === "cancel-place") apply(cancelPlace(app.table));
+  else if (action === "roll") apply(rollSpeed(app.table));
   else if (action === "end") apply(endTurn(app.table));
   else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
   else if (action === "attack") apply(attackSeat(app.table, trigger.dataset.seat));

@@ -49,6 +49,10 @@ export function playAiTurn(state, rng = Math.random) {
       endTurn(state);
       return;
     }
-    perform(state, action, rng);
+    const result = perform(state, action, rng);
+    if (!result?.ok) {
+      endTurn(state);
+      return;
+    }
   }
 }

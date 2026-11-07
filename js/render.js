@@ -1,11 +1,14 @@
 import { HEROES, passiveForHero } from "./heroes.js";
 import { STORIES } from "./stories.js";
+import { SHAPES, edgeDir, hasExit, pathArt } from "./paths.js";
 import { symbolSrc } from "./symbols.js";
 import {
   OMEN_THRESHOLD,
   REALM_META,
   TABLE_CARDS,
+  findCell,
   legalMoves,
+  placementConnects,
   publicTraitor,
 } from "./table.js";
 
@@ -110,6 +113,7 @@ function table(app) {
       ]),
       omen(state),
       h("p", { class: "turn" }, [turnLabel(state, seat)]),
+      shapeLegend(),
       h("div", { class: "top-actions" }, [
         h("button", { type: "button", class: "ghost", "data-action": "fullscreen" }, ["全螢幕"]),
         h("button", { type: "button", class: "ghost", "data-action": "restart" }, ["返回碼頭"]),
@@ -136,6 +140,7 @@ function table(app) {
         h("p", { class: "speed" }, [state.dice ? `骰面 ${state.dice} · 速度 ${seat.speed}` : "尚未擲骰"]),
       ]),
     ]),
+    state.pendingPlace ? placeModal(state) : null,
     state.phase === "story" ? storyModal(state) : null,
     state.haunt.pause && !state.winner ? hauntModal(state) : null,
     state.winner ? winModal(state) : null,
@@ -152,12 +157,13 @@ function turnLabel(state, seat) {
 function hintFor(state, human) {
   if (state.winner === "loyal") return "忠魂擊倒了所有叛徒。";
   if (state.winner === "traitor") return "叛徒達成了他們的目標。";
+  if (state.pendingPlace) return "新板塊未落地。自己轉方向，路對路先確認。";
   if (state.phase === "story") return "這則故事要你選一條路。";
   if (!human) return "電腦正在沿陸地行動。";
   if (state.phase === "roll") return "先擲骰。點數是速度。";
   if (state.haunt.revealed) return "作祟已現。攻擊相鄰的對立面，或走到目標。";
   if (seatSpeed(state) <= 0) return "速度用完了。結束這一回合。";
-  return "點亮邊的陸地。海洋踏不了。只有站在門上才能進另一界。";
+  return "沿路走。開新板塊要自己轉方向。海洋踏不了。跨界只能從門上過去。";
 }
 
 function seatSpeed(state) {
@@ -179,8 +185,10 @@ function realmPanel(state, realm, moves) {
   const realmCells = state.cells.filter((cell) => cell.realm === realm);
   const cells = realmCells.filter((cell) => {
     if (cell.revealed) return true;
-    return realmCells.some((other) => other.revealed && other.terrain === "land"
-      && Math.abs(other.x - cell.x) + Math.abs(other.y - cell.y) === 1);
+    return realmCells.some((other) => {
+      const dir = edgeDir(other, cell);
+      return Boolean(dir && hasExit(other, dir));
+    });
   });
   const xs = cells.map((cell) => cell.x);
   const ys = cells.map((cell) => cell.y);
@@ -188,20 +196,23 @@ function realmPanel(state, realm, moves) {
   const minY = Math.min(...ys);
   const cols = Math.max(...xs) - minX + 1;
   const buttons = cells.map((cell) => {
+    const pending = state.pendingPlace?.realm === cell.realm && state.pendingPlace?.x === cell.x && state.pendingPlace?.y === cell.y;
+    const spin = pending ? state.pendingPlace.rotation : (cell.rotation || 0);
+    const showArt = cell.revealed || pending;
     const legal = moves.some((move) => move.realm === cell.realm && move.x === cell.x && move.y === cell.y);
     const here = state.seats.filter((seat) => !seat.defeated && seat.realm === cell.realm && seat.x === cell.x && seat.y === cell.y);
     const foes = state.foes.filter((foe) => foe.hp > 0 && foe.realm === cell.realm && foe.x === cell.x && foe.y === cell.y);
     return h("button", {
       type: "button",
-      class: `cell realm-${realm}${cell.terrain === "sea" ? " is-sea" : ""}${cell.role === "gate" ? " is-gate" : ""}${cell.role === "start" ? " is-start" : ""}${legal ? " is-legal" : ""}${cell.revealed ? "" : " is-hidden"}`,
+      class: `cell realm-${realm}${cell.terrain === "sea" ? " is-sea" : ""}${cell.role === "gate" ? " is-gate" : ""}${cell.role === "start" ? " is-start" : ""}${legal ? " is-legal" : ""}${showArt ? "" : " is-hidden"}${pending ? " is-pending" : ""}`,
       style: `grid-column:${cell.x - minX + 1};grid-row:${cell.y - minY + 1}`,
       "data-action": "step",
       "data-realm": cell.realm,
       "data-x": cell.x,
       "data-y": cell.y,
-      "aria-label": `${REALM_META[realm].name}${cell.terrain === "sea" ? "海洋" : "陸地"}${cell.role === "gate" ? "，門" : ""}${cell.role === "start" ? "，起點" : ""}`,
+      "aria-label": `${REALM_META[realm].name}${cell.terrain === "sea" ? "海洋" : cell.shape ? SHAPES[cell.shape].name : "陸地"}${cell.role === "gate" ? "，門" : ""}`,
     }, [
-      cell.revealed ? h("img", { class: "art", src: cell.art, alt: "" }) : h("span", { class: "veil" }, [cell.role === "gate" ? "門" : ""]),
+      showArt ? h("img", { class: "art", src: cell.art, alt: "", style: `--spin:${spin}deg` }) : h("span", { class: "veil" }, [cell.role === "gate" ? "門" : ""]),
       cell.revealed ? h("img", { class: "sigil", src: symbolSrc(cell.symbol, realm === "hell" ? "#e7b2a4" : "#e6c56a"), alt: "" }) : null,
       h("span", { class: "tokens" }, [
         ...here.map((seat) => h("i", { style: `background:${seat.color}` }, [seat.token])),
@@ -301,6 +312,43 @@ function hauntModal(state) {
         h("figcaption", {}, [seat.name]),
       ]))),
       h("button", { type: "button", class: "go", "data-action": "continue" }, ["開始對抗"]),
+    ]),
+  ]);
+}
+
+function shapeLegend() {
+  return h("div", { class: "shape-legend", "aria-label": "路形" }, ["straight", "corner", "fork", "dead", "cross"].map((id) => h("figure", {}, [
+    h("img", { src: pathArt("mortal", id), alt: "" }),
+    h("figcaption", {}, [SHAPES[id].name]),
+  ])));
+}
+
+function placeModal(state) {
+  const pending = state.pendingPlace;
+  const cell = findCell(state, pending.realm, pending.x, pending.y);
+  const shape = SHAPES[cell.shape];
+  const connects = placementConnects(state);
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story placer" }, [
+      h("p", { class: "eyebrow" }, ["放置方向"]),
+      h("h2", {}, [shape.name]),
+      h("p", { class: "story-text" }, ["轉到路對住你嚟嗰一邊，先確認落地。遊戲不會幫你轉。"]),
+      h("img", {
+        class: "place-art",
+        src: cell.art,
+        alt: "",
+        style: `--spin:${pending.rotation}deg`,
+      }),
+      h("p", { class: "spin-read" }, [`${pending.rotation}°`]),
+      h("div", { class: "spin-row" }, [
+        h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": -1 }, ["左轉 90°"]),
+        h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": 1 }, ["右轉 90°"]),
+      ]),
+      h("p", { class: connects ? "fit ok" : "fit bad" }, [connects ? "呢個方向接得上。" : "呢個方向入口冇路。"]),
+      h("div", { class: "spin-row" }, [
+        h("button", { type: "button", class: "go", "data-action": "confirm" }, ["確認落地"]),
+        h("button", { type: "button", class: "ghost", "data-action": "cancel-place" }, ["取消"]),
+      ]),
     ]),
   ]);
 }

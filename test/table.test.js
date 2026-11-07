@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HEROES } from "../js/heroes.js";
+import { SHAPES, exitsAt, hasExit, pathsConnect } from "../js/paths.js";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -9,10 +10,12 @@ import {
   applyStory,
   attackSeat,
   canCrossSea,
+  confirmPlace,
   createTable,
   findCell,
   publicTraitor,
   rollSpeed,
+  rotatePlace,
   step,
   traitorCount,
 } from "../js/table.js";
@@ -27,6 +30,16 @@ function acting(state, index, speed = 6) {
   state.phase = "act";
   state.seats[index].speed = speed;
   state.seats[index].defeated = false;
+}
+
+function lay(state, realm, x, y, rotation, rng = () => 0.2) {
+  const begun = step(state, realm, x, y);
+  assert.equal(begun.pending, true);
+  assert.equal(state.pendingPlace.rotation, 0);
+  assert.equal(findCell(state, realm, x, y).revealed, false);
+  const turns = (((rotation % 360) + 360) % 360) / 90;
+  for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
+  return confirmPlace(state, rng);
 }
 
 test("four to six seats can share a realm, and traitors stay hidden", () => {
@@ -68,14 +81,20 @@ test("only a gate crosses realms, and the sea hook stays shut", () => {
   assert.equal(state.seats[0].y, 0);
 
   assert.equal(step(state, "heaven", 0, 0).ok, false);
-  const opened = step(state, "mortal", 1, 0, () => 0.2);
-  assert.equal(opened.ok, true);
+  const opened = step(state, "mortal", 1, 0);
+  assert.equal(opened.pending, true);
+  assert.equal(confirmPlace(state, () => 0.2).ok, false);
+  assert.equal(findCell(state, "mortal", 1, 0).revealed, false);
+  rotatePlace(state, 1);
+  assert.equal(confirmPlace(state, () => 0.2).ok, true);
   assert.equal(findCell(state, "mortal", 1, 0).role, "gate");
-  assert.equal(findCell(state, "mortal", 1, 0).revealed, true);
+  assert.equal(findCell(state, "mortal", 1, 0).rotation, 90);
   assert.equal(state.seats[0].realm, "mortal");
 
-  const crossed = step(state, "heaven", 1, 0, () => 0.2);
-  assert.equal(crossed.ok, true);
+  const crossed = step(state, "heaven", 1, 0);
+  assert.equal(crossed.pending, true);
+  assert.equal(findCell(state, "heaven", 1, 0).revealed, false);
+  assert.equal(confirmPlace(state, () => 0.2).ok, true);
   assert.equal(state.seats[0].realm, "heaven");
   assert.equal(state.seats[0].x, 1);
   assert.equal(findCell(state, "heaven", 1, 0).revealed, true);
@@ -94,18 +113,18 @@ test("three curses reveal every traitor and open the fight", () => {
   assert.equal(state.haunt.revealed, false);
 
   acting(state, 2, 3);
-  assert.equal(step(state, "heaven", -1, 0, () => 0.1).ok, true);
+  assert.equal(lay(state, "heaven", -1, 0, 90, () => 0.1).ok, true);
   assert.equal(TABLE_CARDS[state.lastCard].kind, "curse");
   assert.equal(state.omen, 1);
   assert.equal(state.haunt.revealed, false);
 
   acting(state, 3, 3);
-  assert.equal(step(state, "hell", 1, 0, () => 0.1).ok, true);
+  assert.equal(lay(state, "hell", 1, 0, 90, () => 0.1).ok, true);
   assert.equal(state.omen, 2);
   assert.equal(publicTraitor(state, state.seats[3]), null);
 
   acting(state, 0, 3);
-  assert.equal(step(state, "mortal", 1, 0, () => 0.1).ok, true);
+  assert.equal(lay(state, "mortal", 1, 0, 90, () => 0.1).ok, true);
   assert.equal(state.omen, OMEN_THRESHOLD);
   assert.equal(state.haunt.revealed, true);
   assert.equal(state.phase === "act" || state.phase === "over", true);
@@ -117,7 +136,7 @@ test("three curses reveal every traitor and open the fight", () => {
 test("an event roll can open the homecoming, and a miss does not", () => {
   const opened = createTable({ seats: seats(4), rng: () => 0.2 });
   acting(opened, 0, 3);
-  assert.equal(step(opened, "mortal", 0, -1, () => 0.9).ok, true);
+  assert.equal(lay(opened, "mortal", 0, -1, 180, () => 0.9).ok, true);
   assert.equal(opened.phase, "story");
   assert.equal(opened.pendingStory, "odyssey");
   const hp = opened.seats[0].hp;
@@ -128,17 +147,49 @@ test("an event roll can open the homecoming, and a miss does not", () => {
 
   const missed = createTable({ seats: seats(4), rng: () => 0.2 });
   acting(missed, 0, 3);
-  assert.equal(step(missed, "mortal", 0, -1, () => 0).ok, true);
+  assert.equal(lay(missed, "mortal", 0, -1, 180, () => 0).ok, true);
   assert.equal(missed.phase, "act");
   assert.equal(missed.pendingStory, null);
 
   const fight = createTable({ seats: seats(4), rng: () => 0.2 });
   acting(fight, 0, 4);
-  step(fight, "mortal", 0, -1, () => 0.5);
+  lay(fight, "mortal", 0, -1, 180, () => 0.5);
   applyStory(fight, "strait");
   assert.equal(fight.foes[0].name, "海峽巨影");
   fight.seats[0].speed = 1;
   fight.phase = "act";
   const struck = attackSeat(fight, "nope");
   assert.equal(struck.ok, false);
+});
+
+test("road shapes rotate in quarter turns and only join path to path", () => {
+  assert.deepEqual([...exitsAt("straight", 0)].sort(), ["n", "s"]);
+  assert.deepEqual([...exitsAt("straight", 90)].sort(), ["e", "w"]);
+  assert.deepEqual([...exitsAt("corner", 0)].sort(), ["e", "n"]);
+  assert.deepEqual([...exitsAt("fork", 0)].sort(), ["e", "n", "w"]);
+  assert.deepEqual(exitsAt("dead", 0), ["n"]);
+  assert.deepEqual(exitsAt("dead", 180), ["s"]);
+  assert.equal(exitsAt("cross", 0).length, 4);
+  assert.equal(SHAPES.dead.name, "掘頭");
+  assert.equal(SHAPES.fork.name, "分叉");
+
+  const state = createTable({ seats: seats(4), rng: () => 0.3 });
+  const start = findCell(state, "mortal", 0, 0);
+  assert.equal(start.shape, "fork");
+  assert.equal(hasExit(start, "n"), true);
+  assert.equal(hasExit(start, "s"), false);
+  acting(state, 0, 4);
+  assert.equal(step(state, "mortal", 0, -1).pending, true);
+  assert.equal(confirmPlace(state, () => 0).ok, false);
+  assert.equal(findCell(state, "mortal", 0, -1).revealed, false);
+  assert.equal(state.seats[0].y, 0);
+  rotatePlace(state, 2);
+  assert.equal(confirmPlace(state, () => 0).ok, true);
+  const tile = findCell(state, "mortal", 0, -1);
+  assert.equal(tile.shape, "dead");
+  assert.equal(tile.rotation, 180);
+  assert.equal(pathsConnect(start, tile), true);
+  assert.equal(hasExit(tile, "n"), false);
+  assert.equal(step(state, "mortal", 0, 0).ok, true);
+  assert.equal(state.seats[0].y, 0);
 });
