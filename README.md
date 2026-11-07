@@ -4,12 +4,14 @@
 
 ## 這一版
 
-- 碼頭上選英雄，不選故事。四位英雄各自綁著原有血脈被動：赫拉克勒斯（凡人）、珀爾修斯（半人神）、宙斯（神）、哈迪斯（惡魔）。
-- 海圖分三帶：上方天界、中央人界、下方地獄。每種板塊是陸地或海洋。只能沿相連的陸地移動和揭開；海洋是阻隔。
-- 板塊不標地名。左下角印記決定抽到哪張探索牌，不是抽牌堆最上面那張。
-- 板塊有天界的雲壇、神殿、雲峰、天海；人界的要塞、海岸、平原、城邦、島嶼、橄欖林、港灣、滄海；地獄的迷宮、冥界門、遺址、冥河。
-- 故事主要由事件卡打開，不靠地塊編號。這一版第一張探索牌是「未熄的烽火」，會打開歸航的兩個選擇。斬怪、圍城、冥途三張事件只留資料，抽到時不會進入選擇。
-- 回合仍是：擲骰、揭開或移動、必要時攻擊、出一張牌、結束回合。牌庫與被動沿用上一版。
+本地可玩的垂直切片，四人到六人，缺席由電腦補上。聯機留到之後。
+
+- 碼頭選人數同角色。同一界可以坐在一起。赫拉克勒斯、珀爾修斯在人界，宙斯在天界，哈迪斯在地獄。血脈被動仍在。
+- 三界各有起點，也各有至少一道門。跨界只能站在門上走過去，不能從相鄰格子硬穿。
+- 海洋擋路。`canCrossSea` 是之後船或技能的入口，這一版不會發船。
+- 板塊不標地名。開發陸地時，左下角印記抽出同一印記的牌。
+- 牌分三類：道具（武器、防具）、事件（擲骰，有機會打開歸航）、詛咒（預兆。擲骰有賞有罰，累積到 3 觸發作祟）。
+- 開局身份保密。作祟時揭開至少一名叛徒；六人時兩名。忠魂要擊倒叛徒。叛徒要擊倒忠魂，或站上天界起點。
 
 名稱用的是公有領域的古典神話人物，不取現代作品裡的角色。
 
@@ -118,10 +120,14 @@ A warm, static Mediterranean-flavored tactics-and-cards game. Single-player and 
 
 ## This version
 
-- Choose a hero at the harbor, not a story. Heracles (mortal), Perseus (demigod), Zeus (deity), and Hades (demon) keep the passives already shipped.
-- The chart is three bands: heaven above, the mortal world on the starting row, hell below. Each tile is land or sea. Movement and expansion follow connected land. Sea is a barrier.
-- Tiles are not labeled with place names. The mark at the bottom left draws the matching exploration card.
-- Heaven has the cloud altar, temple, peak, and sky sea. The mortal band has the stronghold, coast, plain, city, island, grove, harbor, and ocean. Hell has the labyrinth, underworld gate, ruins, and Styx.
+A local vertical slice for four to six seats. Empty seats are filled by the computer. Online play is later.
+
+- Pick a count and a hero per seat. Two heroes may share a realm. Heracles and Perseus start in the mortal world, Zeus in heaven, Hades in hell.
+- Each realm has a start and at least one gate. Crossing realms happens only while standing on a gate.
+- Sea blocks movement. `canCrossSea` is the later hook for a ship or skill. This slice never grants one.
+- Tiles have no place names. Developing land draws the card with the same bottom-left mark.
+- Cards are items, events, and curses. An event may open the homecoming story. Curses are omens; at three, the haunt reveals at least one traitor.
+- Loyal seats win by defeating every traitor. Traitors win by defeating the loyal seats or by standing on heaven's start.
 - Stories open from event cards, not from a tile id. In this slice the first exploration card is the homecoming event, with two choices. The monster, siege, and underworld events are stubs and do not open a choice.
 - The turn is still roll, expand or move, fight if someone is there, play one card, end. The deck and passives are unchanged.
 

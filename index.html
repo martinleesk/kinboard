@@ -3,87 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#f3e6c8" />
-    <meta name="description" content="神裔棋盤：選英雄、揭開海圖、遇上歸航的故事。單人本地戰棋。" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#070b16" />
+    <meta name="description" content="神裔棋盤：四至六人，沿陸地開發三界，詛咒累積後揭開叛徒。" />
     <title>神裔棋盤 Kinboard</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%23f3e6c8' width='64' height='64' rx='12'/%3E%3Ccircle cx='32' cy='32' r='14' fill='%23a6843d'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%23070b16' width='64' height='64'/%3E%3Cpath d='M32 8l16 8v12c0 12-7 20-16 24C23 48 16 40 16 28V16z' fill='none' stroke='%23e6c56a' stroke-width='3'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./css/styles.css" />
   </head>
   <body>
-    <div id="hero-screen" class="hero-screen"></div>
-
-    <div id="match" class="tabletop" hidden>
-      <header class="mast">
-        <div>
-          <p class="eyebrow">Kinboard · 海圖戰役</p>
-          <h1>神裔棋盤</h1>
-        </div>
-        <p id="turn-label" class="turn-pill">第 1 回合</p>
-        <button class="btn btn-ghost" type="button" data-action="restart">返回碼頭</button>
-      </header>
-
-      <div class="table">
-        <section class="chart" aria-label="海圖">
-          <div class="chart-head">
-            <h2>三界海圖</h2>
-            <p>人界在中央。向上揭開天界，向下揭開地獄。只能沿相連的陸地前進，海洋是阻隔。板塊不標地名；左下角印記決定抽到哪張探索牌。</p>
-            <ul class="realm-legend">
-              <li class="realm-heaven">天界 · 上方</li>
-              <li class="realm-mortal">人界 · 中央</li>
-              <li class="realm-hell">地獄 · 下方</li>
-              <li class="realm-rule">海洋不能當路</li>
-            </ul>
-          </div>
-          <div id="map" class="map"></div>
-          <p id="hint" class="hint" aria-live="polite"></p>
-        </section>
-
-        <aside class="side" aria-label="英雄與手牌">
-          <div id="roster"></div>
-          <div id="next-tile" class="next-tile"></div>
-          <div class="dice-row">
-            <div id="dice-face" aria-live="polite"></div>
-            <p id="dice-caption">尚未擲骰</p>
-          </div>
-          <div class="actions">
-            <button id="roll-btn" class="btn btn-seal" type="button" data-action="roll">擲骰</button>
-            <button id="attack-btn" class="btn btn-ghost" type="button" data-action="attack">攻擊</button>
-            <button id="end-btn" class="btn btn-ghost" type="button" data-action="end">結束回合</button>
-          </div>
-        </aside>
-      </div>
-
-      <section class="hand-dock" aria-label="卡牌">
-        <div>
-          <h2 class="hand-title">探索牌</h2>
-          <div id="explore-stage" class="explore-stage"></div>
-        </div>
-        <div class="hand-col">
-          <h2 class="hand-title">手牌</h2>
-          <div id="hand" class="hand"></div>
-          <p id="discard-note" class="discard-note"></p>
-        </div>
-      </section>
-
-      <section class="log-panel" aria-label="航誌">
-        <h2>航誌</h2>
-        <ol id="log" class="log" aria-live="polite"></ol>
-      </section>
-    </div>
-
-    <div id="story" class="overlay" hidden></div>
-    <div id="overlay" class="overlay" hidden>
-      <div class="story-card">
-        <h2 id="overlay-title"></h2>
-        <p id="overlay-text"></p>
-        <button class="btn btn-seal" type="button" data-action="restart">再選一位英雄</button>
-      </div>
-    </div>
-    <noscript><p class="lede">需要開啟 JavaScript，才能出航。</p></noscript>
+    <div id="app"></div>
+    <noscript><p class="noscript">需要開啟 JavaScript，才能入局。</p></noscript>
     <script type="module" src="./js/main.js"></script>
   </body>
 </html>

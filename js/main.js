@@ -1,106 +1,124 @@
-import { endCampaignTurn, moveHero, placeTile, spawnFoe } from "./map.js";
+import { playAiTurn } from "./table-ai.js";
 import { render } from "./render.js";
-import { beginRoll, commitRoll, tryAttack, tryPlayCard } from "./rules.js";
-import { createCampaign } from "./state.js";
-import { applyStoryChoice } from "./stories.js";
+import {
+  applyStory,
+  attackSeat,
+  continueHaunt,
+  createTable,
+  endTurn,
+  perform,
+  rollSpeed,
+  step,
+} from "./table.js";
 
-let state = { phase: "hero" };
-let epoch = 0;
-const timers = [];
+const HERO_CYCLE = ["heracles", "perseus", "zeus", "hades"];
 
-function later(fn, ms) {
-  const token = epoch;
-  const id = setTimeout(() => {
-    if (token !== epoch) return;
-    fn();
-  }, ms);
-  timers.push(id);
-}
+let app = freshLobby();
 
-function invalidate() {
-  epoch += 1;
-  for (const id of timers) clearTimeout(id);
-  timers.length = 0;
-}
-
-function resetLog() {
-  const log = document.querySelector("#log");
-  if (!log) return;
-  log.replaceChildren();
-  log.dataset.count = "0";
+function freshLobby() {
+  return {
+    screen: "lobby",
+    count: 4,
+    selected: 0,
+    message: "",
+    seats: [
+      { control: "human", heroId: "heracles" },
+      { control: "ai", heroId: "perseus" },
+      { control: "ai", heroId: "zeus" },
+      { control: "ai", heroId: "hades" },
+    ],
+    table: null,
+  };
 }
 
 function paint() {
-  render(state);
+  render(app);
 }
 
-function applyResult(result) {
-  if (result && !result.ok) state.message = result.reason;
-  paint();
-}
-
-function onPick(heroId) {
-  invalidate();
-  state = createCampaign({ heroId });
-  resetLog();
-  paint();
-}
-
-function onRoll() {
-  const started = beginRoll(state);
-  if (!started.ok) {
-    applyResult(started);
-    return;
+function runAi() {
+  let guard = 8;
+  while (guard-- > 0 && app.table && !app.table.winner && !app.table.haunt.pause && app.table.phase !== "story") {
+    const seat = app.table.seats[app.table.active];
+    if (!seat || seat.control !== "ai") break;
+    playAiTurn(app.table);
   }
-  const face = 1 + Math.floor(Math.random() * 6);
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce) {
-    commitRoll(state, face);
-    paint();
-    return;
-  }
-  let ticks = 0;
-  const spin = () => {
-    ticks += 1;
-    state.dice = 1 + Math.floor(Math.random() * 6);
-    paint();
-    if (ticks < 8) later(spin, 70);
-    else {
-      commitRoll(state, face);
-      paint();
-    }
-  };
-  spin();
 }
 
-function onRestart() {
-  invalidate();
-  state = { phase: "hero" };
-  resetLog();
+function apply(result) {
+  if (result && result.ok === false) app.message = result.reason;
+  else app.message = "";
+  runAi();
   paint();
-}
-
-function onStory(choiceId) {
-  applyResult(applyStoryChoice(state, choiceId, spawnFoe));
 }
 
 function onClick(event) {
   const trigger = event.target.closest("[data-action]");
   if (!trigger || trigger.disabled) return;
   const action = trigger.dataset.action;
-  if (state.phase === "hero") {
-    if (action === "pick") onPick(trigger.dataset.hero);
+  if (action === "count") {
+    const count = Number(trigger.dataset.count);
+    app.count = count;
+    while (app.seats.length < count) {
+      app.seats.push({ control: "ai", heroId: HERO_CYCLE[app.seats.length % HERO_CYCLE.length] });
+    }
+    app.seats = app.seats.slice(0, count);
+    if (app.selected >= count) app.selected = count - 1;
+    paint();
     return;
   }
-  if (action === "pick") return;
-  if (action === "roll") onRoll();
-  else if (action === "attack") applyResult(tryAttack(state, "player"));
-  else if (action === "end") applyResult(endCampaignTurn(state));
-  else if (action === "restart") onRestart();
-  else if (action === "card") applyResult(tryPlayCard(state, trigger.dataset.card));
-  else if (action === "expand") applyResult(placeTile(state, Number(trigger.dataset.x), Number(trigger.dataset.y)));
-  else if (action === "move") applyResult(moveHero(state, Number(trigger.dataset.x), Number(trigger.dataset.y)));
-  else if (action === "story") onStory(trigger.dataset.choice);
+  if (action === "select-seat") {
+    app.selected = Number(trigger.dataset.seat);
+    paint();
+    return;
+  }
+  if (action === "control") {
+    const seat = app.seats[Number(trigger.dataset.seat)];
+    seat.control = seat.control === "human" ? "ai" : "human";
+    paint();
+    return;
+  }
+  if (action === "pick") {
+    app.seats[app.selected].heroId = trigger.dataset.hero;
+    paint();
+    return;
+  }
+  if (action === "start") {
+    if (!app.seats.some((seat) => seat.control === "human")) {
+      app.message = "至少留一位人手。其餘由電腦補上。";
+      paint();
+      return;
+    }
+    app.table = createTable({ seats: app.seats });
+    app.screen = "table";
+    app.message = "";
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    runAi();
+    paint();
+    return;
+  }
+  if (action === "fullscreen") {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+    return;
+  }
+  if (action === "restart") {
+    app = freshLobby();
+    paint();
+    return;
+  }
+  if (!app.table) return;
+  if (action === "continue") {
+    apply(continueHaunt(app.table));
+    return;
+  }
+  const seat = app.table.seats[app.table.active];
+  if (seat?.control !== "human" && action !== "restart") return;
+  if (action === "roll") apply(rollSpeed(app.table));
+  else if (action === "end") apply(endTurn(app.table));
+  else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
+  else if (action === "attack") apply(attackSeat(app.table, trigger.dataset.seat));
+  else if (action === "attack-foe") apply(perform(app.table, { type: "attack-foe", foeId: trigger.dataset.foe }));
+  else if (action === "story") apply(applyStory(app.table, trigger.dataset.choice));
 }
 
 document.addEventListener("click", onClick);
