@@ -288,9 +288,10 @@ function renderStory(state) {
   const story = STORIES[state.pendingStory];
   modal.hidden = false;
   modal.replaceChildren(h("div", { class: "story-card", role: "dialog", "aria-modal": "true" }, [
+    h("img", { class: "story-banner", src: "./assets/ui/story-beacon.jpg", alt: "" }),
     h("p", { class: "eyebrow" }, [story.myth]),
     h("h2", {}, [story.title]),
-    h("p", {}, [story.text]),
+    h("p", { class: "story-text" }, [story.text]),
     h("div", { class: "choice-row" }, story.choices.map((choice) => h("button", {
       type: "button",
       class: "choice",

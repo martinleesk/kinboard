@@ -9,7 +9,7 @@ export const HEROES = [
     epithet: "力士",
     token: "赫",
     raceId: "mortal",
-    portrait: "./assets/heroes/heracles.svg",
+    portrait: "./assets/heroes/heracles.jpg",
     blurb: "披著獅皮，把試煉當成回家的路。",
   },
   {
@@ -19,7 +19,7 @@ export const HEROES = [
     epithet: "斬怪者",
     token: "珀",
     raceId: "demigod",
-    portrait: "./assets/heroes/perseus.svg",
+    portrait: "./assets/heroes/perseus.jpg",
     blurb: "鏡盾與飛翼涼鞋還在，腳步比旁人多一步。",
   },
   {
@@ -29,7 +29,7 @@ export const HEROES = [
     epithet: "天父",
     token: "宙",
     raceId: "deity",
-    portrait: "./assets/heroes/zeus.svg",
+    portrait: "./assets/heroes/zeus.jpg",
     blurb: "雷霆在手。這一局的第一擊碰不到他。",
   },
   {
@@ -39,7 +39,7 @@ export const HEROES = [
     epithet: "冥主",
     token: "哈",
     raceId: "demon",
-    portrait: "./assets/heroes/hades.svg",
+    portrait: "./assets/heroes/hades.jpg",
     blurb: "冥府的主人。每一次打中，都取回一點生命。",
   },
 ];
