@@ -32,7 +32,7 @@ function h(tag, attrs = {}, children = []) {
 
 function raceLine(unit) {
   const race = RACES[unit.raceId];
-  return `${race.name}・被動「${race.passiveName}」尚未實作`;
+  return `${race.name}・${race.passiveName}：${race.hint}`;
 }
 
 function stepBucket(state) {
@@ -75,6 +75,16 @@ function dieFace(value) {
 }
 
 export function render(state) {
+  const setup = document.querySelector("#setup");
+  const match = document.querySelector("#match");
+  if (state.phase === "setup") {
+    setup.hidden = false;
+    match.hidden = true;
+    document.querySelector("#overlay").hidden = true;
+    return;
+  }
+  setup.hidden = true;
+  match.hidden = false;
   renderSteps(state);
   renderBoard(state);
   renderHint(state);
@@ -84,6 +94,28 @@ export function render(state) {
   renderHand(state);
   renderLog(state);
   renderOverlay(state);
+}
+
+export function renderRacePicker() {
+  const root = document.querySelector("#race-choices");
+  root.replaceChildren(
+    ...RACE_LIST.map((race) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: `card race-choice race-${race.id}`,
+          "data-action": "pick",
+          "data-race": race.id,
+        },
+        [
+          h("span", { class: "card-type" }, [race.name]),
+          h("span", { class: "card-name" }, [race.passiveName]),
+          h("span", { class: "card-text" }, [race.hint]),
+        ],
+      ),
+    ),
+  );
 }
 
 function renderSteps(state) {
@@ -157,8 +189,12 @@ function unitCard(state, id) {
   const active = (state.side === id && state.phase !== "over") || (state.winner === id);
   const extras = [];
   if (id === "player" && state.phase === "act") extras.push(`移動 ${state.mp}`);
+  if (id === "enemy" && state.phase === "enemy") extras.push(`移動 ${state.mp}`);
   if (unit.bonusAtk) extras.push(`攻擊加成 +${unit.bonusAtk}`);
   if (unit.guard) extras.push(`減傷 ${unit.guard}`);
+  if (unit.aegis) extras.push("第一擊抵消");
+  if (unit.reflect) extras.push(`反彈 ${unit.reflect}`);
+  if (id === "player" && state.moveLocked && state.phase === "act") extras.push("不能移動");
   const ratio = Math.max(0, Math.round((unit.hp / unit.maxHp) * 100));
 
   return h("article", { class: `unit-card ${id}${active ? " is-active" : ""}` }, [
@@ -209,7 +245,7 @@ function renderHand(state) {
   const hand = document.querySelector("#hand");
   const note = document.querySelector("#discard-note");
   if (state.hand.length === 0) {
-    hand.replaceChildren(h("p", { class: "empty-hand" }, ["手牌已空。抽牌尚未實作，打出的牌不會回來。"]));
+    hand.replaceChildren(h("p", { class: "empty-hand" }, ["手牌已空。下回合會從牌庫補牌。"]));
   } else {
     hand.replaceChildren(
       ...state.hand.map((id) => {
@@ -234,12 +270,7 @@ function renderHand(state) {
     );
   }
 
-  if (state.discarded.length === 0) {
-    note.textContent = "每回合限出一張。牌庫與抽牌還沒接上。";
-  } else {
-    const names = state.discarded.map((id) => CARDS[id].name).join("、");
-    note.textContent = `已打出：${names}。這些牌本局不會回到手牌。`;
-  }
+  note.textContent = `牌庫 ${state.deck.length}・棄牌 ${state.discarded.length}。每回合限出一張，下回合補到手牌三張。`;
 }
 
 function renderLog(state) {
@@ -274,24 +305,24 @@ function renderOverlay(state) {
     state.winner === "player" ? "哨衛倒下了" : "旅者倒下了";
   document.querySelector("#overlay-text").textContent =
     state.winner === "player"
-      ? "骨架回合是通的。神諭、牌庫與多人連線都還沒寫。"
-      : "維瑞克先打到你。下一局可以先舉盾，再靠近。";
+      ? "血脈和牌庫都已經算進這一局。可以換一種血脈再打。"
+      : "維瑞克先打到你。下一局可以選神，讓第一擊被抵消。";
 }
 
 export function renderCodex() {
   const root = document.querySelector("#codex-body");
   const races = h("ul", {}, RACE_LIST.map((race) =>
-    h("li", {}, [`${race.name}・${race.passiveName}（${race.hook}）：${race.hint}`]),
+    h("li", {}, [`${race.name}・${race.passiveName}：${race.hint}`]),
   ));
   const cards = h("ul", {}, CARD_LIST.map((card) =>
     h("li", {}, [`${card.typeLabel}・${card.name}：${card.text}`]),
   ));
   root.replaceChildren(
-    h("h3", {}, ["四種種族"]),
-    h("p", {}, ["這一局只用到半人神與惡魔。凡人與神留在資料裡，給之後的單位。"]),
+    h("h3", {}, ["四種血脈"]),
+    h("p", {}, ["開局自選。哨衛・維瑞克固定是惡魔，攻擊造成傷害時會吸血。"]),
     races,
-    h("h3", {}, ["三種卡牌"]),
-    h("p", {}, ["武器、防具、技能各一張樣卡。沒有牌庫。"]),
+    h("h3", {}, ["十二張牌"]),
+    h("p", {}, ["武器、防具、技能各四張。洗成牌庫，起手三張，每回合打出一張，下回合補回三張。棄牌用盡後會洗回牌庫。"]),
     cards,
   );
 }

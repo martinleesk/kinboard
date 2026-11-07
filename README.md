@@ -1,25 +1,36 @@
 # 神裔棋盤 Kinboard
 
-古地中海風格的戰棋＋卡牌，目前只是**可玩的空殼**。單人、本地、靜態網頁，之後才能長成可上架的產品。這一版沒有帳號、沒有後端、沒有付款。
+古地中海風格的戰棋＋卡牌。單人、本地、靜態網頁。沒有帳號、沒有後端、沒有付款。
+
+## 這一版
+
+- 開局選擇血脈。四種被動都會生效。
+- 十二張牌洗成牌庫，起手三張，每回合打出一張，下回合補回三張。棄牌在牌庫用盡時洗回。
+- 哨衛・維瑞克固定是惡魔，攻擊造成傷害時會吸血。
 
 名稱（阿斯托、維瑞克、神裔棋盤）是原創占位，用來避開現代作品的角色與商標。類型方向借用古典戰棋與神話題材，不引用受保護的原文或角色。
 
 ## 現在能玩什麼
 
-打開首頁就能走完一回合：
+首頁先選血脈，然後可以連打數回合：
 
-1. **擲骰**：一顆六面骰，點數等於移動點。
-2. **移動／攻擊**：點亮格，一次走一格。和哨衛上下左右相鄰時可攻擊（按鈕或直接點單位）。
-3. **出牌**：武器、防具、技能各一張樣卡，每回合最多打出一張。
-4. **結束回合**：哨衛會擲骰、朝你直線靠近，相鄰就攻擊。
+1. **擲骰**：一顆六面骰，點數等於移動點。半人神額外 +1。
+2. **移動／攻擊**：點亮格，一次走一格。和哨衛上下左右相鄰時可攻擊。
+3. **出牌**：手牌三張，每回合最多一張。武器、防具、技能各四張。
+4. **結束回合**：哨衛擲骰、直線靠近，相鄰就攻擊。若造成傷害，惡魔被動會讓它回復 1 點生命。下回合把手牌補回三張。
 
-起始位置隔一格，所以任何骰面都能在第一回合靠近並攻擊。生命歸零會結束這一局，可重新開始。
+血脈：
 
-尚未實作、只留資料或掛鉤：
+| 血脈 | 被動 | 時機 |
+| --- | --- | --- |
+| 凡人 | 擊倒對手時回復 2 點生命 | 擊倒 |
+| 半人神 | 自己的回合額外 1 點移動 | 回合開始 |
+| 神 | 本局第一次受到的傷害完全抵消 | 受傷 |
+| 惡魔 | 攻擊造成傷害時回復 1 點生命 | 攻擊 |
 
-- 種族：凡人、半人神、神、惡魔。被動會在回合開始、攻擊、受傷、擊倒時被呼叫，但效果是空的。
-- 地形（遺跡、林地）只是裝飾。
-- 沒有抽牌、牌庫、複數單位、存檔、連線。
+起始位置隔一格，所以任何骰面都能在第一回合靠近並攻擊。生命歸零會結束這一局。重新開始可以換血脈。
+
+還沒做的：地形效果、複數單位、存檔、連線。遺跡和林地仍是裝飾。
 
 ## 本地執行
 
@@ -65,8 +76,8 @@ css/styles.css      奶油色、可在手機上讀的介面
 js/main.js          畫面事件、骰子動畫、哨衛行動播放
 js/rules.js         回合規則
 js/ai.js            哨衛的直線假人
-js/cards.js         三種樣卡
-js/races.js         四種種族與空白被動
+js/cards.js         十二張牌與洗牌
+js/races.js         四種血脈與被動
 js/state.js         開局狀態
 js/render.js        畫面更新
 test/rules.test.js  回合規則測試
@@ -76,8 +87,7 @@ test/rules.test.js  回合規則測試
 
 ### MVP（仍是單人、本地）
 
-- 把四種種族的被動寫成真正效果。
-- 牌庫、抽牌、棄牌，以及更多原創卡。
+- 四種血脈的被動、十二張牌、抽牌與棄牌洗回，已經接上。
 - 地形開始影響移動或掩護。
 - 複數單位、勝敗以外的目標、本地存檔（`localStorage` 即可）。
 - 仍不加入帳號與伺服器。規則函式保持純資料輸入，方便以後搬到多人。
@@ -98,26 +108,37 @@ test/rules.test.js  回合規則測試
 
 # Kinboard
 
-A warm, static prototype of a Mediterranean-flavored tactics-and-cards game. This repository is a **playable shell**, not the shipped product. It is single-player and local. There are no accounts, no backend, and no payments.
+A warm, static Mediterranean-flavored tactics-and-cards game. Single-player and local. There are no accounts, no backend, and no payments.
+
+## This version
+
+- Pick a bloodline before the bout. All four passives are live.
+- Twelve cards are shuffled. You draw a hand of three, play one per turn, and refill to three on the next turn. An empty deck reshuffles the discard.
+- Warden Verek is a demon. Landing a hit heals him for 1.
 
 Names (Astor, Verek, Kinboard) are original placeholders so the prototype does not borrow characters or marks from modern works. The theme only borrows the genre: an ancient board, a die, and a few divine bloodlines.
 
 ## What you can play
 
-One round on the home page:
+Pick a bloodline, then play several turns:
 
-1. **Roll.** A d6. The face is your movement.
-2. **Move or attack.** Click a lit cell to step one square. Attack when you share an edge with the warden — use the button, or click the unit.
-3. **Play a card.** One sample weapon, armor, and skill. One card per turn.
-4. **End the turn.** The warden rolls, walks straight toward you, and strikes if it is adjacent.
+1. **Roll.** A d6. That is your movement. A demigod adds 1.
+2. **Move or attack.** Click a lit cell to step one square. Attack when you share an edge with the warden.
+3. **Play a card.** Hand of three, one card a turn. Four weapons, four armors, four skills.
+4. **End the turn.** The warden rolls, walks straight toward you, and strikes if adjacent. A damaging hit heals the demon by 1. Your next turn refills the hand to three.
 
-The two units start one square apart, so every roll can close and attack on turn one. At 0 HP the bout ends and you can restart.
+Bloodlines:
 
-Stubs only:
+| Bloodline | Passive | When |
+| --- | --- | --- |
+| Mortal | Heal 2 on a kill | Kill |
+| Demigod | +1 movement on your turn | Turn start |
+| Deity | The first hit you take this bout is negated | Damaged |
+| Demon | Heal 1 when your attack deals damage | Attack |
 
-- Races: mortal, demigod, deity, demon. Passive hooks run on turn start, attack, damage, and kill, and apply nothing.
-- Ruins and groves are decoration.
-- No draw pile, extra units, saves, or networking.
+The units start one square apart, so every roll can close and attack on turn one. At 0 HP the bout ends. Restart to pick a different bloodline.
+
+Still ahead: terrain rules, extra units, saves, and networking. Ruins and groves are still decoration.
 
 ## Run locally
 
@@ -160,8 +181,8 @@ css/styles.css      cream UI, readable on a phone
 js/main.js          input, die animation, warden playback
 js/rules.js         turn rules
 js/ai.js            straight-line dummy opponent
-js/cards.js         three sample cards
-js/races.js         four races and empty passives
+js/cards.js         twelve cards and shuffle
+js/races.js         four bloodlines and passives
 js/state.js         opening state
 js/render.js        DOM updates
 test/rules.test.js  rule tests
@@ -171,8 +192,7 @@ test/rules.test.js  rule tests
 
 ### MVP (still local, single-player)
 
-- Real passive effects for all four races.
-- A deck, draw, discard, and more original cards.
+- The four passives, the twelve-card deck, and discard recycling are in.
 - Terrain that changes movement or cover.
 - More units, goals beyond last one standing, and a `localStorage` save.
 - Still no accounts or server. Keep the rules as plain data in, plain data out, so multiplayer can reuse them.

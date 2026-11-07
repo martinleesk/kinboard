@@ -41,9 +41,11 @@ export function planEnemyActions(state, rng = Math.random) {
   const sim = structuredClone(state);
   const actions = [];
   const value = rollValue(rng);
-  actions.push({ type: "roll", value });
+  const bonus = sim.units.enemy.extraMove || 0;
+  actions.push({ type: "roll", value, bonus });
+  sim.units.enemy.extraMove = 0;
 
-  let mp = value;
+  let mp = value + bonus;
   const enemy = sim.units.enemy;
   const player = sim.units.player;
   let guard = 0;

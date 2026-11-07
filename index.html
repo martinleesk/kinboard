@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#f4efe4" />
     <meta
       name="description"
-      content="神裔棋盤 Kinboard：古地中海戰棋與卡牌的單人試玩骨架。擲骰、移動、攻擊、出牌、結束回合。"
+      content="神裔棋盤 Kinboard：選血脈、抽牌、擲骰、移動、攻擊。單人本地戰棋。"
     />
     <title>神裔棋盤 Kinboard</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23f4efe4' width='100' height='100'/%3E%3Ccircle cx='50' cy='50' r='28' fill='%238d3d2e'/%3E%3C/svg%3E" />
@@ -25,7 +25,7 @@
         <p class="eyebrow">Kinboard · 單人本地試玩</p>
         <h1>神裔棋盤</h1>
         <p class="lede">
-          一張還沒寫上神諭的戰棋。這一局只證明回合走得完：擲骰、移動或攻擊、打出一張牌、結束回合。哨衛會用最直的路回手。
+          先選一種血脈。手牌三張，從十二張牌裡抽。然後擲骰、移動或攻擊、打出一張牌、結束回合。哨衛是惡魔，攻擊會吸血。
         </p>
       </header>
       <svg class="meander" viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true">
@@ -37,7 +37,13 @@
         />
       </svg>
 
-      <div class="layout">
+      <section id="setup" class="panel setup">
+        <h2>選擇血脈</h2>
+        <p class="lede">四種被動都會在對局裡生效。哨衛・維瑞克固定是惡魔。重新開始可以換血脈。</p>
+        <div id="race-choices" class="race-grid"></div>
+      </section>
+
+      <div id="match" class="layout" hidden>
         <section class="panel board-col" aria-label="棋盤">
           <ol id="steps" class="steps"></ol>
           <div id="board" class="board"></div>
@@ -64,7 +70,7 @@
           <h2 class="hand-title">手牌</h2>
           <div id="hand" class="hand"></div>
           <p id="discard-note" class="discard-note"></p>
-          <p class="help">點亮格移動，一次一格。和哨衛上下左右相鄰時，可按攻擊，或直接點哨衛。每回合最多一張牌。</p>
+          <p class="help">點亮格移動，一次一格。和哨衛相鄰時可攻擊，或直接點哨衛。每回合最多一張牌，下回合補回三張。</p>
         </aside>
 
         <section class="panel log-block" aria-label="行動紀錄">
@@ -74,12 +80,12 @@
       </div>
 
       <details class="panel codex">
-        <summary>種族與卡牌占位</summary>
+        <summary>血脈與牌庫</summary>
         <div id="codex-body"></div>
       </details>
 
       <footer>
-        <p>本地單人骨架。沒有帳號、伺服器或付款。名稱是原創占位，不取用現代作品裡的角色。</p>
+        <p>本地單人。沒有帳號、伺服器或付款。名稱是原創占位，不取用現代作品裡的角色。</p>
       </footer>
     </div>
 
