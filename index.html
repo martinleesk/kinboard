@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" translate="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#f4efe4" />
+    <meta
+      name="description"
+      content="神裔棋盤 Kinboard：古地中海戰棋與卡牌的單人試玩骨架。擲骰、移動、攻擊、出牌、結束回合。"
+    />
+    <title>神裔棋盤 Kinboard</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23f4efe4' width='100' height='100'/%3E%3Ccircle cx='50' cy='50' r='28' fill='%238d3d2e'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <p class="eyebrow">Kinboard · 單人本地試玩</p>
+        <h1>神裔棋盤</h1>
+        <p class="lede">
+          一張還沒寫上神諭的戰棋。這一局只證明回合走得完：擲骰、移動或攻擊、打出一張牌、結束回合。哨衛會用最直的路回手。
+        </p>
+      </header>
+      <svg class="meander" viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          d="M0 8 H18 V3 H34 V8 H50 V13 H66 V8 H82 V3 H98 V8 H114 V13 H130 V8 H146 V3 H162 V8 H178 V13 H194 V8 H210 V3 H226 V8 H242 V13 H258 V8 H274 V3 H290 V8 H306 V13 H322 V8 H338 V3 H354 V8 H370 V13 H386 V8 H400"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+      </svg>
+
+      <div class="layout">
+        <section class="panel board-col" aria-label="棋盤">
+          <ol id="steps" class="steps"></ol>
+          <div id="board" class="board"></div>
+          <ul class="legend">
+            <li><span class="swatch plain"></span>沙地</li>
+            <li><span class="swatch ruin"></span>遺跡（裝飾）</li>
+            <li><span class="swatch grove"></span>林地（裝飾）</li>
+          </ul>
+          <p id="hint" class="hint" aria-live="polite">正在擺盤…</p>
+        </section>
+
+        <aside class="panel side-col" aria-label="回合操作">
+          <div id="units"></div>
+          <div class="dice-row">
+            <div id="dice-face" aria-live="polite"></div>
+            <p id="dice-caption">尚未擲骰</p>
+          </div>
+          <div class="actions">
+            <button id="roll-btn" class="btn btn-primary" type="button" data-action="roll">擲骰</button>
+            <button id="attack-btn" class="btn btn-ghost" type="button" data-action="attack">攻擊</button>
+            <button id="end-btn" class="btn btn-ghost" type="button" data-action="end">結束回合</button>
+            <button class="btn btn-ghost" type="button" data-action="restart">重新開始</button>
+          </div>
+          <h2 class="hand-title">手牌</h2>
+          <div id="hand" class="hand"></div>
+          <p id="discard-note" class="discard-note"></p>
+          <p class="help">點亮格移動，一次一格。和哨衛上下左右相鄰時，可按攻擊，或直接點哨衛。每回合最多一張牌。</p>
+        </aside>
+
+        <section class="panel log-block" aria-label="行動紀錄">
+          <h2 class="log-title">行動紀錄</h2>
+          <ol id="log" class="log" aria-live="polite"></ol>
+        </section>
+      </div>
+
+      <details class="panel codex">
+        <summary>種族與卡牌占位</summary>
+        <div id="codex-body"></div>
+      </details>
+
+      <footer>
+        <p>本地單人骨架。沒有帳號、伺服器或付款。名稱是原創占位，不取用現代作品裡的角色。</p>
+      </footer>
+    </div>
+
+    <div id="overlay" class="overlay" hidden>
+      <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <h2 id="overlay-title"></h2>
+        <p id="overlay-text"></p>
+        <button class="btn btn-primary" type="button" data-action="restart">再來一局</button>
+      </div>
+    </div>
+
+    <noscript>
+      <p>需要開啟 JavaScript，才能走完這一局試玩。</p>
+    </noscript>
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>
