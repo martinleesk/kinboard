@@ -1,6 +1,5 @@
 import { CARDS } from "./cards.js";
-import { invokePassive } from "./races.js";
-import { COLS, ROWS, coordLabel, pushLog } from "./state.js";
+import { COLS, ROWS, coordLabel, drawCards, pushLog, refillHand, triggerPassive } from "./state.js";
 
 export function inBounds(row, col) {
   return row >= 0 && col >= 0 && row < ROWS && col < COLS;
@@ -26,14 +25,22 @@ export function beginRoll(state) {
 
 export function commitRoll(state, value) {
   const face = Math.max(1, Math.min(6, value));
+  const bonus = state.units.player.extraMove || 0;
   state.busy = false;
   state.rolling = false;
   state.dice = face;
-  state.mp = face;
+  state.mp = face + bonus;
+  state.units.player.extraMove = 0;
   state.phase = "act";
   state.message = "";
-  pushLog(state, "player", `你擲出 ${face}，獲得 ${face} 點移動。`);
-  return { ok: true, value: face };
+  pushLog(
+    state,
+    "player",
+    bonus > 0
+      ? `你擲出 ${face}，混血另給 ${bonus} 點，共 ${state.mp} 點移動。`
+      : `你擲出 ${face}，獲得 ${face} 點移動。`,
+  );
+  return { ok: true, value: face, mp: state.mp };
 }
 
 export function tryMove(state, row, col) {
@@ -41,6 +48,7 @@ export function tryMove(state, row, col) {
   if (state.busy || state.phase !== "act" || state.side !== "player") {
     return { ok: false, reason: state.phase === "roll" ? "先擲骰，再移動。" : "現在不能移動。" };
   }
+  if (state.moveLocked) return { ok: false, reason: "祭儀重斧鎖住了本回合的移動。" };
   if (state.mp <= 0) return { ok: false, reason: "移動點已用完。" };
   if (!inBounds(row, col)) return { ok: false, reason: "那一格在棋盤外。" };
   const unit = state.units.player;
@@ -59,105 +67,166 @@ export function tryAttack(state, attackerId) {
   return performAttack(state, attackerId);
 }
 
-export function performAttack(state, attackerId) {
+function attackerLabel(attacker, attackerId) {
+  return attackerId === "player" ? "你" : attacker.name;
+}
+
+function defenderLabel(defender, defenderId) {
+  return defenderId === "player" ? "你" : defender.name;
+}
+
+export function performAttack(state, attackerId, options = {}) {
   if (state.winner || state.phase === "over") return { ok: false, reason: "對局已結束。" };
+  const spendAttack = options.spendAttack !== false;
   const defenderId = attackerId === "player" ? "enemy" : "player";
   const attacker = state.units[attackerId];
   const defender = state.units[defenderId];
 
-  if (attackerId === "player") {
+  if (attackerId === "player" && spendAttack) {
     if (state.busy || state.phase !== "act") {
       return { ok: false, reason: state.phase === "roll" ? "先擲骰，再攻擊。" : "現在不能攻擊。" };
     }
     if (state.attacked) return { ok: false, reason: "本回合已經攻擊過。" };
   }
 
-  if (!isAdjacent(attacker, defender) || defender.hp <= 0) {
+  if (!isAdjacent(attacker, defender) || defender.hp <= 0 || attacker.hp <= 0) {
     return { ok: false, reason: "還沒有上下左右相鄰，不能攻擊。" };
   }
 
-  invokePassive(state, attacker, "onAttack");
-  const raw = attacker.atk + attacker.bonusAtk;
+  const raw = options.amount ?? attacker.atk + attacker.bonusAtk;
   const blocked = Math.min(defender.guard, raw);
-  const damage = Math.max(0, raw - blocked);
+  const context = {
+    damage: Math.max(0, raw - blocked),
+    attackerName: attackerLabel(attacker, attackerId),
+  };
+  const shield = triggerPassive(state, defender, "onDamaged", context);
+  const damage = context.damage;
   defender.hp = Math.max(0, defender.hp - damage);
-  if (attackerId === "player") state.attacked = true;
+  if (spendAttack && attackerId === "player") state.attacked = true;
   state.message = "";
 
-  const attackerName = attackerId === "player" ? "你" : attacker.name;
-  const defenderName = defenderId === "player" ? "你" : defender.name;
-  if (damage === 0) {
-    pushLog(state, attackerId === "player" ? "player" : "enemy", `${attackerName}的攻擊被完全擋住。`);
-  } else if (attackerId === "player") {
+  const attackerName = context.attackerName;
+  const defenderName = defenderLabel(defender, defenderId);
+  const kind = attackerId === "player" ? "player" : "enemy";
+
+  if (!shield.applied && damage === 0) {
+    pushLog(state, kind, `${attackerName}的攻擊被完全擋住。`);
+  } else if (!shield.applied && attackerId === "player") {
     pushLog(state, "player", `你攻擊${defenderName}，造成 ${damage} 點傷害。`);
-  } else {
+  } else if (!shield.applied) {
     pushLog(state, "enemy", `${attacker.name}攻擊你，造成 ${damage} 點傷害。`);
   }
-  if (blocked > 0 && damage > 0) {
+  if (!shield.applied && blocked > 0 && damage > 0) {
     pushLog(state, "system", `減傷擋下 ${blocked} 點。`);
   }
 
-  invokePassive(state, defender, "onDamaged");
+  triggerPassive(state, attacker, "onAttack", { damage });
 
   if (defender.hp <= 0) {
-    invokePassive(state, attacker, "onKill");
+    triggerPassive(state, attacker, "onKill");
     state.winner = attackerId;
     state.phase = "over";
     state.busy = false;
     state.mp = 0;
-    pushLog(
-      state,
-      "system",
-      defenderId === "player" ? "你倒下了。" : `${defenderName}倒下了。`,
-    );
+    pushLog(state, "system", defenderId === "player" ? "你倒下了。" : `${defenderName}倒下了。`);
+    return { ok: true, damage, blocked, shielded: Boolean(shield.applied) };
   }
 
-  return { ok: true, damage, blocked };
+  if (damage > 0 && defender.reflect > 0) {
+    const reflected = defender.reflect;
+    defender.reflect = 0;
+    attacker.hp = Math.max(0, attacker.hp - reflected);
+    pushLog(state, "system", `反射鏡盾反彈 ${reflected} 點傷害。`);
+    if (attacker.hp <= 0) {
+      state.winner = defenderId;
+      state.phase = "over";
+      state.busy = false;
+      state.mp = 0;
+      pushLog(state, "system", attackerId === "player" ? "你倒下了。" : `${attacker.name}倒下了。`);
+    }
+  }
+
+  return { ok: true, damage, blocked, shielded: Boolean(shield.applied) };
 }
 
-export function tryPlayCard(state, cardId) {
+function applyEffect(state, effect, rng) {
+  const player = state.units.player;
+  const enemy = state.units.enemy;
+  if (effect.op === "bonusAtk") {
+    player.bonusAtk += effect.amount;
+    return `攻擊 +${effect.amount}`;
+  }
+  if (effect.op === "heal") {
+    const before = player.hp;
+    player.hp = Math.min(player.maxHp, player.hp + effect.amount);
+    const healed = player.hp - before;
+    return healed > 0 ? `回復 ${healed} 點生命` : "生命已滿";
+  }
+  if (effect.op === "guard") {
+    player.guard += effect.amount;
+    return `減傷 ${effect.amount}`;
+  }
+  if (effect.op === "mp") {
+    state.mp += effect.amount;
+    return `移動 +${effect.amount}`;
+  }
+  if (effect.op === "draw") {
+    const drawn = drawCards(state, effect.amount, rng);
+    if (drawn.length === 0) return "沒有牌可抽";
+    return `抽到 ${drawn.map((id) => CARDS[id].name).join("、")}`;
+  }
+  if (effect.op === "lockMove") {
+    state.moveLocked = true;
+    return "本回合不能再移動";
+  }
+  if (effect.op === "reflect") {
+    player.reflect += effect.amount;
+    return `下一次受傷反彈 ${effect.amount}`;
+  }
+  if (effect.op === "poke") {
+    const hit = performAttack(state, "player", { amount: effect.amount, spendAttack: false });
+    return hit.ok ? "投索已擲出" : hit.reason;
+  }
+  if (effect.op === "swap") {
+    const row = player.row;
+    const col = player.col;
+    player.row = enemy.row;
+    player.col = enemy.col;
+    enemy.row = row;
+    enemy.col = col;
+    return "與哨衛交換了位置";
+  }
+  return "";
+}
+
+export function tryPlayCard(state, cardId, rng = Math.random) {
   if (state.winner || state.phase === "over") return { ok: false, reason: "對局已結束。" };
   if (state.busy || state.phase !== "act" || state.side !== "player") {
     return { ok: false, reason: state.phase === "roll" ? "先擲骰，再出牌。" : "現在不能出牌。" };
   }
   if (state.cardPlayed) return { ok: false, reason: "本回合已經出過一張牌。" };
-  if (!state.hand.includes(cardId) || !CARDS[cardId]) return { ok: false, reason: "手牌裡沒有這張牌。" };
-
   const card = CARDS[cardId];
-  const player = state.units.player;
-
-  if (cardId === "spear") {
-    player.bonusAtk += 2;
-    pushLog(
-      state,
-      "player",
-      state.attacked
-        ? "你打出青銅短矛。這一擊已經打完，加成趕不上。"
-        : "你打出青銅短矛。本回合攻擊 +2。",
-    );
-  } else if (cardId === "shield") {
-    const before = player.hp;
-    player.hp = Math.min(player.maxHp, player.hp + 1);
-    player.guard += 1;
-    const healed = player.hp - before;
-    pushLog(
-      state,
-      "player",
-      healed > 0
-        ? "你舉起橄欖木圓盾，回復 1 點生命，並獲得 1 點減傷。"
-        : "生命已滿。橄欖木圓盾留下 1 點減傷，直到你的下個回合。",
-    );
-  } else if (cardId === "stride") {
-    state.mp += 2;
-    pushLog(state, "player", "你打出神諭疾步，獲得 2 點移動。");
-  } else {
-    pushLog(state, "system", `你打出${card.name}。這張牌還沒有規則。`);
+  if (!card || !state.hand.includes(cardId)) return { ok: false, reason: "手牌裡沒有這張牌。" };
+  if (card.requires === "adjacent" && !isAdjacent(state.units.player, state.units.enemy)) {
+    return { ok: false, reason: "這張牌需要和哨衛上下左右相鄰。" };
   }
 
-  state.hand = state.hand.filter((id) => id !== cardId);
+  const index = state.hand.indexOf(cardId);
+  state.hand.splice(index, 1);
   state.discarded.push(cardId);
   state.cardPlayed = true;
   state.message = "";
+
+  const notes = [];
+  for (const effect of card.effects) {
+    const note = applyEffect(state, effect, rng);
+    if (note) notes.push(note);
+  }
+  let text = `你打出${card.name}。${notes.join("，")}。`;
+  if (card.warnIfAttacked && state.attacked) {
+    text += "這一擊已經打完，攻擊加成趕不上。";
+  }
+  pushLog(state, "player", text);
   return { ok: true };
 }
 
@@ -181,11 +250,12 @@ export function startEnemyPhase(state) {
   state.cardPlayed = false;
   state.units.enemy.bonusAtk = 0;
   state.units.enemy.guard = 0;
-  invokePassive(state, state.units.enemy, "onTurnStart");
+  state.units.enemy.extraMove = 0;
+  triggerPassive(state, state.units.enemy, "onTurnStart");
   pushLog(state, "system", "輪到哨衛・維瑞克。");
 }
 
-export function finishEnemyPhase(state) {
+export function finishEnemyPhase(state, rng = Math.random) {
   if (state.winner) {
     state.phase = "over";
     state.busy = false;
@@ -198,12 +268,15 @@ export function finishEnemyPhase(state) {
   state.mp = 0;
   state.attacked = false;
   state.cardPlayed = false;
+  state.moveLocked = false;
   state.busy = false;
   state.rolling = false;
   state.units.player.bonusAtk = 0;
   state.units.player.guard = 0;
+  state.units.player.extraMove = 0;
   state.message = "";
-  invokePassive(state, state.units.player, "onTurnStart");
+  triggerPassive(state, state.units.player, "onTurnStart");
+  refillHand(state, rng);
   pushLog(state, "system", `第 ${state.turn} 回合開始。請擲骰。`);
 }
 
@@ -214,20 +287,22 @@ export function recommendedStep(state) {
   const player = state.units.player;
   const enemy = state.units.enemy;
   const beside = isAdjacent(player, enemy) && enemy.hp > 0;
-  if (state.mp > 0 && !beside) return "move";
+  const canStep = state.mp > 0 && !state.moveLocked;
+  if (canStep && !beside) return "move";
   if (!state.attacked && beside) return "attack";
   if (!state.cardPlayed && state.hand.length > 0) return "card";
-  if (state.mp > 0) return "move";
+  if (canStep) return "move";
   return "end";
 }
 
 export function statusHint(state) {
   if (state.message) return state.message;
-  if (state.winner === "player") return "哨衛倒下了。這一局的骨架回合已經走完。";
-  if (state.winner === "enemy") return "你倒下了。可以再試一局。";
+  if (state.winner === "player") return "哨衛倒下了。";
+  if (state.winner === "enemy") return "你倒下了。可以換一種血脈再試。";
   if (state.phase === "enemy") return "哨衛正在行動。";
   if (state.rolling) return "骰子還在轉。";
   if (state.phase === "roll") return "先擲骰。點數就是本回合能走的格數。";
+  if (state.moveLocked) return "重斧鎖住了移動。還可以攻擊、出牌，或結束回合。";
   const step = recommendedStep(state);
   if (step === "move") return "點選發亮的格子，一次走一格。";
   if (step === "attack") return "你們已經相鄰。可以攻擊，或先出一張牌。";
@@ -241,7 +316,7 @@ export function cellView(state, row, col) {
   const unit = Object.values(state.units).find((entry) => entry.row === row && entry.col === col) || null;
   const player = state.units.player;
   const canAct = state.phase === "act" && state.side === "player" && !state.busy && !state.winner;
-  const reachable = canAct && state.mp > 0 && !unit && isAdjacent(player, { row, col });
+  const reachable = canAct && state.mp > 0 && !state.moveLocked && !unit && isAdjacent(player, { row, col });
   const target =
     canAct &&
     !state.attacked &&

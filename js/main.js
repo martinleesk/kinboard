@@ -1,5 +1,5 @@
 import { planEnemyActions } from "./ai.js";
-import { render, renderCodex } from "./render.js";
+import { render, renderCodex, renderRacePicker } from "./render.js";
 import {
   beginRoll,
   commitRoll,
@@ -12,7 +12,7 @@ import {
 } from "./rules.js";
 import { coordLabel, createInitialState, pushLog } from "./state.js";
 
-let state = createInitialState();
+let state = { phase: "setup" };
 let epoch = 0;
 let timers = [];
 
@@ -94,9 +94,17 @@ function onEnd() {
 
 function applyEnemyAction(action) {
   if (action.type === "roll") {
+    const bonus = action.bonus || 0;
     state.dice = action.value;
-    state.mp = action.value;
-    pushLog(state, "enemy", `哨衛・維瑞克擲出 ${action.value}。`);
+    state.mp = action.value + bonus;
+    state.units.enemy.extraMove = 0;
+    pushLog(
+      state,
+      "enemy",
+      bonus > 0
+        ? `哨衛・維瑞克擲出 ${action.value}，混血另給 ${bonus} 點，共 ${state.mp}。`
+        : `哨衛・維瑞克擲出 ${action.value}。`,
+    );
     return;
   }
   if (action.type === "move") {
@@ -114,12 +122,23 @@ function applyEnemyAction(action) {
   if (action.type === "end") finishEnemyPhase(state);
 }
 
-function onRestart() {
-  invalidate();
-  state = createInitialState();
+function resetLog() {
   const log = document.querySelector("#log");
   log.replaceChildren();
   log.dataset.count = "0";
+}
+
+function startMatch(raceId) {
+  invalidate();
+  state = createInitialState({ raceId });
+  resetLog();
+  paint();
+}
+
+function onRestart() {
+  invalidate();
+  state = { phase: "setup" };
+  resetLog();
   paint();
 }
 
@@ -132,12 +151,16 @@ function onCell(button) {
 }
 
 function onClick(event) {
+  const trigger = event.target.closest("[data-action]");
+  if (state.phase === "setup") {
+    if (trigger?.dataset.action === "pick") startMatch(trigger.dataset.race);
+    return;
+  }
   const cell = event.target.closest("#board [data-row]");
   if (cell) {
     onCell(cell);
     return;
   }
-  const trigger = event.target.closest("[data-action]");
   if (!trigger || trigger.disabled) return;
   const action = trigger.dataset.action;
   if (action === "roll") onRoll();
@@ -148,5 +171,6 @@ function onClick(event) {
 }
 
 document.addEventListener("click", onClick);
+renderRacePicker();
 renderCodex();
 paint();

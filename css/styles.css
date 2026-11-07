@@ -399,6 +399,27 @@ h1 {
   padding: 12px 14px;
 }
 
+#match[hidden],
+#setup[hidden] { display: none !important; }
+
+.setup h2 {
+  margin: 0 0 6px;
+  font-family: var(--serif);
+  font-size: 1.5rem;
+}
+
+.race-grid {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.race-choice { width: 100%; }
+
+@media (min-width: 720px) {
+  .race-grid { grid-template-columns: 1fr 1fr; }
+}
+
 .codex summary { cursor: pointer; font-weight: 700; }
 .codex h3 { margin: 12px 0 4px; font-size: 1rem; }
 .codex ul { margin: 0; padding-left: 1.1rem; }
