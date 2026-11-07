@@ -3,6 +3,53 @@ import { RACES } from "./races.js";
 import { shuffle } from "./cards.js";
 import { OPPOSITE, edgeDir, exitsAt, hasExit, normalizeRotation, pathArt, pathsConnect } from "./paths.js";
 
+const STEP = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+const SEA_ART = {
+  heaven: "./assets/tiles/aether.jpg",
+  mortal: "./assets/tiles/ocean.jpg",
+  hell: "./assets/tiles/styx.jpg",
+};
+
+function supplyTile(realm, tile) {
+  if (tile.terrain === "sea") {
+    return { role: "sea", symbol: "wave", terrain: "sea", art: SEA_ART[realm], ...tile };
+  }
+  return {
+    terrain: "land",
+    role: "explore",
+    rotation: 0,
+    art: pathArt(realm, tile.shape),
+    ...tile,
+  };
+}
+
+export function freshSupply() {
+  return {
+    heaven: [
+      supplyTile("heaven", { role: "gate", gateId: "sky", shape: "straight", symbol: "column" }),
+      supplyTile("heaven", { shape: "dead", symbol: "bolt" }),
+      supplyTile("heaven", { shape: "corner", symbol: "laurel" }),
+      supplyTile("heaven", { terrain: "sea" }),
+      supplyTile("heaven", { shape: "cross", symbol: "shield" }),
+    ],
+    mortal: [
+      supplyTile("mortal", { role: "gate", gateId: "sky", shape: "straight", symbol: "column" }),
+      supplyTile("mortal", { shape: "dead", symbol: "flame" }),
+      supplyTile("mortal", { role: "gate", gateId: "abyss", shape: "fork", symbol: "trident" }),
+      supplyTile("mortal", { terrain: "sea" }),
+      supplyTile("mortal", { shape: "corner", symbol: "helm" }),
+      supplyTile("mortal", { shape: "cross", symbol: "olive" }),
+    ],
+    hell: [
+      supplyTile("hell", { role: "gate", gateId: "abyss", shape: "straight", symbol: "trident" }),
+      supplyTile("hell", { shape: "corner", symbol: "maze" }),
+      supplyTile("hell", { shape: "dead", symbol: "shield" }),
+      supplyTile("hell", { terrain: "sea" }),
+      supplyTile("hell", { shape: "cross", symbol: "bolt" }),
+    ],
+  };
+}
+
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 6;
 export const OMEN_THRESHOLD = 3;
@@ -122,26 +169,11 @@ const DECK_IDS = [
   "salt", "salt", "salt", "rust", "rust", "fog", "fog", "fog",
 ];
 
-/** Fixed charts. Realms touch only through a shared gateId. Roads use the tile's own rotation. */
-const LAYOUT = [
-  { realm: "heaven", x: 0, y: 0, role: "start", typeId: "sanctum", terrain: "land", symbol: "laurel", shape: "straight", rotation: 90, art: pathArt("heaven", "straight"), revealed: true },
-  { realm: "heaven", x: 1, y: 0, role: "gate", gateId: "sky", typeId: "temple", terrain: "land", symbol: "column", shape: "corner", rotation: 0, art: pathArt("heaven", "corner"), revealed: false },
-  { realm: "heaven", x: 0, y: 1, role: "sea", typeId: "aether", terrain: "sea", symbol: "wave", art: "./assets/tiles/aether.jpg", revealed: true },
-  { realm: "heaven", x: -1, y: 0, role: "explore", typeId: "mountain", terrain: "land", symbol: "bolt", shape: "dead", rotation: 0, art: pathArt("heaven", "dead"), revealed: false },
-
-  { realm: "mortal", x: 0, y: 0, role: "start", typeId: "stronghold", terrain: "land", symbol: "shield", shape: "fork", rotation: 0, art: pathArt("mortal", "fork"), revealed: true },
-  { realm: "mortal", x: 0, y: 1, role: "sea", typeId: "ocean", terrain: "sea", symbol: "wave", art: "./assets/tiles/ocean.jpg", revealed: true },
-  { realm: "mortal", x: 0, y: -1, role: "explore", typeId: "island", terrain: "land", symbol: "flame", shape: "dead", rotation: 0, art: pathArt("mortal", "dead"), revealed: false },
-  { realm: "mortal", x: 1, y: 0, role: "gate", gateId: "sky", typeId: "temple", terrain: "land", symbol: "column", shape: "straight", rotation: 0, art: pathArt("mortal", "straight"), revealed: false },
-  { realm: "mortal", x: -1, y: 0, role: "gate", gateId: "abyss", typeId: "harbor", terrain: "land", symbol: "trident", shape: "fork", rotation: 0, art: pathArt("mortal", "fork"), revealed: false },
-  { realm: "mortal", x: 2, y: 0, role: "explore", typeId: "city", terrain: "land", symbol: "helm", shape: "corner", rotation: 0, art: pathArt("mortal", "corner"), revealed: false },
-  { realm: "mortal", x: -2, y: 0, role: "explore", typeId: "grove", terrain: "land", symbol: "olive", shape: "dead", rotation: 0, art: pathArt("mortal", "dead"), revealed: false },
-
-  { realm: "hell", x: 0, y: 0, role: "start", typeId: "underworld", terrain: "land", symbol: "trident", shape: "fork", rotation: 180, art: pathArt("hell", "fork"), revealed: true },
-  { realm: "hell", x: 0, y: -1, role: "sea", typeId: "styx", terrain: "sea", symbol: "wave", art: "./assets/tiles/styx.jpg", revealed: true },
-  { realm: "hell", x: 1, y: 0, role: "gate", gateId: "abyss", typeId: "ruins", terrain: "land", symbol: "trident", shape: "straight", rotation: 0, art: pathArt("hell", "straight"), revealed: false },
-  { realm: "hell", x: -1, y: 0, role: "explore", typeId: "labyrinth", terrain: "land", symbol: "maze", shape: "corner", rotation: 0, art: pathArt("hell", "corner"), revealed: false },
-  { realm: "hell", x: 0, y: 1, role: "explore", typeId: "ruins", terrain: "land", symbol: "shield", shape: "dead", rotation: 0, art: pathArt("hell", "dead"), revealed: false },
+/** Only the three realm starts are on the board. Everything else is drawn. */
+const STARTS = [
+  { realm: "heaven", x: 0, y: 0, role: "start", terrain: "land", symbol: "laurel", shape: "straight", rotation: 90, art: pathArt("heaven", "straight"), revealed: true },
+  { realm: "mortal", x: 0, y: 0, role: "start", terrain: "land", symbol: "shield", shape: "fork", rotation: 0, art: pathArt("mortal", "fork"), revealed: true },
+  { realm: "hell", x: 0, y: 0, role: "start", terrain: "land", symbol: "trident", shape: "fork", rotation: 180, art: pathArt("hell", "fork"), revealed: true },
 ];
 
 export const REALM_META = {
@@ -320,23 +352,24 @@ export function legalMoves(state, seat = currentSeat(state)) {
   const here = findCell(state, seat.realm, seat.x, seat.y);
   if (!here) return [];
   const moves = [];
-  for (const [dx, dy] of DIRS) {
-    const next = findCell(state, here.realm, here.x + dx, here.y + dy);
-    if (!next) continue;
-    const dir = edgeDir(here, next);
-    if (next.terrain === "sea") {
-      if (next.revealed && canCrossSea(seat)) moves.push({ type: "move", realm: next.realm, x: next.x, y: next.y });
+  for (const dir of exitsAt(here.shape, here.rotation || 0)) {
+    const [dx, dy] = STEP[dir];
+    const x = here.x + dx;
+    const y = here.y + dy;
+    const next = findCell(state, here.realm, x, y);
+    if (!next) {
+      if ((state.supply?.[here.realm] || []).length > 0) moves.push({ type: "develop", realm: here.realm, x, y });
       continue;
     }
-    if (!next.revealed) {
-      if (dir && hasExit(here, dir)) moves.push({ type: "develop", realm: next.realm, x: next.x, y: next.y });
+    if (next.terrain === "sea") {
+      if (canCrossSea(seat)) moves.push({ type: "move", realm: next.realm, x: next.x, y: next.y });
       continue;
     }
     if (pathsConnect(here, next)) moves.push({ type: "move", realm: next.realm, x: next.x, y: next.y });
   }
   if (here.role === "gate" && here.revealed) {
     const other = linkedGate(state, here);
-    if (other) moves.push({ type: "cross", realm: other.realm, x: other.x, y: other.y });
+    if (other?.revealed) moves.push({ type: "cross", realm: other.realm, x: other.x, y: other.y });
   }
   for (const foe of state.foes) {
     if (foe.hp <= 0 || foe.realm !== seat.realm) continue;
@@ -407,8 +440,7 @@ export function perform(state, action, rng = Math.random) {
   }
 
   const cell = findCell(state, allowed.realm, allowed.x, allowed.y);
-  if (allowed.type === "develop") return settleDevelop(state, allowed, "edge", rng);
-  if (allowed.type === "cross" && !cell.revealed) return settleDevelop(state, allowed, "cross", rng);
+  if (allowed.type === "develop") return settleDevelop(state, allowed, rng);
 
   seat.speed -= 1;
   seat.realm = cell.realm;
@@ -421,42 +453,54 @@ export function perform(state, action, rng = Math.random) {
   return { ok: true, type: allowed.type };
 }
 
-function entryFits(state, cell, rotation, via) {
-  if (via === "cross") return true;
+function entryFits(state, rotation) {
+  const pending = state.pendingPlace;
+  const tile = pending?.tile;
+  if (!pending || !tile || tile.terrain === "sea") return false;
   const seat = currentSeat(state);
   const from = findCell(state, seat.realm, seat.x, seat.y);
-  const dir = edgeDir(from, cell);
+  const dir = edgeDir(from, { realm: pending.realm, x: pending.x, y: pending.y });
   if (!dir || !hasExit(from, dir)) return false;
-  return exitsAt(cell.shape, rotation).includes(OPPOSITE[dir]);
+  return exitsAt(tile.shape, rotation).includes(OPPOSITE[dir]);
 }
 
-function linkCount(state, cell, rotation) {
-  let count = 0;
-  for (const [dx, dy] of DIRS) {
-    const other = findCell(state, cell.realm, cell.x + dx, cell.y + dy);
-    if (!other?.revealed || other.terrain !== "land") continue;
-    const dir = edgeDir(cell, other);
-    if (!dir) continue;
-    const opens = exitsAt(cell.shape, rotation).includes(dir);
-    if (opens && hasExit(other, OPPOSITE[dir])) count += 1;
+export function exploreSlots(state, realm) {
+  const slots = [];
+  const seen = new Set();
+  for (const cell of state.cells) {
+    if (cell.realm !== realm || !cell.revealed || cell.terrain === "sea" || !cell.shape) continue;
+    for (const dir of exitsAt(cell.shape, cell.rotation || 0)) {
+      const [dx, dy] = STEP[dir];
+      const x = cell.x + dx;
+      const y = cell.y + dy;
+      const id = cellKey(realm, x, y);
+      if (seen.has(id) || findCell(state, realm, x, y)) continue;
+      seen.add(id);
+      slots.push({ realm, x, y });
+    }
   }
-  return count;
+  return slots;
 }
 
-export function beginPlace(state, realm, x, y, via = "edge") {
+export function beginPlace(state, realm, x, y) {
   if (state.pendingPlace) return { ok: false, reason: "先確認或取消手上呢塊板。" };
   const seat = currentSeat(state);
   if (!seat || state.phase !== "act" || state.winner) return { ok: false, reason: "而家不能放板。" };
-  const cell = findCell(state, realm, x, y);
-  if (!cell || cell.revealed || cell.terrain === "sea") return { ok: false, reason: "那裡不能開發。" };
-  const legal = legalMoves(state, seat).some((move) => {
-    if (via === "cross") return move.type === "cross" && move.realm === realm && move.x === x && move.y === y;
-    return move.type === "develop" && move.realm === realm && move.x === x && move.y === y;
-  });
+  if (findCell(state, realm, x, y)) return { ok: false, reason: "那裡已經有板塊。" };
+  const legal = legalMoves(state, seat).some((move) => move.type === "develop" && move.realm === realm && move.x === x && move.y === y);
   if (!legal) return { ok: false, reason: "路沒有指向那裡。" };
-  state.pendingPlace = { realm, x, y, rotation: 0, via };
-  log(state, "新板塊還未落地。轉好方向，再確認。");
-  return { ok: true, pending: true, rotation: 0 };
+  const deck = state.supply[realm];
+  if (!deck || deck.length === 0) return { ok: false, reason: "這一界已經沒有新板塊。" };
+  const tile = deck.shift();
+  if (tile.terrain === "sea") {
+    state.cells.push({ ...tile, realm, x, y, revealed: true, rotation: 0 });
+    seat.speed -= 1;
+    log(state, `${seat.name}翻開海洋。這條路被擋住，人沒有走上去。`);
+    return { ok: true, sea: true };
+  }
+  state.pendingPlace = { realm, x, y, rotation: 0, via: "edge", tile };
+  log(state, `翻出${tile.role === "gate" ? "一道門" : "一塊路"}。轉好方向，再確認落地。`);
+  return { ok: true, pending: true, rotation: 0, role: tile.role };
 }
 
 export function rotatePlace(state, turns = 1) {
@@ -467,6 +511,8 @@ export function rotatePlace(state, turns = 1) {
 
 export function cancelPlace(state) {
   if (!state.pendingPlace) return { ok: false, reason: "未有待放的板塊。" };
+  const pending = state.pendingPlace;
+  state.supply[pending.realm].unshift(pending.tile);
   state.pendingPlace = null;
   log(state, "你收起了未落地的板塊。");
   return { ok: true };
@@ -475,55 +521,51 @@ export function cancelPlace(state) {
 export function placementConnects(state) {
   const pending = state.pendingPlace;
   if (!pending) return false;
-  const cell = findCell(state, pending.realm, pending.x, pending.y);
-  return entryFits(state, cell, pending.rotation, pending.via);
+  return entryFits(state, pending.rotation);
 }
 
 export function confirmPlace(state, rng = Math.random) {
   const pending = state.pendingPlace;
-  if (!pending) return { ok: false, reason: "未有待放的板塊。" };
+  if (!pending?.tile) return { ok: false, reason: "未有待放的板塊。" };
   const seat = currentSeat(state);
   if (!seat || state.phase !== "act" || state.winner) return { ok: false, reason: "而家不能放板。" };
   if (seat.speed <= 0) return { ok: false, reason: "速度已用完。" };
-  const cell = findCell(state, pending.realm, pending.x, pending.y);
-  if (!entryFits(state, cell, pending.rotation, pending.via)) {
+  if (!entryFits(state, pending.rotation)) {
     return { ok: false, reason: "呢個方向嘅路冇接上你嚟嗰邊。" };
   }
-  cell.revealed = true;
-  cell.rotation = pending.rotation;
+  const cell = {
+    ...pending.tile,
+    realm: pending.realm,
+    x: pending.x,
+    y: pending.y,
+    rotation: pending.rotation,
+    revealed: true,
+  };
+  state.cells.push(cell);
   state.pendingPlace = null;
   seat.speed -= 1;
   seat.realm = cell.realm;
   seat.x = cell.x;
   seat.y = cell.y;
-  log(state, `${seat.name}把${pending.via === "cross" ? "門" : "路"}轉到 ${cell.rotation}° 後落地。`);
+  log(state, `${seat.name}把${cell.role === "gate" ? "門" : "路"}轉到 ${cell.rotation}° 後落地。`);
   const cardId = drawBySymbol(state, cell.symbol, rng);
   if (cardId) resolveCard(state, seat, cardId, rng);
   else log(state, "這個印記的牌已經不在牌堆裡。");
   checkWin(state);
-  return { ok: true, type: "develop", cardId: cardId || null, rotation: cell.rotation };
+  return { ok: true, type: "develop", cardId: cardId || null, rotation: cell.rotation, role: cell.role };
 }
 
-function settleDevelop(state, move, via, rng) {
-  const begun = beginPlace(state, move.realm, move.x, move.y, via);
-  if (!begun.ok) return begun;
-  const cell = findCell(state, move.realm, move.x, move.y);
+function settleDevelop(state, move, rng) {
+  const begun = beginPlace(state, move.realm, move.x, move.y);
+  if (!begun.ok || begun.sea) return begun;
   let chosen = null;
-  let bestLinks = -1;
   for (const rotation of [0, 90, 180, 270]) {
-    if (!entryFits(state, cell, rotation, via)) continue;
-    const links = linkCount(state, cell, rotation);
-    if (via === "cross") {
-      if (links > bestLinks) {
-        bestLinks = links;
-        chosen = rotation;
-      }
-    } else {
-      chosen = rotation;
-      break;
-    }
+    if (!entryFits(state, rotation)) continue;
+    chosen = rotation;
+    break;
   }
   if (chosen == null) {
+    state.supply[state.pendingPlace.realm].unshift(state.pendingPlace.tile);
     state.pendingPlace = null;
     return { ok: false, reason: "沒有接得上的方向。" };
   }
@@ -537,8 +579,7 @@ export function step(state, realm, x, y, rng = Math.random) {
     || matches.find((item) => item.type === "develop")
     || matches[0]
     || { type: "move", realm, x, y };
-  if (move.type === "develop") return beginPlace(state, realm, x, y, "edge");
-  if (move.type === "cross" && !findCell(state, realm, x, y)?.revealed) return beginPlace(state, realm, x, y, "cross");
+  if (move.type === "develop") return beginPlace(state, realm, x, y);
   return perform(state, move, rng);
 }
 
@@ -629,7 +670,14 @@ export function createTable(options = {}) {
     throw new Error("需要 4 到 6 位。");
   }
   const rng = options.rng || Math.random;
-  const cells = LAYOUT.map((cell) => ({ ...cell }));
+  const cells = STARTS.map((cell) => ({ ...cell }));
+  const baseSupply = options.supply || freshSupply();
+  const takeSupply = (realm) => {
+    const list = baseSupply[realm] || [];
+    const ordered = options.supply ? list : shuffle(list, rng);
+    return ordered.map((tile) => supplyTile(realm, tile));
+  };
+  const supply = { heaven: takeSupply("heaven"), mortal: takeSupply("mortal"), hell: takeSupply("hell") };
   const seats = seatsIn.map((seat, index) => {
     const hero = heroById(seat.heroId) || heroById("heracles");
     const race = RACES[hero.raceId];
@@ -641,6 +689,7 @@ export function createTable(options = {}) {
       name: hero.name,
       token: hero.token,
       portrait: hero.portrait,
+      pawn: hero.pawn || hero.portrait,
       raceId: hero.raceId,
       home: hero.realm,
       realm: start.realm,
@@ -666,6 +715,7 @@ export function createTable(options = {}) {
   const state = {
     seats,
     cells,
+    supply,
     foes: [],
     active: 0,
     turn: 1,
@@ -683,7 +733,7 @@ export function createTable(options = {}) {
     log: [],
     pendingPlace: null,
   };
-  log(state, "四界的門還關著。身份未明。先擲骰，再沿陸地開發。");
+  log(state, "開局只露出三界起點。沿路翻開新板塊，門要翻出來先能跨界。身份未明。");
   log(state, `輪到${seats[0].name}。`);
   return state;
 }

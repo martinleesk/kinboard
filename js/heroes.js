@@ -11,6 +11,7 @@ export const HEROES = [
     raceId: "mortal",
     realm: "mortal",
     portrait: "./assets/heroes/heracles.jpg",
+    pawn: "./assets/heroes/heracles.jpg",
     blurb: "披著獅皮，把試煉當成回家的路。",
   },
   {
@@ -22,6 +23,7 @@ export const HEROES = [
     raceId: "demigod",
     realm: "mortal",
     portrait: "./assets/heroes/perseus.jpg",
+    pawn: "./assets/heroes/perseus.jpg",
     blurb: "鏡盾與飛翼涼鞋還在，腳步比旁人多一步。",
   },
   {
@@ -33,6 +35,7 @@ export const HEROES = [
     raceId: "deity",
     realm: "heaven",
     portrait: "./assets/heroes/zeus.jpg",
+    pawn: "./assets/heroes/zeus.jpg",
     blurb: "雷霆在手。這一局的第一擊碰不到他。",
   },
   {
@@ -44,6 +47,7 @@ export const HEROES = [
     raceId: "demon",
     realm: "hell",
     portrait: "./assets/heroes/hades.jpg",
+    pawn: "./assets/heroes/hades.jpg",
     blurb: "冥府的主人。每一次打中，都取回一點生命。",
   },
 ];

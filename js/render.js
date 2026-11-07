@@ -1,11 +1,12 @@
 import { HEROES, passiveForHero } from "./heroes.js";
 import { STORIES } from "./stories.js";
-import { SHAPES, edgeDir, hasExit, pathArt } from "./paths.js";
+import { SHAPES, pathArt } from "./paths.js";
 import { symbolSrc } from "./symbols.js";
 import {
   OMEN_THRESHOLD,
   REALM_META,
   TABLE_CARDS,
+  exploreSlots,
   findCell,
   legalMoves,
   placementConnects,
@@ -182,14 +183,14 @@ function omen(state) {
 }
 
 function realmPanel(state, realm, moves) {
-  const realmCells = state.cells.filter((cell) => cell.realm === realm);
-  const cells = realmCells.filter((cell) => {
-    if (cell.revealed) return true;
-    return realmCells.some((other) => {
-      const dir = edgeDir(other, cell);
-      return Boolean(dir && hasExit(other, dir));
-    });
-  });
+  const placed = state.cells.filter((cell) => cell.realm === realm && cell.revealed);
+  const pending = state.pendingPlace?.realm === realm ? state.pendingPlace : null;
+  const slots = exploreSlots(state, realm).filter((slot) => !(pending && pending.x === slot.x && pending.y === slot.y));
+  const cells = [
+    ...placed,
+    ...slots.map((slot) => ({ ...slot, frontier: true })),
+    ...(pending ? [{ ...pending, ...pending.tile, frontier: false, pending: true, revealed: false }] : []),
+  ];
   const xs = cells.map((cell) => cell.x);
   const ys = cells.map((cell) => cell.y);
   const minX = Math.min(...xs);
@@ -214,8 +215,14 @@ function realmPanel(state, realm, moves) {
     }, [
       showArt ? h("img", { class: "art", src: cell.art, alt: "", style: `--spin:${spin}deg` }) : h("span", { class: "veil" }, [cell.role === "gate" ? "門" : ""]),
       cell.revealed ? h("img", { class: "sigil", src: symbolSrc(cell.symbol, realm === "hell" ? "#e7b2a4" : "#e6c56a"), alt: "" }) : null,
+      cell.revealed && cell.role === "gate" ? h("span", { class: "gate-badge" }, ["門"]) : null,
       h("span", { class: "tokens" }, [
-        ...here.map((seat) => h("i", { style: `background:${seat.color}` }, [seat.token])),
+        ...here.map((seat) => h("img", {
+          class: `pawn${state.seats[state.active]?.id === seat.id ? " is-active" : ""}`,
+          src: seat.pawn,
+          alt: seat.name,
+          style: `--seat:${seat.color}`,
+        })),
         ...foes.map((foe) => h("b", {
           "data-action": "attack-foe",
           "data-foe": foe.id,
@@ -325,17 +332,19 @@ function shapeLegend() {
 
 function placeModal(state) {
   const pending = state.pendingPlace;
-  const cell = findCell(state, pending.realm, pending.x, pending.y);
-  const shape = SHAPES[cell.shape];
+  const tile = pending.tile;
+  const shape = SHAPES[tile.shape];
   const connects = placementConnects(state);
   return h("div", { class: "overlay" }, [
     h("article", { class: "story placer" }, [
       h("p", { class: "eyebrow" }, ["放置方向"]),
       h("h2", {}, [shape.name]),
-      h("p", { class: "story-text" }, ["轉到路對住你嚟嗰一邊，先確認落地。遊戲不會幫你轉。"]),
+      h("p", { class: "story-text" }, [tile.role === "gate"
+        ? "翻到一道門。轉到路對住你嚟嗰一邊，先確認落地。"
+        : "轉到路對住你嚟嗰一邊，先確認落地。遊戲不會幫你轉。"]),
       h("img", {
         class: "place-art",
-        src: cell.art,
+        src: tile.art,
         alt: "",
         style: `--spin:${pending.rotation}deg`,
       }),

@@ -181,6 +181,19 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .cell.is-legal { box-shadow: 0 0 0 3px var(--gold); }
 .cell.is-gate.revealed, .cell.is-gate:not(.is-hidden) { outline: 2px solid #f3e2a8; }
 .veil { display: grid; place-items: center; height: 100%; font-family: "Noto Serif TC", serif; font-size: 1.4rem; color: var(--gold); }
+.gate-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(12, 10, 8, 0.82);
+  color: #f3e2a8;
+  border: 1px solid #e6c56a;
+  font-family: "Noto Serif TC", serif;
+  font-size: 0.85rem;
+}
 .sigil {
   position: absolute;
   left: 8px;
@@ -192,18 +205,38 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   background: rgba(8, 10, 18, 0.82);
   border: 1px solid var(--gold);
 }
-.tokens { position: absolute; top: 6px; left: 6px; display: flex; gap: 4px; }
-.tokens i, .tokens b {
-  width: 28px;
-  height: 28px;
+.tokens {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  z-index: 4;
+  display: flex;
+  gap: 2px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.pawn {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 18%;
+  border: 3px solid var(--seat, #f3e2a8);
+  box-shadow: 0 0 0 2px #24180a, 0 8px 0 #8a6a2a, 0 12px 14px rgba(0, 0, 0, 0.45);
+  background: #1a140c;
+}
+.pawn.is-active { box-shadow: 0 0 0 3px #fff6d2, 0 8px 0 #e6c56a, 0 12px 14px rgba(0, 0, 0, 0.45); }
+.tokens b {
+  pointer-events: auto;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
   border-radius: 50%;
   color: white;
-  font-style: normal;
-  border: 1px solid white;
+  background: #6a1d28;
+  border: 2px solid #f3e2a8;
 }
-.tokens b { background: #6a1d28; }
 .dock {
   display: grid;
   grid-template-columns: minmax(280px, 1.1fr) minmax(320px, 1.4fr) auto;
