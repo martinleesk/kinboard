@@ -297,6 +297,7 @@ function renderStory(state) {
   modal.hidden = false;
   modal.replaceChildren(h("div", { class: "story-card", role: "dialog", "aria-modal": "true" }, [
     h("img", { class: "story-banner", src: "./assets/ui/story-beacon.jpg", alt: "" }),
+    h("img", { class: "meander-rule", src: "./assets/ui/meander.svg", alt: "" }),
     h("p", { class: "eyebrow" }, [story.myth]),
     h("h2", {}, [story.title]),
     h("p", { class: "story-text" }, [story.text]),

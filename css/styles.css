@@ -306,11 +306,13 @@ h1, h2, .hero-name, .card-name, .next-name { font-family: var(--serif); }
   display: grid;
   align-content: start;
   gap: 6px;
-  padding: 14px 14px 14px 18px;
+  padding: 22px 14px 14px 18px;
   border-radius: 16px;
   border: 3px solid #243044;
-  background: linear-gradient(180deg, #fffefb, #f7fbff);
-  box-shadow: 0 6px 0 rgba(36, 48, 68, 0.08);
+  background:
+    url("../assets/ui/meander.svg") top center / auto 12px repeat-x,
+    linear-gradient(180deg, #fffaf0, #f4f8f2);
+  box-shadow: 0 0 0 3px #e7d7b0, 0 6px 0 rgba(36, 48, 68, 0.08);
 }
 .card:disabled { opacity: 0.55; }
 .card-type { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; }
@@ -363,13 +365,29 @@ h1, h2, .hero-name, .card-name, .next-name { font-family: var(--serif); }
   max-height: calc(100vh - 32px);
   overflow: auto;
   padding: 0 0 24px;
+  border: 12px solid #f4efe4;
+  box-shadow:
+    inset 0 0 0 2px #c4a15a,
+    0 0 0 4px #8d6a2f,
+    0 0 0 7px #243044,
+    0 28px 70px rgba(8, 22, 40, 0.45);
+  background:
+    linear-gradient(90deg, #efe6d2 0 16px, transparent 16px calc(100% - 16px), #efe6d2 calc(100% - 16px)),
+    linear-gradient(180deg, #fffaf0, #f7f1e4);
 }
 .story-banner {
   width: 100%;
-  height: min(38vh, 320px);
+  height: min(42vh, 360px);
   object-fit: cover;
-  object-position: center 40%;
+  object-position: center 45%;
   border-bottom: 3px solid #243044;
+}
+.meander-rule {
+  display: block;
+  width: calc(100% - 48px);
+  height: 16px;
+  margin: 10px auto 0;
+  object-fit: fill;
 }
 .story-card .eyebrow,
 .story-card h2,
