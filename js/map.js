@@ -2,7 +2,7 @@ import { EXPLORE } from "./explore.js";
 import { performAttack, inFightRange } from "./rules.js";
 import { STORIES } from "./stories.js";
 import { refillHand, triggerPassive, pushLog } from "./state.js";
-import { TILES } from "./tiles.js";
+import { REALMS, TILES, isLandType, realmAt } from "./tiles.js";
 
 export function tileKey(x, y) {
   return `${x},${y}`;
@@ -10,23 +10,30 @@ export function tileKey(x, y) {
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
+export function isLandTile(tile) {
+  return Boolean(tile && isLandType(tile.typeId));
+}
+
 export function isExpandable(map, x, y) {
   if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
   if (map[tileKey(x, y)]) return false;
-  return DIRS.some(([dx, dy]) => map[tileKey(x + dx, y + dy)]);
+  return DIRS.some(([dx, dy]) => isLandTile(map[tileKey(x + dx, y + dy)]));
 }
 
-export function expandableSlots(map) {
+export function expandableSlots(map, discover = null) {
   const slots = [];
   const seen = new Set();
   for (const tile of Object.values(map)) {
+    if (!isLandTile(tile)) continue;
     for (const [dx, dy] of DIRS) {
       const x = tile.x + dx;
       const y = tile.y + dy;
       const id = tileKey(x, y);
       if (seen.has(id) || map[id]) continue;
       seen.add(id);
-      if (isExpandable(map, x, y)) slots.push({ x, y });
+      if (!isExpandable(map, x, y)) continue;
+      if (discover && (discover[realmAt(y)]?.length || 0) === 0) continue;
+      slots.push({ x, y });
     }
   }
   return slots;
@@ -58,34 +65,45 @@ export function placeTile(state, x, y) {
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
   if (state.busy || state.phase !== "act") return { ok: false, reason: state.phase === "roll" ? "先擲骰，再揭開新地。" : "現在不能拓圖。" };
   if (state.expanded) return { ok: false, reason: "本回合已經揭開過一塊地。" };
-  if (!isExpandable(state.map, x, y)) return { ok: false, reason: "只能揭開已有地塊旁邊的海。" };
-  if (state.discover.length === 0) return { ok: false, reason: "海圖邊緣已經沒有新地。" };
+  if (!isExpandable(state.map, x, y)) return { ok: false, reason: "只能沿相連的陸地揭開。海洋不能當通路。" };
+  const realm = realmAt(y);
+  const deck = state.discover[realm];
+  if (!deck || deck.length === 0) return { ok: false, reason: `${REALMS[realm].name}已經沒有可以揭開的板塊。` };
 
-  const typeId = state.discover.shift();
+  const typeId = deck.shift();
   const id = tileKey(x, y);
-  state.map[id] = { typeId, x, y };
+  state.map[id] = { typeId, x, y, realm };
   state.expanded = true;
   state.message = "";
   const tile = TILES[typeId];
-  pushLog(state, "player", `你揭開了${tile.name}。`);
+  const terrainLabel = tile.terrain === "sea" ? "海洋" : "陸地";
+  pushLog(state, "player", `你揭開了${REALMS[tile.realm].name}的${terrainLabel}。`);
   if (tile.foe) spawnFoe(state, tile.foe, x, y);
 
-  const exploreId = drawExplore(state);
+  const exploreId = drawExploreForSymbol(state, tile.symbol);
   const resolved = exploreId ? resolveExplore(state, exploreId, id) : { kind: null };
-  return { ok: true, typeId, exploreId, kind: resolved.kind };
+  return { ok: true, typeId, exploreId, kind: resolved.kind, symbol: tile.symbol };
 }
 
-function drawExplore(state) {
-  if (state.explore.length === 0) {
-    if (state.exploreDiscard.length === 0) {
-      pushLog(state, "system", "探索牌已經抽完。");
-      return null;
-    }
-    state.explore = state.exploreDiscard;
+function takeBySymbol(list, symbol) {
+  const index = list.findIndex((id) => EXPLORE[id]?.symbol === symbol);
+  if (index < 0) return null;
+  const [id] = list.splice(index, 1);
+  return id;
+}
+
+function drawExploreForSymbol(state, symbol) {
+  let id = takeBySymbol(state.explore, symbol);
+  if (!id && state.exploreDiscard.length > 0) {
+    state.explore.push(...state.exploreDiscard);
     state.exploreDiscard = [];
     pushLog(state, "system", "探索棄牌已洗回。");
+    id = takeBySymbol(state.explore, symbol);
   }
-  const id = state.explore.shift();
+  if (!id) {
+    pushLog(state, "system", "這個印記的探索牌已經不在牌堆裡。");
+    return null;
+  }
   state.exploreDiscard.push(id);
   state.lastExplore = id;
   return id;
@@ -154,8 +172,9 @@ export function moveHero(state, x, y) {
   if (state.mp <= 0) return { ok: false, reason: "移動點已用完。" };
   const dest = state.map[tileKey(x, y)];
   if (!dest) return { ok: false, reason: "那裡還沒揭開。" };
+  if (!isLandTile(dest)) return { ok: false, reason: "海洋是阻隔，不能當通路。" };
   const dist = Math.abs(state.hero.x - x) + Math.abs(state.hero.y - y);
-  if (dist !== 1) return { ok: false, reason: "只能走到相鄰的已揭開地塊。" };
+  if (dist !== 1) return { ok: false, reason: "只能走到相鄰、接得上的陸地。" };
 
   state.hero.x = x;
   state.hero.y = y;

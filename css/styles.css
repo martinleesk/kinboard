@@ -123,55 +123,89 @@ h1, h2, .hero-name, .card-name, .next-name { font-family: var(--serif); }
 .chart-head { display: block; margin-bottom: 10px; }
 .chart-head h2, .hand-title, .log-panel h2 { margin: 0 0 4px; font-size: 1.15rem; }
 .chart-head p, .discard-note, .hint, .empty-hand { color: var(--muted); }
+.realm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.realm-legend li {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.realm-legend .realm-heaven { background: #fff8e4; border-color: #e6c56a; color: #7a5a16; }
+.realm-legend .realm-mortal { background: #f3f6ee; border-color: #6e8b4a; color: #3d5328; }
+.realm-legend .realm-hell { background: #f8ece8; border-color: #8c3a32; color: #6a2a24; }
+.realm-legend .realm-rule { background: #eef6fb; border-color: #7aa7c4; color: #1d4d68; }
 .map {
   display: grid;
-  gap: 8px;
+  gap: 4px;
   padding: 12px;
   border-radius: 18px;
-  background:
-    radial-gradient(circle at 20% 10%, rgba(255,255,255,.28), transparent 36%),
-    linear-gradient(165deg, #7fd4ee, #1493c4 48%, #1f8a72);
+  background: linear-gradient(180deg, #f7f1dc 0%, #d5ebe4 46%, #3a2a2e 100%);
   box-shadow: inset 0 0 0 8px #fff6d2;
   overflow: auto;
 }
 .tile, .uncharted {
   position: relative;
   border: 3px solid #17324a;
-  border-radius: 18px;
+  border-radius: 10px;
   min-height: 128px;
-  padding: 6px 6px 30px;
+  padding: 0;
   background: #e8f7fb;
-  box-shadow: 0 0 0 3px #f6d56a, 0 8px 0 rgba(8, 40, 60, 0.18);
+  box-shadow: 0 0 0 3px #f6d56a;
 }
-.tile img {
+.tile-art {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 12px;
+  border-radius: 6px;
   border: 0;
   box-shadow: none;
 }
-.tile-name {
+.tile { padding: 0; min-height: 132px; }
+.tile.realm-heaven, .uncharted.realm-heaven { border-color: #e6c56a; box-shadow: 0 0 0 3px #f3e2a8; background: #fff8e6; }
+.tile.realm-mortal, .uncharted.realm-mortal { border-color: #6e8b4a; box-shadow: 0 0 0 3px #d7e2b4; background: #f3f6ee; }
+.tile.realm-hell, .uncharted.realm-hell { border-color: #8c3a32; box-shadow: 0 0 0 3px #e7b2a4; background: #2a2224; color: #f6e6dc; }
+.tile.is-sea { cursor: not-allowed; }
+.tile.is-sea::after {
+  content: "";
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 4px;
-  text-align: center;
-  background: transparent;
-  border: 0;
-  color: #17324a;
-  font-family: var(--serif);
-  font-size: 0.95rem;
-  font-weight: 700;
+  inset: 0;
+  border-radius: 6px;
+  background: repeating-linear-gradient(135deg, transparent 0 10px, rgba(255, 255, 255, 0.16) 10px 12px);
+  pointer-events: none;
 }
-.tile.is-hero { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #e15a3a, 0 8px 0 rgba(8, 40, 60, 0.18); }
+.realm-heaven .tile-sigil { border-color: #e6c56a; }
+.realm-mortal .tile-sigil { border-color: #6e8b4a; }
+.realm-hell .tile-sigil { border-color: #c46a55; background: #fff6f2; }
+.tile-sigil, .card-sigil {
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+  border-radius: 50%;
+  background: rgba(255, 250, 240, 0.96);
+  border: 2px solid #d4a017;
+  box-shadow: 0 0 0 2px #243044;
+}
+.tile-sigil { position: absolute; left: 10px; bottom: 10px; z-index: 2; }
+.tile.is-sea::after { z-index: 1; }
+.card { position: relative; }
+.card-sigil { position: absolute; top: 28px; right: 10px; }
+.tile.is-hero { outline: 3px solid #e15a3a; outline-offset: 3px; }
 .uncharted {
-  background:
-    radial-gradient(circle at 50% 42%, rgba(255,255,255,.35), rgba(20, 120, 160, 0.18) 62%),
-    repeating-radial-gradient(circle at 50% 50%, transparent 0 12px, rgba(255,255,255,.2) 13px 14px);
-  color: #fff;
+  display: grid;
+  place-items: center;
   border-style: dashed;
-  border-color: rgba(255,255,255,.92);
+  color: inherit;
 }
 .uncharted-mark {
   font-family: var(--serif);
@@ -190,7 +224,7 @@ h1, h2, .hero-name, .card-name, .next-name { font-family: var(--serif); }
 }
 .hero-pawn { background: var(--clay); }
 .foe-pawn { background: #24343f; }
-.tile .pawn { position: absolute; top: 6px; }
+.tile .pawn { position: absolute; top: 6px; z-index: 3; }
 .tile .hero-pawn { left: 6px; }
 .tile .foe-pawn { right: 6px; }
 
@@ -237,7 +271,19 @@ h1, h2, .hero-name, .card-name, .next-name { font-family: var(--serif); }
 .explore-face.kind-item { border-color: var(--olive); background: #f3f6ee; }
 .explore-face.kind-event { border-color: var(--gold); background: #fbf6ea; }
 .explore-face.kind-curse { border-color: var(--clay); background: #f8efe9; }
-.next-land img { width: 72px; height: 72px; border-radius: 12px; }
+.next-land img { width: 72px; height: 72px; border-radius: 12px; object-fit: cover; }
+.next-land.realm-heaven { border-color: #e6c56a; background: #fff8e4; }
+.next-land.realm-mortal { border-color: #6e8b4a; background: #f3f6ee; }
+.next-land.realm-hell { border-color: #8c3a32; background: #f8ece8; }
+.next-empty {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 1.4rem;
+}
 .next-name { margin: 0; font-size: 1.1rem; }
 .next-tile p { margin: 0; color: var(--muted); font-size: 0.84rem; }
 .dice-row { margin: 8px 0; }

@@ -2,7 +2,7 @@ import { CARDS, HAND_SIZE, freshDeck, shuffle } from "./cards.js";
 import { heroById } from "./heroes.js";
 import { RACES, invokePassive } from "./races.js";
 import { buildExploreDeck } from "./explore.js";
-import { DISCOVER_POOL } from "./tiles.js";
+import { DISCOVER_POOLS, TILES } from "./tiles.js";
 
 export const COLS = 6;
 export const ROWS = 6;
@@ -126,8 +126,34 @@ export function coordLabel(row, col) {
   return `第 ${row + 1} 行第 ${col + 1} 列`;
 }
 
+function emptyDiscover() {
+  return { heaven: [], mortal: [], hell: [] };
+}
+
 function defaultDiscover(rng) {
-  return shuffle(DISCOVER_POOL, rng);
+  const mortal = DISCOVER_POOLS.mortal.filter((id) => id !== "island");
+  return {
+    heaven: shuffle([...DISCOVER_POOLS.heaven], rng),
+    mortal: ["island", ...shuffle(mortal, rng)],
+    hell: shuffle([...DISCOVER_POOLS.hell], rng),
+  };
+}
+
+function normalizeDiscover(discover, rng) {
+  if (!discover) return defaultDiscover(rng);
+  if (Array.isArray(discover)) {
+    const decks = emptyDiscover();
+    for (const id of discover) {
+      const tile = TILES[id];
+      if (tile) decks[tile.realm].push(id);
+    }
+    return decks;
+  }
+  return {
+    heaven: [...(discover.heaven || [])],
+    mortal: [...(discover.mortal || [])],
+    hell: [...(discover.hell || [])],
+  };
 }
 
 export function createCampaign(options = {}) {
@@ -154,7 +180,7 @@ export function createCampaign(options = {}) {
     deck: freshDeck(rng),
     hand: [],
     discarded: [],
-    discover: options.discover ? [...options.discover] : defaultDiscover(rng),
+    discover: normalizeDiscover(options.discover, rng),
     explore: options.explore ? [...options.explore] : buildExploreDeck(rng),
     exploreDiscard: [],
     lastExplore: null,
@@ -178,10 +204,10 @@ export function createCampaign(options = {}) {
     },
   };
 
-  pushLog(state, "system", `你以${hero.name}（${race.name}・${race.passiveName}）從要塞出航。旁邊已是海岸。`);
+  pushLog(state, "system", `你以${hero.name}（${race.name}・${race.passiveName}）從人界的要塞出航。海岸與要塞相連，可以走。`);
   triggerPassive(state, state.units.player, "onTurnStart");
   const opening = drawCards(state, HAND_SIZE, rng);
   pushLog(state, "system", `起始手牌：${opening.map((id) => CARDS[id].name).join("、")}。`);
-  pushLog(state, "system", "第 1 回合。先擲骰，再揭開要塞旁邊的海。");
+  pushLog(state, "system", "第 1 回合。先擲骰。向上是天界，向下是地獄。海洋不能當路。");
   return state;
 }

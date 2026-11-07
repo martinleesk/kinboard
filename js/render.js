@@ -4,7 +4,10 @@ import { HEROES, passiveForHero } from "./heroes.js";
 import { expandableSlots } from "./map.js";
 import { inFightRange } from "./rules.js";
 import { STORIES } from "./stories.js";
-import { TILES } from "./tiles.js";
+import { SYMBOLS, symbolSrc } from "./symbols.js";
+import { REALMS, TILES, discoverCount, realmAt } from "./tiles.js";
+
+const SIGIL_INK = { heaven: "#a07820", mortal: "#6e8b4a", hell: "#8c3a32" };
 
 function h(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -37,10 +40,10 @@ function hintFor(state) {
   if (state.winner === "player") return "對手倒下了。海圖還在，人已經不擋路。";
   if (state.winner === "enemy") return "你倒下了。換一位英雄，可以再出航。";
   if (state.phase === "story") return "這座島要你選一條路。";
-  if (state.phase === "roll" || state.rolling) return state.rolling ? "骰子還在海上轉。" : "先擲骰。點數是腳程，每回合還能揭開一塊鄰接地。";
-  if (!state.expanded && state.discover.length) return "點海圖邊緣的圓章揭開下一地，並抽一張探索牌。";
+  if (state.phase === "roll" || state.rolling) return state.rolling ? "骰子還在海上轉。" : "先擲骰。點數是腳程。每回合可沿相連陸地揭開一塊。";
+  if (!state.expanded && discoverCount(state.discover)) return "點陸地邊緣的空格。上方是天界，下方是地獄，印記決定抽到哪張牌。";
   if (state.units.enemy?.hp > 0) return "敵人與你相鄰時可以攻擊，也可以先打出一張牌。";
-  if (state.mp > 0 && !state.moveLocked) return "點相鄰的已揭開地塊，把人走過去。";
+  if (state.mp > 0 && !state.moveLocked) return "點相鄰的陸地走過去。海洋不能踏。";
   return "可以出牌，或結束這一回合。";
 }
 
@@ -100,7 +103,7 @@ function renderHeroes() {
 
 function renderMap(state) {
   const board = document.querySelector("#map");
-  const slots = expandableSlots(state.map);
+  const slots = expandableSlots(state.map, state.discover);
   const placed = Object.values(state.map);
   const xs = [...placed.map((tile) => tile.x), ...slots.map((slot) => slot.x)];
   const ys = [...placed.map((tile) => tile.y), ...slots.map((slot) => slot.y)];
@@ -117,31 +120,34 @@ function renderMap(state) {
     const info = TILES[tile.typeId];
     const here = state.hero.x === tile.x && state.hero.y === tile.y;
     const foeHere = state.units.enemy?.hp > 0 && state.units.enemy.col === tile.x && state.units.enemy.row === tile.y;
+    const sea = info.terrain === "sea";
+    const realmName = REALMS[info.realm].name;
     cells.push(h("button", {
       type: "button",
-      class: `tile${here ? " is-hero" : ""}${foeHere ? " has-foe" : ""}`,
+      class: `tile realm-${info.realm}${sea ? " is-sea" : " is-land"}${here ? " is-hero" : ""}${foeHere ? " has-foe" : ""}`,
       style: `grid-column:${tile.x - minX + 1};grid-row:${tile.y - minY + 1}`,
       "data-action": "move",
       "data-x": tile.x,
       "data-y": tile.y,
-      "aria-label": `${info.name}${here ? "，英雄在此" : ""}`,
+      "aria-label": `${realmName}${sea ? "海洋，不能通行" : "陸地"}，印記${SYMBOLS[info.symbol].name}${here ? "，英雄在此" : ""}`,
     }, [
-      h("img", { src: info.art, alt: "" }),
-      h("span", { class: "tile-name" }, [info.name]),
+      h("img", { class: "tile-art", src: info.art, alt: "" }),
+      h("img", { class: "tile-sigil", src: symbolSrc(info.symbol, SIGIL_INK[info.realm]), alt: "" }),
       here ? h("span", { class: "pawn hero-pawn" }, [state.units.player.token]) : null,
       foeHere ? h("span", { class: "pawn foe-pawn" }, [state.units.enemy.token]) : null,
     ]));
   }
   for (const slot of slots) {
+    const realm = realmAt(slot.y);
     cells.push(h("button", {
       type: "button",
-      class: "uncharted",
+      class: `uncharted realm-${realm}`,
       style: `grid-column:${slot.x - minX + 1};grid-row:${slot.y - minY + 1}`,
       "data-action": "expand",
       "data-x": slot.x,
       "data-y": slot.y,
-      "aria-label": "揭開相鄰的新地",
-    }, [h("span", { class: "uncharted-mark" }, ["揭"])]));
+      "aria-label": `沿陸地揭開${REALMS[realm].name}`,
+    }, [h("span", { class: "uncharted-mark" }, [REALMS[realm].name])]));
   }
   board.replaceChildren(...cells);
 }
@@ -183,6 +189,7 @@ function renderRoster(state) {
 function exploreCard(card, kicker) {
   if (!card) return h("p", { class: "empty-hand" }, ["探索牌已經抽完。"]);
   return h("article", { class: `card explore-card kind-${card.kind}` }, [
+    h("img", { class: "card-sigil", src: symbolSrc(card.symbol), alt: "" }),
     h("span", { class: "card-type" }, [kicker]),
     h("span", { class: "card-kicker" }, [card.typeLabel]),
     h("span", { class: "card-name" }, [card.name]),
@@ -192,30 +199,28 @@ function exploreCard(card, kicker) {
 
 function renderExplore(state) {
   const slot = document.querySelector("#explore-stage");
-  const nodes = [];
   if (state.lastExplore && EXPLORE[state.lastExplore]) {
-    nodes.push(exploreCard(EXPLORE[state.lastExplore], "這次抽到"));
+    slot.replaceChildren(exploreCard(EXPLORE[state.lastExplore], "印記對上的牌"));
+    return;
   }
-  nodes.push(exploreCard(EXPLORE[state.explore[0]], "下一張"));
-  slot.replaceChildren(...nodes);
+  slot.replaceChildren(h("p", { class: "empty-hand" }, ["揭開板塊時，抽與左下角印記相同的探索牌。"]));
 }
 
 function renderPreview(state) {
   const slot = document.querySelector("#next-tile");
-  const nextId = state.discover[0];
-  const tile = nextId ? TILES[nextId] : null;
-  if (!tile) {
-    slot.replaceChildren(h("p", { class: "empty-hand" }, ["海圖的新地已經用完。"]));
-    return;
-  }
-  slot.replaceChildren(h("div", { class: "next-land" }, [
-    h("img", { src: tile.art, alt: "" }),
-    h("div", {}, [
-      h("p", { class: "sheet-kicker" }, ["下一地"]),
-      h("p", { class: "next-name" }, [tile.name]),
-      h("p", {}, [tile.hint]),
-    ]),
-  ]));
+  const cards = ["heaven", "mortal", "hell"].map((realm) => {
+    const nextId = state.discover[realm]?.[0];
+    const tile = nextId ? TILES[nextId] : null;
+    return h("div", { class: `next-land realm-${realm}` }, [
+      tile ? h("img", { src: tile.art, alt: "" }) : h("span", { class: "next-empty" }, ["—"]),
+      h("div", {}, [
+        h("p", { class: "sheet-kicker" }, [REALMS[realm].name]),
+        h("p", { class: "next-name" }, [tile ? (tile.terrain === "sea" ? "海洋" : "陸地") : "這一界已揭完"]),
+        h("p", {}, [tile ? `印記 ${SYMBOLS[tile.symbol].name}` : "不能再向這裡揭開"]),
+      ]),
+    ]);
+  });
+  slot.replaceChildren(...cards);
 }
 
 function renderDie(state) {
@@ -252,6 +257,7 @@ function renderHand(state) {
         "data-card": card.id,
         disabled: disabled ? "disabled" : null,
       }, [
+        h("img", { class: "card-sigil", src: symbolSrc(card.symbol), alt: "" }),
         h("span", { class: "card-type" }, [card.typeLabel]),
         h("span", { class: "card-name" }, [card.name]),
         h("span", { class: "card-text" }, [card.text]),
@@ -259,7 +265,7 @@ function renderHand(state) {
     }));
   }
   document.querySelector("#discard-note").textContent =
-    `牌庫 ${state.deck.length} · 棄牌 ${state.discarded.length} · 未揭之地 ${state.discover.length} · 探索 ${state.explore.length}`;
+    `牌庫 ${state.deck.length} · 棄牌 ${state.discarded.length} · 未揭板塊 ${discoverCount(state.discover)} · 探索 ${state.explore.length}`;
 }
 
 function renderHint(state) {

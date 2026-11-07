@@ -5,8 +5,9 @@
 ## 這一版
 
 - 碼頭上選英雄，不選故事。四位英雄各自綁著原有血脈被動：赫拉克勒斯（凡人）、珀爾修斯（半人神）、宙斯（神）、哈迪斯（惡魔）。
-- 海圖從要塞與海岸向外擴張。每揭開一塊地，就從探索牌堆抽一張：道具、事件或詛咒。
-- 十二種地塊：要塞、海岸、平原、神殿、城邦、迷宮、島嶼、冥界門、橄欖林、遺址、港灣、石山。
+- 海圖分三帶：上方天界、中央人界、下方地獄。每種板塊是陸地或海洋。只能沿相連的陸地移動和揭開；海洋是阻隔。
+- 板塊不標地名。左下角印記決定抽到哪張探索牌，不是抽牌堆最上面那張。
+- 板塊有天界的雲壇、神殿、雲峰、天海；人界的要塞、海岸、平原、城邦、島嶼、橄欖林、港灣、滄海；地獄的迷宮、冥界門、遺址、冥河。
 - 故事主要由事件卡打開，不靠地塊編號。這一版第一張探索牌是「未熄的烽火」，會打開歸航的兩個選擇。斬怪、圍城、冥途三張事件只留資料，抽到時不會進入選擇。
 - 回合仍是：擲骰、揭開或移動、必要時攻擊、出一張牌、結束回合。牌庫與被動沿用上一版。
 
@@ -15,10 +16,10 @@
 ## 現在能玩什麼
 
 1. **選英雄**：四張肖像。被動跟血脈走，不跟故事走。
-2. **擲骰**：點數是腳程。半人神額外 +1。每回合還能揭開一塊鄰接地。
-3. **移動／攻擊**：走到已揭開的鄰格。和敵人相鄰就可以打。
+2. **擲骰**：點數是腳程。半人神額外 +1。每回合還能沿相連陸地揭開一塊。
+3. **移動／攻擊**：走到相鄰的陸地。海洋不能踏，也不能從海上繼續揭開。和敵人相鄰就可以打。
 4. **出牌**：手牌三張，每回合一張。下回合補回三張。
-5. **探索**：揭開地塊時抽探索牌。道具進手牌或加狀態，詛咒扣生命、移動或攻擊，會講故事的事件才打開選擇。
+5. **探索**：揭開板塊時，抽與左下角印記相同的探索牌。道具進手牌或加狀態，詛咒扣生命、移動或攻擊，會講故事的事件才打開選擇。
 
 血脈：
 
@@ -31,7 +32,7 @@
 
 生命歸零會結束這一局。返回碼頭可以換英雄。
 
-還沒做的：另外三則神話的選項、地形規則、複數單位、存檔、連線。
+還沒做的：另外三則神話的選項、複數單位、存檔、連線。陸地與海洋、三界分帶已經接上。
 
 ## 本地執行
 
@@ -79,8 +80,8 @@ js/rules.js         回合規則
 js/ai.js            哨衛的直線假人
 js/cards.js         十二張牌與洗牌
 js/heroes.js        四位英雄與血脈綁定
-js/tiles.js         十二種海圖地塊
-js/map.js           鄰接擴張與回合收束
+js/tiles.js         三界板塊：陸地、海洋、印記
+js/map.js           沿陸地擴張、海洋阻隔、回合收束
 js/stories.js       四條神話，歸航可玩
 js/races.js         四種血脈與被動
 js/state.js         開局狀態
@@ -118,8 +119,9 @@ A warm, static Mediterranean-flavored tactics-and-cards game. Single-player and 
 ## This version
 
 - Choose a hero at the harbor, not a story. Heracles (mortal), Perseus (demigod), Zeus (deity), and Hades (demon) keep the passives already shipped.
-- The chart grows from a stronghold and a coast. Each new tile also draws an exploration card: an item, an event, or a curse.
-- Twelve tile types: stronghold, coast, plain, temple, city, labyrinth, island, underworld gate, olive grove, ruins, harbor, mountain.
+- The chart is three bands: heaven above, the mortal world on the starting row, hell below. Each tile is land or sea. Movement and expansion follow connected land. Sea is a barrier.
+- Tiles are not labeled with place names. The mark at the bottom left draws the matching exploration card.
+- Heaven has the cloud altar, temple, peak, and sky sea. The mortal band has the stronghold, coast, plain, city, island, grove, harbor, and ocean. Hell has the labyrinth, underworld gate, ruins, and Styx.
 - Stories open from event cards, not from a tile id. In this slice the first exploration card is the homecoming event, with two choices. The monster, siege, and underworld events are stubs and do not open a choice.
 - The turn is still roll, expand or move, fight if someone is there, play one card, end. The deck and passives are unchanged.
 
@@ -128,10 +130,10 @@ Names (Astor, Verek, Kinboard) are original placeholders so the prototype does n
 ## What you can play
 
 1. **Pick a hero.** Four portraits. The passive follows the bloodline.
-2. **Roll.** The face is movement. A demigod adds 1. Each turn can also reveal one neighboring tile.
-3. **Move or attack.** Step onto a revealed neighbor. Attack when an enemy shares that edge.
+2. **Roll.** The face is movement. A demigod adds 1. Each turn can also reveal one tile that touches land.
+3. **Move or attack.** Step onto neighboring land. Sea cannot be entered, and it does not extend the chart. Attack when an enemy shares an edge.
 4. **Play a card.** Hand of three, one a turn, refill next turn.
-5. **Explore.** Revealing a tile draws an item, an event, or a curse. Only a story-capable event opens the choice.
+5. **Explore.** Revealing a tile draws the exploration card with the same mark. Only a story-capable event opens the choice.
 
 Bloodlines:
 
@@ -144,7 +146,7 @@ Bloodlines:
 
 At 0 HP the voyage ends. Return to the harbor to pick another hero.
 
-Still ahead: the other three myths, terrain rules, extra units, saves, and networking.
+Still ahead: the other three myths, extra units, saves, and networking. Land, sea, and the three realms are in this version.
 
 ## Run locally
 
