@@ -4,20 +4,21 @@
 
 ## 這一版
 
-- 開局選擇血脈。四種被動都會生效。
-- 十二張牌洗成牌庫，起手三張，每回合打出一張，下回合補回三張。棄牌在牌庫用盡時洗回。
-- 哨衛・維瑞克固定是惡魔，攻擊造成傷害時會吸血。
+- 碼頭上選英雄，不選故事。四位英雄各自綁著原有血脈被動：赫拉克勒斯（凡人）、珀爾修斯（半人神）、宙斯（神）、哈迪斯（惡魔）。
+- 海圖從要塞與海岸向外擴張。每揭開一塊地，就從探索牌堆抽一張：道具、事件或詛咒。
+- 十二種地塊：要塞、海岸、平原、神殿、城邦、迷宮、島嶼、冥界門、橄欖林、遺址、港灣、石山。
+- 故事主要由事件卡打開，不靠地塊編號。這一版第一張探索牌是「未熄的烽火」，會打開歸航的兩個選擇。斬怪、圍城、冥途三張事件只留資料，抽到時不會進入選擇。
+- 回合仍是：擲骰、揭開或移動、必要時攻擊、出一張牌、結束回合。牌庫與被動沿用上一版。
 
-名稱（阿斯托、維瑞克、神裔棋盤）是原創占位，用來避開現代作品的角色與商標。類型方向借用古典戰棋與神話題材，不引用受保護的原文或角色。
+名稱用的是公有領域的古典神話人物，不取現代作品裡的角色。
 
 ## 現在能玩什麼
 
-首頁先選血脈，然後可以連打數回合：
-
-1. **擲骰**：一顆六面骰，點數等於移動點。半人神額外 +1。
-2. **移動／攻擊**：點亮格，一次走一格。和哨衛上下左右相鄰時可攻擊。
-3. **出牌**：手牌三張，每回合最多一張。武器、防具、技能各四張。
-4. **結束回合**：哨衛擲骰、直線靠近，相鄰就攻擊。若造成傷害，惡魔被動會讓它回復 1 點生命。下回合把手牌補回三張。
+1. **選英雄**：四張肖像。被動跟血脈走，不跟故事走。
+2. **擲骰**：點數是腳程。半人神額外 +1。每回合還能揭開一塊鄰接地。
+3. **移動／攻擊**：走到已揭開的鄰格。和敵人相鄰就可以打。
+4. **出牌**：手牌三張，每回合一張。下回合補回三張。
+5. **探索**：揭開地塊時抽探索牌。道具進手牌或加狀態，詛咒扣生命、移動或攻擊，會講故事的事件才打開選擇。
 
 血脈：
 
@@ -28,9 +29,9 @@
 | 神 | 本局第一次受到的傷害完全抵消 | 受傷 |
 | 惡魔 | 攻擊造成傷害時回復 1 點生命 | 攻擊 |
 
-起始位置隔一格，所以任何骰面都能在第一回合靠近並攻擊。生命歸零會結束這一局。重新開始可以換血脈。
+生命歸零會結束這一局。返回碼頭可以換英雄。
 
-還沒做的：地形效果、複數單位、存檔、連線。遺跡和林地仍是裝飾。
+還沒做的：另外三則神話的選項、地形規則、複數單位、存檔、連線。
 
 ## 本地執行
 
@@ -77,6 +78,10 @@ js/main.js          畫面事件、骰子動畫、哨衛行動播放
 js/rules.js         回合規則
 js/ai.js            哨衛的直線假人
 js/cards.js         十二張牌與洗牌
+js/heroes.js        四位英雄與血脈綁定
+js/tiles.js         十二種海圖地塊
+js/map.js           鄰接擴張與回合收束
+js/stories.js       四條神話，歸航可玩
 js/races.js         四種血脈與被動
 js/state.js         開局狀態
 js/render.js        畫面更新
@@ -112,20 +117,21 @@ A warm, static Mediterranean-flavored tactics-and-cards game. Single-player and 
 
 ## This version
 
-- Pick a bloodline before the bout. All four passives are live.
-- Twelve cards are shuffled. You draw a hand of three, play one per turn, and refill to three on the next turn. An empty deck reshuffles the discard.
-- Warden Verek is a demon. Landing a hit heals him for 1.
+- Choose a hero at the harbor, not a story. Heracles (mortal), Perseus (demigod), Zeus (deity), and Hades (demon) keep the passives already shipped.
+- The chart grows from a stronghold and a coast. Each new tile also draws an exploration card: an item, an event, or a curse.
+- Twelve tile types: stronghold, coast, plain, temple, city, labyrinth, island, underworld gate, olive grove, ruins, harbor, mountain.
+- Stories open from event cards, not from a tile id. In this slice the first exploration card is the homecoming event, with two choices. The monster, siege, and underworld events are stubs and do not open a choice.
+- The turn is still roll, expand or move, fight if someone is there, play one card, end. The deck and passives are unchanged.
 
 Names (Astor, Verek, Kinboard) are original placeholders so the prototype does not borrow characters or marks from modern works. The theme only borrows the genre: an ancient board, a die, and a few divine bloodlines.
 
 ## What you can play
 
-Pick a bloodline, then play several turns:
-
-1. **Roll.** A d6. That is your movement. A demigod adds 1.
-2. **Move or attack.** Click a lit cell to step one square. Attack when you share an edge with the warden.
-3. **Play a card.** Hand of three, one card a turn. Four weapons, four armors, four skills.
-4. **End the turn.** The warden rolls, walks straight toward you, and strikes if adjacent. A damaging hit heals the demon by 1. Your next turn refills the hand to three.
+1. **Pick a hero.** Four portraits. The passive follows the bloodline.
+2. **Roll.** The face is movement. A demigod adds 1. Each turn can also reveal one neighboring tile.
+3. **Move or attack.** Step onto a revealed neighbor. Attack when an enemy shares that edge.
+4. **Play a card.** Hand of three, one a turn, refill next turn.
+5. **Explore.** Revealing a tile draws an item, an event, or a curse. Only a story-capable event opens the choice.
 
 Bloodlines:
 
@@ -136,9 +142,9 @@ Bloodlines:
 | Deity | The first hit you take this bout is negated | Damaged |
 | Demon | Heal 1 when your attack deals damage | Attack |
 
-The units start one square apart, so every roll can close and attack on turn one. At 0 HP the bout ends. Restart to pick a different bloodline.
+At 0 HP the voyage ends. Return to the harbor to pick another hero.
 
-Still ahead: terrain rules, extra units, saves, and networking. Ruins and groves are still decoration.
+Still ahead: the other three myths, terrain rules, extra units, saves, and networking.
 
 ## Run locally
 
@@ -182,6 +188,10 @@ js/main.js          input, die animation, warden playback
 js/rules.js         turn rules
 js/ai.js            straight-line dummy opponent
 js/cards.js         twelve cards and shuffle
+js/heroes.js        four heroes bound to bloodlines
+js/tiles.js         twelve chart tiles
+js/map.js           adjacent expansion and turn end
+js/stories.js       four myths; homecoming is playable
 js/races.js         four bloodlines and passives
 js/state.js         opening state
 js/render.js        DOM updates

@@ -4,102 +4,71 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#f4efe4" />
-    <meta
-      name="description"
-      content="神裔棋盤 Kinboard：選血脈、抽牌、擲骰、移動、攻擊。單人本地戰棋。"
-    />
+    <meta name="theme-color" content="#f3e6c8" />
+    <meta name="description" content="神裔棋盤：選英雄、揭開海圖、遇上歸航的故事。單人本地戰棋。" />
     <title>神裔棋盤 Kinboard</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23f4efe4' width='100' height='100'/%3E%3Ccircle cx='50' cy='50' r='28' fill='%238d3d2e'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%23f3e6c8' width='64' height='64' rx='12'/%3E%3Ccircle cx='32' cy='32' r='14' fill='%23a6843d'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap"
-      rel="stylesheet"
-    />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./css/styles.css" />
   </head>
   <body>
-    <div class="wrap">
-      <header>
-        <p class="eyebrow">Kinboard · 單人本地試玩</p>
-        <h1>神裔棋盤</h1>
-        <p class="lede">
-          先選一種血脈。手牌三張，從十二張牌裡抽。然後擲骰、移動或攻擊、打出一張牌、結束回合。哨衛是惡魔，攻擊會吸血。
-        </p>
+    <div id="hero-screen" class="hero-screen"></div>
+
+    <div id="match" class="tabletop" hidden>
+      <header class="mast">
+        <div>
+          <p class="eyebrow">Kinboard · 海圖戰役</p>
+          <h1>神裔棋盤</h1>
+        </div>
+        <p id="turn-label" class="turn-pill">第 1 回合</p>
+        <button class="btn btn-ghost" type="button" data-action="restart">返回碼頭</button>
       </header>
-      <svg class="meander" viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true">
-        <path
-          d="M0 8 H18 V3 H34 V8 H50 V13 H66 V8 H82 V3 H98 V8 H114 V13 H130 V8 H146 V3 H162 V8 H178 V13 H194 V8 H210 V3 H226 V8 H242 V13 H258 V8 H274 V3 H290 V8 H306 V13 H322 V8 H338 V3 H354 V8 H370 V13 H386 V8 H400"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        />
-      </svg>
 
-      <section id="setup" class="panel setup">
-        <h2>選擇血脈</h2>
-        <p class="lede">四種被動都會在對局裡生效。哨衛・維瑞克固定是惡魔。重新開始可以換血脈。</p>
-        <div id="race-choices" class="race-grid"></div>
-      </section>
-
-      <div id="match" class="layout" hidden>
-        <section class="panel board-col" aria-label="棋盤">
-          <ol id="steps" class="steps"></ol>
-          <div id="board" class="board"></div>
-          <ul class="legend">
-            <li><span class="swatch plain"></span>沙地</li>
-            <li><span class="swatch ruin"></span>遺跡（裝飾）</li>
-            <li><span class="swatch grove"></span>林地（裝飾）</li>
-          </ul>
-          <p id="hint" class="hint" aria-live="polite">正在擺盤…</p>
+      <div class="table">
+        <section class="chart" aria-label="海圖">
+          <div class="chart-head">
+            <h2>可擴張的海圖</h2>
+            <p>從要塞與海岸向外揭開鄰接地。每揭開一塊，就抽一張探索牌：道具、事件或詛咒。</p>
+          </div>
+          <div id="map" class="map"></div>
+          <p id="hint" class="hint" aria-live="polite"></p>
         </section>
 
-        <aside class="panel side-col" aria-label="回合操作">
-          <div id="units"></div>
+        <aside class="side" aria-label="英雄與手牌">
+          <div id="roster"></div>
+          <div id="next-tile" class="next-tile"></div>
           <div class="dice-row">
             <div id="dice-face" aria-live="polite"></div>
             <p id="dice-caption">尚未擲骰</p>
           </div>
           <div class="actions">
-            <button id="roll-btn" class="btn btn-primary" type="button" data-action="roll">擲骰</button>
+            <button id="roll-btn" class="btn btn-seal" type="button" data-action="roll">擲骰</button>
             <button id="attack-btn" class="btn btn-ghost" type="button" data-action="attack">攻擊</button>
             <button id="end-btn" class="btn btn-ghost" type="button" data-action="end">結束回合</button>
-            <button class="btn btn-ghost" type="button" data-action="restart">重新開始</button>
           </div>
           <h2 class="hand-title">手牌</h2>
           <div id="hand" class="hand"></div>
           <p id="discard-note" class="discard-note"></p>
-          <p class="help">點亮格移動，一次一格。和哨衛相鄰時可攻擊，或直接點哨衛。每回合最多一張牌，下回合補回三張。</p>
         </aside>
-
-        <section class="panel log-block" aria-label="行動紀錄">
-          <h2 class="log-title">行動紀錄</h2>
-          <ol id="log" class="log" aria-live="polite"></ol>
-        </section>
       </div>
 
-      <details class="panel codex">
-        <summary>血脈與牌庫</summary>
-        <div id="codex-body"></div>
-      </details>
-
-      <footer>
-        <p>本地單人。沒有帳號、伺服器或付款。名稱是原創占位，不取用現代作品裡的角色。</p>
-      </footer>
+      <section class="log-panel" aria-label="航誌">
+        <h2>航誌</h2>
+        <ol id="log" class="log" aria-live="polite"></ol>
+      </section>
     </div>
 
+    <div id="story" class="overlay" hidden></div>
     <div id="overlay" class="overlay" hidden>
-      <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+      <div class="story-card">
         <h2 id="overlay-title"></h2>
         <p id="overlay-text"></p>
-        <button class="btn btn-primary" type="button" data-action="restart">再來一局</button>
+        <button class="btn btn-seal" type="button" data-action="restart">再選一位英雄</button>
       </div>
     </div>
-
-    <noscript>
-      <p>需要開啟 JavaScript，才能走完這一局試玩。</p>
-    </noscript>
+    <noscript><p class="lede">需要開啟 JavaScript，才能出航。</p></noscript>
     <script type="module" src="./js/main.js"></script>
   </body>
 </html>

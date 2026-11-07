@@ -9,6 +9,12 @@ export function isAdjacent(a, b) {
   return Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
 }
 
+export function inFightRange(a, b) {
+  if (!a || !b) return false;
+  const dist = Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
+  return dist === 0 || dist === 1;
+}
+
 export function occupied(state, row, col) {
   return Object.values(state.units).some((unit) => unit.hp > 0 && unit.row === row && unit.col === col);
 }
@@ -89,7 +95,7 @@ export function performAttack(state, attackerId, options = {}) {
     if (state.attacked) return { ok: false, reason: "本回合已經攻擊過。" };
   }
 
-  if (!isAdjacent(attacker, defender) || defender.hp <= 0 || attacker.hp <= 0) {
+  if (!attacker || !defender || defender.hp <= 0 || attacker.hp <= 0 || !inFightRange(attacker, defender)) {
     return { ok: false, reason: "還沒有上下左右相鄰，不能攻擊。" };
   }
 
@@ -207,8 +213,8 @@ export function tryPlayCard(state, cardId, rng = Math.random) {
   if (state.cardPlayed) return { ok: false, reason: "本回合已經出過一張牌。" };
   const card = CARDS[cardId];
   if (!card || !state.hand.includes(cardId)) return { ok: false, reason: "手牌裡沒有這張牌。" };
-  if (card.requires === "adjacent" && !isAdjacent(state.units.player, state.units.enemy)) {
-    return { ok: false, reason: "這張牌需要和哨衛上下左右相鄰。" };
+  if (card.requires === "adjacent" && !inFightRange(state.units.player, state.units.enemy)) {
+    return { ok: false, reason: "這張牌需要和敵人上下左右相鄰。" };
   }
 
   const index = state.hand.indexOf(cardId);

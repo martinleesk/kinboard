@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" role="img">
+  <defs>
+    <linearGradient id="wash" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8edd8"/>
+      <stop offset="1" stop-color="#e7d2aa"/>
+    </linearGradient>
+    
+  </defs>
+  
+  <rect width="240" height="320" fill="#f7e7c4"/>
+  <rect x="10" y="10" width="220" height="300" rx="18" fill="none" stroke="#2a2118" stroke-width="3"/>
+  <path d="M18 28 H70 M170 28 H222 M18 292 H70 M170 292 H222" stroke="#a6843d" stroke-width="2" fill="none"/>
+  <ellipse cx="120" cy="268" rx="78" ry="18" fill="#e6d3b0"/>
+  
+      <path d="M76 254 C70 190 84 156 120 150 C156 156 172 190 164 254 Z" fill="#f7f4ee" stroke="#2a2118" stroke-width="3"/>
+      <path d="M108 150 H132 L128 176 H112 Z" fill="#a6843d"/>
+      <circle cx="120" cy="112" r="28" fill="#e2b48a" stroke="#2a2118" stroke-width="3"/>
+      <path d="M96 108 Q120 96 146 110 Q140 78 120 72 Q100 78 96 108" fill="#f7f7f4" stroke="#2a2118" stroke-width="2"/>
+      <path d="M98 124 Q120 146 144 124 Q132 138 120 138 Q108 138 98 124" fill="#f7f7f4" stroke="#2a2118" stroke-width="2"/>
+      <path d="M100 92 Q120 80 142 92" fill="none" stroke="#a6843d" stroke-width="4"/>
+      <path d="M178 86 l18 28 -22 4 16 22 -26 -12 -6 24 -10 -22 -24 8 16 -20 -18 -10 24 2 z" fill="#a6843d" stroke="#2a2118" stroke-width="2"/>
+      <circle cx="110" cy="112" r="2" fill="#2a2118"/>
+      <circle cx="130" cy="112" r="2" fill="#2a2118"/>
+    
+
+</svg>

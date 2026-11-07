@@ -1,20 +1,10 @@
-import { CARD_LIST, CARDS } from "./cards.js";
-import { RACE_LIST, RACES } from "./races.js";
-import { cellView, recommendedStep, statusHint } from "./rules.js";
-import { COLS, ROWS, coordLabel } from "./state.js";
-
-const TERRAIN_LABEL = {
-  plain: "沙地",
-  ruin: "遺跡",
-  grove: "林地",
-};
-
-const STEPS = [
-  { id: "roll", label: "擲骰" },
-  { id: "act", label: "移動／攻擊" },
-  { id: "card", label: "出牌" },
-  { id: "end", label: "結束回合" },
-];
+import { CARDS } from "./cards.js";
+import { EXPLORE } from "./explore.js";
+import { HEROES, passiveForHero } from "./heroes.js";
+import { expandableSlots } from "./map.js";
+import { inFightRange } from "./rules.js";
+import { STORIES } from "./stories.js";
+import { TILES } from "./tiles.js";
 
 function h(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -23,219 +13,217 @@ function h(tag, attrs = {}, children = []) {
     if (key === "class") node.className = value;
     else node.setAttribute(key, value === true ? "" : String(value));
   }
-  for (const child of children) {
+  for (const child of children.flat()) {
     if (child == null || child === false) continue;
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
   return node;
 }
 
-function raceLine(unit) {
-  const race = RACES[unit.raceId];
-  return `${race.name}・${race.passiveName}：${race.hint}`;
-}
-
-function stepBucket(state) {
-  const step = recommendedStep(state);
-  if (step === "move" || step === "attack") return "act";
-  return step;
-}
-
-function stepClass(id, state) {
-  if (state.phase === "enemy" || state.phase === "over" || state.winner) return "done";
-  if (stepBucket(state) === id) return "current";
-  if (id === "roll" && state.phase === "act") return "done";
-  if (id === "card" && state.cardPlayed) return "done";
-  if (id === "act" && state.phase === "act" && state.attacked && state.mp === 0) return "done";
-  return "todo";
-}
-
 function pipIndexes(value) {
-  const map = {
-    1: [4],
-    2: [0, 8],
-    3: [0, 4, 8],
-    4: [0, 2, 6, 8],
-    5: [0, 2, 4, 6, 8],
-    6: [0, 2, 3, 5, 6, 8],
-  };
-  return map[value] || [];
+  return { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }[value] || [];
 }
 
 function dieFace(value) {
-  if (!value) {
-    return h("div", { class: "die die-empty", "aria-hidden": "true" }, ["？"]);
-  }
+  if (!value) return h("div", { class: "die die-empty", "aria-hidden": "true" }, ["·"]);
   const on = new Set(pipIndexes(value));
   const pips = [];
-  for (let i = 0; i < 9; i += 1) {
-    pips.push(h("span", { class: on.has(i) ? "pip" : "pip off" }));
-  }
+  for (let i = 0; i < 9; i += 1) pips.push(h("span", { class: on.has(i) ? "pip" : "pip off" }));
   return h("div", { class: "die", "aria-hidden": "true" }, pips);
 }
 
+function hintFor(state) {
+  if (state.message) return state.message;
+  if (state.winner === "player") return "對手倒下了。海圖還在，人已經不擋路。";
+  if (state.winner === "enemy") return "你倒下了。換一位英雄，可以再出航。";
+  if (state.phase === "story") return "這座島要你選一條路。";
+  if (state.phase === "roll" || state.rolling) return state.rolling ? "骰子還在海上轉。" : "先擲骰。點數是腳程，每回合還能揭開一塊鄰接地。";
+  if (!state.expanded && state.discover.length) return "點海圖邊緣的圓章揭開下一地，並抽一張探索牌。";
+  if (state.units.enemy?.hp > 0) return "敵人與你相鄰時可以攻擊，也可以先打出一張牌。";
+  if (state.mp > 0 && !state.moveLocked) return "點相鄰的已揭開地塊，把人走過去。";
+  return "可以出牌，或結束這一回合。";
+}
+
 export function render(state) {
-  const setup = document.querySelector("#setup");
+  const heroScreen = document.querySelector("#hero-screen");
   const match = document.querySelector("#match");
-  if (state.phase === "setup") {
-    setup.hidden = false;
+  if (!state || state.phase === "hero") {
+    heroScreen.hidden = false;
     match.hidden = true;
+    document.querySelector("#story").hidden = true;
     document.querySelector("#overlay").hidden = true;
+    renderHeroes();
     return;
   }
-  setup.hidden = true;
+  heroScreen.hidden = true;
   match.hidden = false;
-  renderSteps(state);
-  renderBoard(state);
-  renderHint(state);
-  renderUnits(state);
-  renderDice(state);
+  renderMap(state);
+  renderRoster(state);
+  renderPreview(state);
+  renderDie(state);
   renderActions(state);
   renderHand(state);
+  renderHint(state);
   renderLog(state);
+  renderStory(state);
   renderOverlay(state);
 }
 
-export function renderRacePicker() {
-  const root = document.querySelector("#race-choices");
-  root.replaceChildren(
-    ...RACE_LIST.map((race) =>
-      h(
-        "button",
-        {
-          type: "button",
-          class: `card race-choice race-${race.id}`,
-          "data-action": "pick",
-          "data-race": race.id,
-        },
-        [
-          h("span", { class: "card-type" }, [race.name]),
-          h("span", { class: "card-name" }, [race.passiveName]),
-          h("span", { class: "card-text" }, [race.hint]),
-        ],
-      ),
-    ),
+function renderHeroes() {
+  const root = document.querySelector("#hero-screen");
+  if (root.dataset.ready === "yes") return;
+  root.dataset.ready = "yes";
+  const grid = h("div", { class: "hero-grid" }, HEROES.map((hero) => {
+    const passive = passiveForHero(hero);
+    return h("button", {
+      type: "button",
+      class: `hero-card race-${hero.raceId}`,
+      "data-action": "pick",
+      "data-hero": hero.id,
+    }, [
+      h("img", { src: hero.portrait, alt: "" }),
+      h("span", { class: "hero-kicker" }, [`${passive.name} · ${hero.epithet}`]),
+      h("span", { class: "hero-name" }, [hero.name]),
+      h("span", { class: "hero-en" }, [hero.english]),
+      h("span", { class: "hero-passive" }, [`${passive.passiveName} · ${passive.hint}`]),
+      h("span", { class: "hero-blurb" }, [hero.blurb]),
+    ]);
+  }));
+  root.append(
+    h("p", { class: "eyebrow" }, ["KINBOARD"]),
+    h("h1", {}, ["神裔棋盤"]),
+    h("p", { class: "lede" }, ["選一位英雄出航。故事不會在碼頭上決定，它會在你揭開海圖的時候自己找上門。"]),
+    grid,
   );
 }
 
-function renderSteps(state) {
-  const list = document.querySelector("#steps");
-  list.replaceChildren(
-    ...STEPS.map((step, index) =>
-      h("li", { class: stepClass(step.id, state) }, [`${index + 1}. ${step.label}`]),
-    ),
-  );
-}
+function renderMap(state) {
+  const board = document.querySelector("#map");
+  const slots = expandableSlots(state.map);
+  const placed = Object.values(state.map);
+  const xs = [...placed.map((tile) => tile.x), ...slots.map((slot) => slot.x)];
+  const ys = [...placed.map((tile) => tile.y), ...slots.map((slot) => slot.y)];
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const cols = maxX - minX + 1;
+  board.style.gridTemplateColumns = `repeat(${cols}, minmax(86px, 1fr))`;
+  board.style.gridTemplateRows = `repeat(${maxY - minY + 1}, minmax(86px, 1fr))`;
 
-function renderBoard(state) {
-  const board = document.querySelector("#board");
   const cells = [];
-  for (let row = 0; row < ROWS; row += 1) {
-    for (let col = 0; col < COLS; col += 1) {
-      const view = cellView(state, row, col);
-      const classes = ["cell", `terrain-${view.terrain}`];
-      if (view.reachable) classes.push("is-reachable");
-      if (view.target) classes.push("is-target");
-      if (view.unit?.id === "player") classes.push("has-player");
-      if (view.unit?.id === "enemy") classes.push("has-enemy");
-
-      const labelParts = [coordLabel(row, col), TERRAIN_LABEL[view.terrain]];
-      if (view.unit) labelParts.push(`${view.unit.name}，生命 ${view.unit.hp}`);
-      if (view.reachable) labelParts.push("可移動");
-      if (view.target) labelParts.push("可攻擊");
-
-      const kids = [];
-      if (view.unit) {
-        kids.push(
-          h("span", { class: `token ${view.unit.id}` }, [
-            view.unit.token,
-            h("span", { class: "hp-badge" }, [String(view.unit.hp)]),
-          ]),
-        );
-      } else if (view.terrain !== "plain") {
-        kids.push(h("span", { class: "terrain-mark" }, [view.terrain === "ruin" ? "址" : "林"]));
-      }
-
-      cells.push(
-        h(
-          "button",
-          {
-            type: "button",
-            class: classes.join(" "),
-            "data-row": row,
-            "data-col": col,
-            "data-unit": view.unit?.id || "",
-            "aria-label": labelParts.join("，"),
-          },
-          kids,
-        ),
-      );
-    }
+  for (const tile of placed) {
+    const info = TILES[tile.typeId];
+    const here = state.hero.x === tile.x && state.hero.y === tile.y;
+    const foeHere = state.units.enemy?.hp > 0 && state.units.enemy.col === tile.x && state.units.enemy.row === tile.y;
+    cells.push(h("button", {
+      type: "button",
+      class: `tile${here ? " is-hero" : ""}${foeHere ? " has-foe" : ""}`,
+      style: `grid-column:${tile.x - minX + 1};grid-row:${tile.y - minY + 1}`,
+      "data-action": "move",
+      "data-x": tile.x,
+      "data-y": tile.y,
+      "aria-label": `${info.name}${here ? "，英雄在此" : ""}`,
+    }, [
+      h("img", { src: info.art, alt: "" }),
+      h("span", { class: "tile-name" }, [info.name]),
+      here ? h("span", { class: "pawn hero-pawn" }, [state.units.player.token]) : null,
+      foeHere ? h("span", { class: "pawn foe-pawn" }, [state.units.enemy.token]) : null,
+    ]));
+  }
+  for (const slot of slots) {
+    cells.push(h("button", {
+      type: "button",
+      class: "uncharted",
+      style: `grid-column:${slot.x - minX + 1};grid-row:${slot.y - minY + 1}`,
+      "data-action": "expand",
+      "data-x": slot.x,
+      "data-y": slot.y,
+      "aria-label": "揭開相鄰的新地",
+    }, [h("span", { class: "uncharted-mark" }, ["揭"])]));
   }
   board.replaceChildren(...cells);
 }
 
-function renderHint(state) {
-  document.querySelector("#hint").textContent = statusHint(state);
-}
-
-function renderUnits(state) {
-  const root = document.querySelector("#units");
-  root.replaceChildren(unitCard(state, "player"), unitCard(state, "enemy"));
-}
-
-function unitCard(state, id) {
-  const unit = state.units[id];
-  const active = (state.side === id && state.phase !== "over") || (state.winner === id);
+function sheet(unit, kicker) {
+  const ratio = Math.max(0, Math.round((unit.hp / unit.maxHp) * 100));
   const extras = [];
-  if (id === "player" && state.phase === "act") extras.push(`移動 ${state.mp}`);
-  if (id === "enemy" && state.phase === "enemy") extras.push(`移動 ${state.mp}`);
-  if (unit.bonusAtk) extras.push(`攻擊加成 +${unit.bonusAtk}`);
+  if (unit.bonusAtk) extras.push(`攻擊 +${unit.bonusAtk}`);
   if (unit.guard) extras.push(`減傷 ${unit.guard}`);
   if (unit.aegis) extras.push("第一擊抵消");
   if (unit.reflect) extras.push(`反彈 ${unit.reflect}`);
-  if (id === "player" && state.moveLocked && state.phase === "act") extras.push("不能移動");
-  const ratio = Math.max(0, Math.round((unit.hp / unit.maxHp) * 100));
-
-  return h("article", { class: `unit-card ${id}${active ? " is-active" : ""}` }, [
-    h("div", { class: "unit-top" }, [
-      h("span", { class: `token ${id}` }, [unit.token]),
-      h("div", {}, [
-        h("h2", {}, [unit.name]),
-        h("p", {}, [raceLine(unit)]),
-      ]),
-    ]),
-    h("div", { class: "hp", "aria-hidden": "true" }, [h("span", { style: `width:${ratio}%` })]),
-    h("p", { class: "stats" }, [
-      `生命 ${unit.hp}/${unit.maxHp}・攻擊 ${unit.atk}${extras.length ? `・${extras.join("・")}` : ""}`,
+  return h("article", { class: `sheet ${unit.id}` }, [
+    h("span", { class: `pawn ${unit.id === "player" ? "hero-pawn" : "foe-pawn"}` }, [unit.token]),
+    h("div", {}, [
+      h("p", { class: "sheet-kicker" }, [kicker]),
+      h("h2", {}, [unit.name]),
+      h("p", { class: "sheet-stats" }, [`生命 ${unit.hp}/${unit.maxHp} · 攻擊 ${unit.atk}${extras.length ? ` · ${extras.join(" · ")}` : ""}`]),
+      h("div", { class: "hp", "aria-hidden": "true" }, [h("span", { style: `width:${ratio}%` })]),
     ]),
   ]);
 }
 
-function renderDice(state) {
-  const slot = document.querySelector("#dice-face");
-  slot.replaceChildren(dieFace(state.dice));
+function renderRoster(state) {
+  const hero = HEROES.find((item) => item.id === state.hero.id);
+  const passive = passiveForHero(hero);
+  const cards = [
+    sheet(state.units.player, `${passive.name} · ${passive.passiveName}`),
+  ];
+  if (state.units.enemy?.hp > 0) cards.push(sheet(state.units.enemy, "眼前的對手"));
+  const root = document.querySelector("#roster");
+  root.replaceChildren(
+    h("div", { class: "roster-hero" }, [
+      h("img", { src: hero.portrait, alt: "" }),
+      h("div", {}, cards),
+    ]),
+  );
+}
+
+function exploreFace(card, kicker) {
+  if (!card) return h("p", {}, ["探索牌已經抽完。"]);
+  return h("div", { class: `explore-face kind-${card.kind}` }, [
+    h("p", { class: "sheet-kicker" }, [kicker]),
+    h("p", { class: "next-name" }, [`${card.typeLabel} · ${card.name}`]),
+    h("p", {}, [card.text]),
+  ]);
+}
+
+function renderPreview(state) {
+  const slot = document.querySelector("#next-tile");
+  const nextId = state.discover[0];
+  const tile = nextId ? TILES[nextId] : null;
+  const parts = [];
+  if (state.lastExplore && EXPLORE[state.lastExplore]) {
+    parts.push(exploreFace(EXPLORE[state.lastExplore], "這次探索"));
+  }
+  if (tile) {
+    parts.push(h("div", { class: "next-land" }, [
+      h("img", { src: tile.art, alt: "" }),
+      h("div", {}, [
+        h("p", { class: "sheet-kicker" }, ["下一地"]),
+        h("p", { class: "next-name" }, [tile.name]),
+        h("p", {}, [tile.hint]),
+      ]),
+    ]));
+  }
+  parts.push(exploreFace(EXPLORE[state.explore[0]], "下一張探索"));
+  slot.replaceChildren(...parts);
+}
+
+function renderDie(state) {
+  document.querySelector("#dice-face").replaceChildren(dieFace(state.dice));
   const caption = document.querySelector("#dice-caption");
   if (state.rolling) caption.textContent = "擲骰中";
-  else if (state.phase === "enemy" && state.dice) caption.textContent = `哨衛擲出 ${state.dice}`;
-  else if (state.dice) caption.textContent = `你擲出 ${state.dice}`;
+  else if (state.dice) caption.textContent = `你擲出 ${state.dice}${state.phase === "act" ? ` · 剩餘移動 ${state.mp}` : ""}`;
   else caption.textContent = "尚未擲骰";
-  slot.setAttribute("aria-label", caption.textContent);
 }
 
 function renderActions(state) {
-  const player = state.units.player;
-  const enemy = state.units.enemy;
+  const foe = state.units.enemy;
   const canRoll = state.phase === "roll" && !state.busy && !state.winner;
-  const canAttack =
-    state.phase === "act" &&
-    !state.busy &&
-    !state.attacked &&
-    !state.winner &&
-    enemy.hp > 0 &&
-    Math.abs(player.row - enemy.row) + Math.abs(player.col - enemy.col) === 1;
+  const canAttack = state.phase === "act" && !state.busy && !state.attacked && !state.winner
+    && foe?.hp > 0 && inFightRange(state.units.player, foe);
   const canEnd = state.phase === "act" && !state.busy && !state.winner;
-
   document.querySelector("#roll-btn").disabled = !canRoll;
   document.querySelector("#attack-btn").disabled = !canAttack;
   document.querySelector("#end-btn").disabled = !canEnd;
@@ -243,34 +231,34 @@ function renderActions(state) {
 
 function renderHand(state) {
   const hand = document.querySelector("#hand");
-  const note = document.querySelector("#discard-note");
   if (state.hand.length === 0) {
-    hand.replaceChildren(h("p", { class: "empty-hand" }, ["手牌已空。下回合會從牌庫補牌。"]));
+    hand.replaceChildren(h("p", { class: "empty-hand" }, ["手牌已空。下回合會再抽。"]));
   } else {
-    hand.replaceChildren(
-      ...state.hand.map((id) => {
-        const card = CARDS[id];
-        const disabled = state.phase !== "act" || state.busy || state.cardPlayed || Boolean(state.winner);
-        return h(
-          "button",
-          {
-            type: "button",
-            class: `card type-${card.type}`,
-            "data-action": "card",
-            "data-card": card.id,
-            disabled: disabled ? "disabled" : null,
-          },
-          [
-            h("span", { class: "card-type" }, [card.typeLabel]),
-            h("span", { class: "card-name" }, [card.name]),
-            h("span", { class: "card-text" }, [card.text]),
-          ],
-        );
-      }),
-    );
+    hand.replaceChildren(...state.hand.map((id) => {
+      const card = CARDS[id];
+      const disabled = state.phase !== "act" || state.busy || state.cardPlayed || state.winner;
+      return h("button", {
+        type: "button",
+        class: `card type-${card.type}`,
+        "data-action": "card",
+        "data-card": card.id,
+        disabled: disabled ? "disabled" : null,
+      }, [
+        h("span", { class: "card-type" }, [card.typeLabel]),
+        h("span", { class: "card-name" }, [card.name]),
+        h("span", { class: "card-text" }, [card.text]),
+      ]);
+    }));
   }
+  document.querySelector("#discard-note").textContent =
+    `牌庫 ${state.deck.length} · 棄牌 ${state.discarded.length} · 未揭之地 ${state.discover.length} · 探索 ${state.explore.length}`;
+}
 
-  note.textContent = `牌庫 ${state.deck.length}・棄牌 ${state.discarded.length}。每回合限出一張，下回合補到手牌三張。`;
+function renderHint(state) {
+  document.querySelector("#hint").textContent = hintFor(state);
+  document.querySelector("#turn-label").textContent = state.winner
+    ? "旅程中止"
+    : `第 ${state.turn} 回合 · ${state.phase === "roll" ? "擲骰" : state.phase === "story" ? "故事" : "行動"}`;
 }
 
 function renderLog(state) {
@@ -288,10 +276,31 @@ function renderLog(state) {
   list.dataset.count = String(state.log.length);
   if (state.log.length > start) {
     list.scrollTop = list.scrollHeight;
-    requestAnimationFrame(() => {
-      list.scrollTop = list.scrollHeight;
-    });
   }
+}
+
+function renderStory(state) {
+  const modal = document.querySelector("#story");
+  if (state.phase !== "story" || !state.pendingStory) {
+    modal.hidden = true;
+    return;
+  }
+  const story = STORIES[state.pendingStory];
+  modal.hidden = false;
+  modal.replaceChildren(h("div", { class: "story-card", role: "dialog", "aria-modal": "true" }, [
+    h("p", { class: "eyebrow" }, [story.myth]),
+    h("h2", {}, [story.title]),
+    h("p", {}, [story.text]),
+    h("div", { class: "choice-row" }, story.choices.map((choice) => h("button", {
+      type: "button",
+      class: "choice",
+      "data-action": "story",
+      "data-choice": choice.id,
+    }, [
+      h("span", { class: "card-name" }, [choice.label]),
+      h("span", { class: "card-text" }, [choice.detail]),
+    ]))),
+  ]));
 }
 
 function renderOverlay(state) {
@@ -301,28 +310,8 @@ function renderOverlay(state) {
     return;
   }
   overlay.hidden = false;
-  document.querySelector("#overlay-title").textContent =
-    state.winner === "player" ? "哨衛倒下了" : "旅者倒下了";
-  document.querySelector("#overlay-text").textContent =
-    state.winner === "player"
-      ? "血脈和牌庫都已經算進這一局。可以換一種血脈再打。"
-      : "維瑞克先打到你。下一局可以選神，讓第一擊被抵消。";
-}
-
-export function renderCodex() {
-  const root = document.querySelector("#codex-body");
-  const races = h("ul", {}, RACE_LIST.map((race) =>
-    h("li", {}, [`${race.name}・${race.passiveName}：${race.hint}`]),
-  ));
-  const cards = h("ul", {}, CARD_LIST.map((card) =>
-    h("li", {}, [`${card.typeLabel}・${card.name}：${card.text}`]),
-  ));
-  root.replaceChildren(
-    h("h3", {}, ["四種血脈"]),
-    h("p", {}, ["開局自選。哨衛・維瑞克固定是惡魔，攻擊造成傷害時會吸血。"]),
-    races,
-    h("h3", {}, ["十二張牌"]),
-    h("p", {}, ["武器、防具、技能各四張。洗成牌庫，起手三張，每回合打出一張，下回合補回三張。棄牌用盡後會洗回牌庫。"]),
-    cards,
-  );
+  document.querySelector("#overlay-title").textContent = state.winner === "player" ? "航路清了" : "英雄倒下了";
+  document.querySelector("#overlay-text").textContent = state.winner === "player"
+    ? "這一戰打完了。海圖上還有沒寫完的神話。"
+    : "可以回到碼頭，換一位英雄再試。";
 }

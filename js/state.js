@@ -1,5 +1,8 @@
 import { CARDS, HAND_SIZE, freshDeck, shuffle } from "./cards.js";
+import { heroById } from "./heroes.js";
 import { RACES, invokePassive } from "./races.js";
+import { buildExploreDeck } from "./explore.js";
+import { DISCOVER_POOL } from "./tiles.js";
 
 export const COLS = 6;
 export const ROWS = 6;
@@ -121,4 +124,64 @@ export function createInitialState(options = {}) {
 
 export function coordLabel(row, col) {
   return `第 ${row + 1} 行第 ${col + 1} 列`;
+}
+
+function defaultDiscover(rng) {
+  return shuffle(DISCOVER_POOL, rng);
+}
+
+export function createCampaign(options = {}) {
+  const hero = heroById(options.heroId) || heroById("heracles");
+  const race = RACES[hero.raceId];
+  const rng = options.rng || Math.random;
+  const state = {
+    mode: "campaign",
+    turn: 1,
+    side: "player",
+    phase: "roll",
+    winner: null,
+    dice: null,
+    rolling: false,
+    busy: false,
+    mp: 0,
+    attacked: false,
+    cardPlayed: false,
+    moveLocked: false,
+    expanded: false,
+    message: "",
+    log: [],
+    passiveLog: [],
+    deck: freshDeck(rng),
+    hand: [],
+    discarded: [],
+    discover: options.discover ? [...options.discover] : defaultDiscover(rng),
+    explore: options.explore ? [...options.explore] : buildExploreDeck(rng),
+    exploreDiscard: [],
+    lastExplore: null,
+    map: {
+      "0,0": { typeId: "stronghold", x: 0, y: 0 },
+      "1,0": { typeId: "coast", x: 1, y: 0 },
+    },
+    hero: { x: 0, y: 0, id: hero.id },
+    pendingStory: null,
+    storyTile: null,
+    storiesResolved: {},
+    units: {
+      player: makeUnit({
+        id: "player",
+        name: hero.name,
+        token: hero.token,
+        raceId: hero.raceId,
+        row: 0,
+        col: 0,
+      }),
+    },
+  };
+
+  pushLog(state, "system", `你以${hero.name}（${race.name}・${race.passiveName}）從要塞出航。旁邊已是海岸。`);
+  triggerPassive(state, state.units.player, "onTurnStart");
+  const opening = drawCards(state, HAND_SIZE, rng);
+  pushLog(state, "system", `起始手牌：${opening.map((id) => CARDS[id].name).join("、")}。`);
+  pushLog(state, "system", "第 1 回合。先擲骰，再揭開要塞旁邊的海。");
+  return state;
 }
