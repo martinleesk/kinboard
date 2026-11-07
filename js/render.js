@@ -60,6 +60,7 @@ export function render(state) {
   renderMap(state);
   renderRoster(state);
   renderPreview(state);
+  renderExplore(state);
   renderDie(state);
   renderActions(state);
   renderHand(state);
@@ -108,8 +109,8 @@ function renderMap(state) {
   const minY = Math.min(...ys);
   const maxY = Math.max(...ys);
   const cols = maxX - minX + 1;
-  board.style.gridTemplateColumns = `repeat(${cols}, minmax(86px, 1fr))`;
-  board.style.gridTemplateRows = `repeat(${maxY - minY + 1}, minmax(86px, 1fr))`;
+  board.style.gridTemplateColumns = `repeat(${cols}, minmax(128px, 1fr))`;
+  board.style.gridTemplateRows = `repeat(${maxY - minY + 1}, minmax(128px, 1fr))`;
 
   const cells = [];
   for (const tile of placed) {
@@ -179,35 +180,42 @@ function renderRoster(state) {
   );
 }
 
-function exploreFace(card, kicker) {
-  if (!card) return h("p", {}, ["探索牌已經抽完。"]);
-  return h("div", { class: `explore-face kind-${card.kind}` }, [
-    h("p", { class: "sheet-kicker" }, [kicker]),
-    h("p", { class: "next-name" }, [`${card.typeLabel} · ${card.name}`]),
-    h("p", {}, [card.text]),
+function exploreCard(card, kicker) {
+  if (!card) return h("p", { class: "empty-hand" }, ["探索牌已經抽完。"]);
+  return h("article", { class: `card explore-card kind-${card.kind}` }, [
+    h("span", { class: "card-type" }, [kicker]),
+    h("span", { class: "card-kicker" }, [card.typeLabel]),
+    h("span", { class: "card-name" }, [card.name]),
+    h("span", { class: "card-text" }, [card.text]),
   ]);
+}
+
+function renderExplore(state) {
+  const slot = document.querySelector("#explore-stage");
+  const nodes = [];
+  if (state.lastExplore && EXPLORE[state.lastExplore]) {
+    nodes.push(exploreCard(EXPLORE[state.lastExplore], "這次抽到"));
+  }
+  nodes.push(exploreCard(EXPLORE[state.explore[0]], "下一張"));
+  slot.replaceChildren(...nodes);
 }
 
 function renderPreview(state) {
   const slot = document.querySelector("#next-tile");
   const nextId = state.discover[0];
   const tile = nextId ? TILES[nextId] : null;
-  const parts = [];
-  if (state.lastExplore && EXPLORE[state.lastExplore]) {
-    parts.push(exploreFace(EXPLORE[state.lastExplore], "這次探索"));
+  if (!tile) {
+    slot.replaceChildren(h("p", { class: "empty-hand" }, ["海圖的新地已經用完。"]));
+    return;
   }
-  if (tile) {
-    parts.push(h("div", { class: "next-land" }, [
-      h("img", { src: tile.art, alt: "" }),
-      h("div", {}, [
-        h("p", { class: "sheet-kicker" }, ["下一地"]),
-        h("p", { class: "next-name" }, [tile.name]),
-        h("p", {}, [tile.hint]),
-      ]),
-    ]));
-  }
-  parts.push(exploreFace(EXPLORE[state.explore[0]], "下一張探索"));
-  slot.replaceChildren(...parts);
+  slot.replaceChildren(h("div", { class: "next-land" }, [
+    h("img", { src: tile.art, alt: "" }),
+    h("div", {}, [
+      h("p", { class: "sheet-kicker" }, ["下一地"]),
+      h("p", { class: "next-name" }, [tile.name]),
+      h("p", {}, [tile.hint]),
+    ]),
+  ]));
 }
 
 function renderDie(state) {

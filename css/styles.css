@@ -136,40 +136,42 @@ h1, h2, .hero-name, .card-name, .next-name { font-family: var(--serif); }
 }
 .tile, .uncharted {
   position: relative;
-  border: 0;
-  padding: 0;
-  border-radius: 4px;
-  min-height: 96px;
-  background: transparent;
+  border: 3px solid #17324a;
+  border-radius: 18px;
+  min-height: 128px;
+  padding: 6px 6px 30px;
+  background: #e8f7fb;
+  box-shadow: 0 0 0 3px #f6d56a, 0 8px 0 rgba(8, 40, 60, 0.18);
 }
 .tile img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 3px;
-  border: 2px solid #2a2118;
-  box-shadow: 0 8px 16px rgba(12, 28, 32, 0.28);
+  border-radius: 12px;
+  border: 0;
+  box-shadow: none;
 }
 .tile-name {
   position: absolute;
-  left: 6px;
-  bottom: 8px;
-  padding: 1px 7px;
-  border-radius: 2px;
-  background: rgba(247, 239, 220, 0.94);
-  border: 1px solid var(--ink);
+  left: 8px;
+  right: 8px;
+  bottom: 4px;
+  text-align: center;
+  background: transparent;
+  border: 0;
+  color: #17324a;
   font-family: var(--serif);
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
+  font-size: 0.95rem;
+  font-weight: 700;
 }
-.tile.is-hero img { box-shadow: 0 0 0 3px #f4e6cc, 0 0 0 5px var(--gold), 0 8px 16px rgba(12, 28, 32, 0.28); }
+.tile.is-hero { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #e15a3a, 0 8px 0 rgba(8, 40, 60, 0.18); }
 .uncharted {
-  border-radius: 50%;
   background:
-    radial-gradient(circle at 50% 45%, rgba(244, 230, 204, 0.22), rgba(20, 60, 68, 0.15) 70%),
-    repeating-radial-gradient(circle at 50% 50%, transparent 0 10px, rgba(244, 230, 204, 0.16) 11px 12px);
-  box-shadow: inset 0 0 0 2px rgba(244, 230, 204, 0.9);
-  color: #f7f3ea;
+    radial-gradient(circle at 50% 42%, rgba(255,255,255,.35), rgba(20, 120, 160, 0.18) 62%),
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 12px, rgba(255,255,255,.2) 13px 14px);
+  color: #fff;
+  border-style: dashed;
+  border-color: rgba(255,255,255,.92);
 }
 .uncharted-mark {
   font-family: var(--serif);
@@ -277,27 +279,56 @@ h1, h2, .hero-name, .card-name, .next-name { font-family: var(--serif); }
   border-color: #d5e2ee;
   box-shadow: none;
 }
-.hand { display: grid; gap: 8px; }
+.hand-dock {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 2px solid #243044;
+  background: linear-gradient(180deg, #fffefb, #f4f9ff);
+  box-shadow: 0 12px 32px rgba(20, 60, 90, 0.1);
+}
+.explore-stage { display: grid; gap: 10px; }
+.explore-stage .card { width: 100%; flex: none; min-height: 132px; }
+.hand {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+.hand { overflow-x: auto; padding-bottom: 4px; }
 .card, .choice {
-  width: 100%;
+  flex: 0 0 210px;
+  min-height: 176px;
+  width: auto;
   text-align: left;
   display: grid;
-  gap: 3px;
-  padding: 12px 12px 12px 16px;
-  border-radius: 4px;
-  border: 2px solid var(--ink);
+  align-content: start;
+  gap: 6px;
+  padding: 14px 14px 14px 18px;
+  border-radius: 16px;
+  border: 3px solid #243044;
   background: linear-gradient(180deg, #fffefb, #f7fbff);
-  box-shadow: 0 4px 0 rgba(36, 48, 68, 0.06);
+  box-shadow: 0 6px 0 rgba(36, 48, 68, 0.08);
 }
 .card:disabled { opacity: 0.55; }
-.card-type { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; }
+.card-type { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; }
+.card-kicker { font-size: 0.95rem; font-weight: 700; }
+.card-name { font-size: 1.28rem; line-height: 1.25; }
+.kind-item { box-shadow: inset 8px 0 0 var(--olive), 0 6px 0 rgba(36, 48, 68, 0.08); }
+.kind-event { box-shadow: inset 8px 0 0 var(--gold), 0 6px 0 rgba(36, 48, 68, 0.08); }
+.kind-curse { box-shadow: inset 8px 0 0 var(--clay), 0 6px 0 rgba(36, 48, 68, 0.08); }
+.kind-item .card-kicker { color: var(--olive); }
+.kind-event .card-kicker { color: #a07810; }
+.kind-curse .card-kicker { color: var(--clay); }
 .type-weapon { box-shadow: inset 7px 0 0 var(--clay), 0 0 0 1px rgba(166, 132, 61, 0.45); }
 .type-armor { box-shadow: inset 7px 0 0 var(--olive), 0 0 0 1px rgba(166, 132, 61, 0.45); }
 .type-skill { box-shadow: inset 7px 0 0 var(--sea), 0 0 0 1px rgba(166, 132, 61, 0.45); }
 .type-weapon .card-type { color: var(--clay); }
 .type-armor .card-type { color: var(--olive); }
 .type-skill .card-type { color: var(--sea); }
-.card-text, .choice .card-text { color: var(--muted); font-size: 0.86rem; }
+.card-text { color: var(--ink); font-size: 1rem; line-height: 1.45; }
 .log-panel { margin-top: 16px; }
 .log {
   list-style: none;
@@ -323,29 +354,39 @@ h1, h2, .hero-name, .card-name, .next-name { font-family: var(--serif); }
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 18px;
-  background: rgba(28, 36, 32, 0.46);
-  z-index: 5;
+  padding: 24px 16px;
+  background: rgba(8, 22, 40, 0.72);
+  z-index: 30;
 }
 .story-card {
-  width: min(560px, 100%);
-  padding: 0 0 20px;
-  overflow: hidden;
+  width: min(960px, 96vw);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 0 0 24px;
 }
 .story-banner {
   width: 100%;
-  height: 168px;
+  height: min(38vh, 320px);
   object-fit: cover;
-  border-bottom: 2px solid var(--ink);
+  object-position: center 40%;
+  border-bottom: 3px solid #243044;
 }
 .story-card .eyebrow,
 .story-card h2,
 .story-card .story-text,
-.story-card .choice-row { margin-left: 20px; margin-right: 20px; }
-.story-card h2 { margin-top: 12px; margin-bottom: 8px; font-size: 2.1rem; }
-.story-text { margin-top: 0; }
-.choice-row { display: grid; gap: 8px; margin-top: 14px; }
-.choice { border-left: 7px solid var(--gold); }
+.story-card .choice-row { margin-left: 28px; margin-right: 28px; }
+.story-card h2 { margin-top: 16px; margin-bottom: 8px; font-size: clamp(2.2rem, 4vw, 3.2rem); }
+.story-text { margin-top: 0; font-size: 1.12rem; color: var(--ink); }
+.choice-row { display: grid; gap: 12px; margin-top: 18px; }
+.choice {
+  flex: none;
+  width: auto;
+  min-height: 96px;
+  border-left: 10px solid var(--gold);
+  background: #fff;
+}
+.choice .card-name { font-size: 1.45rem; }
+.choice .card-text { font-size: 1.05rem; color: var(--ink); }
 #overlay .story-card { padding: 22px 20px 18px; }
 #overlay .story-card h2,
 #overlay .story-card p { margin-left: 0; margin-right: 0; }
@@ -357,7 +398,9 @@ h1, h2, .hero-name, .card-name, .next-name { font-family: var(--serif); }
 
 @media (max-width: 980px) {
   .hero-grid { grid-template-columns: 1fr 1fr; }
-  .table { grid-template-columns: 1fr; }
+  .table, .hand-dock { grid-template-columns: 1fr; }
+  .card { flex-basis: 180px; min-height: 160px; }
+  .story-banner { height: 200px; }
 }
 @media (max-width: 640px) {
   .hero-grid, .mast { grid-template-columns: 1fr; display: grid; }
