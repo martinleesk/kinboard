@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 84">
-  <rect width="64" height="84" rx="8" fill="#1a222c"/>
-  <path d="M8 10h48M8 16h48" stroke="#d5dde8" stroke-width="1.4"/>
-  <path d="M6 8c0 6 4 8 4 8M58 8c0 6-4 8-4 8" fill="none" stroke="#eef3f8" stroke-width="1.6"/>
-  <ellipse cx="32" cy="36" rx="14" ry="16" fill="#c5ced8"/>
-  <path d="M18 78c2-18 8-26 14-26s12 8 14 26" fill="#8e99a8"/>
-  <path d="M10 70h44" stroke="#eef3f8" stroke-width="1.2" opacity="0.7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 120">
+  <path d="M18 34c1-14 12-22 18-20 8 2 14 12 12 22-6-4-16-6-30-2z" fill="#d7e0ea"/>
+  <ellipse cx="32" cy="40" rx="10" ry="12" fill="#eef3f8"/>
+  <path d="M22 46c-1 4-2 6 0 8 4-2 12-2 16 0 2-2 1-4 0-8-4 2-12 2-16 0z" fill="#c5ced8"/>
+  <path d="M16 58c-4 22-2 42 2 54h28c4-12 6-32 2-54-10 8-22 8-32 0z" fill="#9aa6b4"/>
+  <path d="M24 64c1 16 2 32 1 44M34 62c2 16 2 34 1 46" stroke="#e7eef6" stroke-width="1.2" fill="none" opacity="0.8"/>
+  <path d="M22 108h20" stroke="#f4f7fb" stroke-width="2" stroke-linecap="round"/>
 </svg>

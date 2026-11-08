@@ -39,12 +39,15 @@ function heroOf(id) {
 
 function heroStandee(seat, active, index) {
   const ring = RACES[seat.raceId]?.ring || "#e6c56a";
+  const hero = HEROES.find((item) => item.id === seat.heroId);
   return h("span", {
     class: `standee standee-hero${active ? " is-active" : ""}`,
-    style: `--ring:${ring};--i:${index}`,
+    style: `--ring:${ring};--i:${index};--shift:${hero?.standeeShift || "-54px"};--lift:${hero?.standeeLift || "0px"}`,
     title: `${seat.name} · ${RACES[seat.raceId]?.name || ""}`,
   }, [
-    h("img", { src: seat.pawn || seat.portrait, alt: seat.name }),
+    h("span", { class: "crop" }, [
+      h("img", { src: seat.pawn || seat.portrait, alt: seat.name }),
+    ]),
     h("span", { class: "plinth" }),
   ]);
 }
@@ -55,7 +58,9 @@ function npcStandee(npc, index) {
     style: `--i:${index}`,
     title: npc.name,
   }, [
-    h("img", { src: npc.art, alt: npc.name }),
+    h("span", { class: "crop" }, [
+      h("img", { src: npc.art, alt: npc.name }),
+    ]),
     h("span", { class: "plinth" }),
   ]);
 }
