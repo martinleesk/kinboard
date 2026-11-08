@@ -284,6 +284,7 @@ function beginHaunt(state) {
 function resolveCard(state, seat, cardId, rng) {
   const card = TABLE_CARDS[cardId];
   state.lastCard = cardId;
+  state.inspect = null;
   if (!card) return { kind: null };
   if (card.kind === "item") {
     grantItem(seat, card);
@@ -313,6 +314,8 @@ function resolveCard(state, seat, cardId, rng) {
     return { kind: "event", cardId, roll, story: false };
   }
   state.omen += 1;
+  if (!seat.curses) seat.curses = [];
+  seat.curses.push(cardId);
   const roll = die(rng);
   state.lastRoll = roll;
   log(state, `${seat.name}揭開詛咒「${card.name}」。預兆 ${state.omen}/${OMEN_THRESHOLD}，擲出 ${roll}。`);
@@ -334,6 +337,24 @@ function resolveCard(state, seat, cardId, rng) {
   if (state.omen >= OMEN_THRESHOLD) beginHaunt(state);
   else checkWin(state);
   return { kind: "curse", cardId, roll, omen: state.omen };
+}
+
+/** Show a held item or a curse this seat already revealed. Equipment stays as granted. */
+export function invokeGear(state, kind) {
+  const seat = currentSeat(state);
+  if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
+  if (seat.control !== "human") return { ok: false, reason: "而家不是你的回合。" };
+  if (state.phase === "story") return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.pendingPlace) return { ok: false, reason: "先確認或取消手上呢塊板。" };
+  if (state.phase !== "roll" && state.phase !== "act") return { ok: false, reason: "而家不能發動。" };
+  const ids = kind === "curse" ? seat.curses : seat.items;
+  const card = TABLE_CARDS[ids?.[ids.length - 1]];
+  if (!card) return { ok: false, reason: kind === "curse" ? "沒有可發動的詛咒。" : "手上沒有道具。" };
+  state.inspect = card.id;
+  if (kind === "curse") {
+    return { ok: true, message: `${card.name}在揭開時已經結算。${card.text}` };
+  }
+  return { ok: true, message: `${card.name}已在身上。${card.text}` };
 }
 
 function linkedGate(state, cell) {
@@ -703,6 +724,7 @@ export function createTable(options = {}) {
       guard: 0,
       speed: 0,
       items: [],
+      curses: [],
       traitor: false,
       defeated: false,
       aegis: race.id === "deity",

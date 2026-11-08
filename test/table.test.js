@@ -13,6 +13,7 @@ import {
   confirmPlace,
   createTable,
   findCell,
+  invokeGear,
   publicTraitor,
   rollSpeed,
   rotatePlace,
@@ -163,6 +164,8 @@ test("three curses reveal every traitor and open the fight", () => {
   acting(state, 2, 3);
   assert.equal(lay(state, "heaven", -1, 0, 90, () => 0.1).ok, true);
   assert.equal(TABLE_CARDS[state.lastCard].kind, "curse");
+  assert.equal(state.seats[2].curses.length, 1);
+  assert.equal(state.seats[2].curses[0], state.lastCard);
   assert.equal(state.omen, 1);
   assert.equal(state.haunt.revealed, false);
 
@@ -209,6 +212,29 @@ test("an event roll can open the homecoming, and a miss does not", () => {
   fight.phase = "act";
   const struck = attackSeat(fight, "nope");
   assert.equal(struck.ok, false);
+});
+
+test("calling up gear restates the card and does not stack it again", () => {
+  const state = createTable({ seats: seats(4), rng: () => 0.2 });
+  const seat = state.seats[0];
+  seat.items = ["spear"];
+  seat.atk = 4;
+  state.active = 0;
+  state.phase = "act";
+  const used = invokeGear(state, "item");
+  assert.equal(used.ok, true);
+  assert.match(used.message, /青銅短矛/);
+  assert.equal(seat.atk, 4);
+  assert.equal(state.inspect, "spear");
+  assert.equal(invokeGear(state, "curse").ok, false);
+  seat.curses = ["salt"];
+  const omen = state.omen;
+  const curse = invokeGear(state, "curse");
+  assert.equal(curse.ok, true);
+  assert.match(curse.message, /鹽風/);
+  assert.equal(state.omen, omen);
+  state.phase = "roll";
+  assert.equal(invokeGear(state, "item").ok, true);
 });
 
 test("road shapes rotate in quarter turns and only join path to path", () => {

@@ -37,59 +37,71 @@ function heroOf(id) {
   return HEROES.find((hero) => hero.id === id) || HEROES[0];
 }
 
-function statuePiece(className, index, ring, title, bust, active) {
+function figurine(className, index, ring, title, face, active, body, count) {
   return h("span", {
     class: `piece ${className}${active ? " is-active" : ""}`,
-    style: `--ring:${ring};--i:${index}`,
+    style: `--ring:${ring};--i:${index};--face:${face || "50% 16%"}`,
     title,
   }, [
-    bust,
-    h("span", { class: "stem" }),
-    h("span", { class: "pedestal" }),
+    h("span", { class: "mini" }, [
+      h("span", { class: "sculpt" }, [
+        h("span", { class: "carved" }),
+        body,
+        h("span", { class: "sculpt-shade" }),
+      ]),
+      h("span", { class: "plinth" }, [
+        h("span", { class: "plinth-cap" }),
+        h("span", { class: "plinth-drum" }),
+        h("span", { class: "plinth-foot" }),
+      ]),
+    ]),
+    count >= 2 ? h("b", { class: "piece-count" }, [String(count)]) : null,
   ]);
 }
 
 function heroStandee(seat, active, index) {
   const ring = RACES[seat.raceId]?.ring || "#e6c56a";
   const hero = HEROES.find((item) => item.id === seat.heroId);
-  const face = hero?.standeeFace || "50% 22%";
-  return statuePiece(
+  return figurine(
     "piece-hero",
     index,
     ring,
     `${seat.name} · ${RACES[seat.raceId]?.name || ""}`,
-    h("span", { class: "bust", style: `--face:${face}` }, [
-      h("img", { src: seat.pawn || seat.portrait, alt: seat.name }),
-    ]),
+    hero?.standeeFace || "42% 18%",
     active,
+    h("img", { src: seat.pawn || seat.portrait, alt: "" }),
   );
 }
 
 function npcStandee(npc, index) {
-  return statuePiece(
-    "piece-npc",
-    index,
-    "#c5ced8",
-    npc.name,
-    h("span", { class: "bust bust-npc" }, [
-      h("img", { src: npc.art, alt: npc.name }),
+  return h("span", {
+    class: "piece piece-npc",
+    style: `--ring:#d5dde6;--i:${index}`,
+    title: npc.name,
+  }, [
+    h("span", { class: "mini" }, [
+      h("img", { class: "oracle-fig", src: npc.art, alt: "" }),
+      h("span", { class: "plinth" }, [
+        h("span", { class: "plinth-cap" }),
+        h("span", { class: "plinth-drum" }),
+        h("span", { class: "plinth-foot" }),
+      ]),
     ]),
-    false,
-  );
+  ]);
 }
 
 function mobStack(mob, index) {
   const count = mob.count || 1;
-  return h("span", {
-    class: "piece piece-mob",
-    style: `--ring:#3a332c;--i:${index}`,
-    title: `${mob.name} × ${count}`,
-  }, [
-    h("span", { class: `bust bust-mark mark-${mob.mark || "claw"}` }),
-    h("span", { class: "stem" }),
-    h("span", { class: "pedestal" }),
-    count >= 2 ? h("b", { class: "piece-count" }, [String(count)]) : null,
-  ]);
+  return figurine(
+    "piece-mob",
+    index,
+    "#2c261f",
+    `${mob.name} × ${count}`,
+    "50% 40%",
+    false,
+    h("span", { class: `claw mark-${mob.mark || "claw"}` }),
+    count,
+  );
 }
 
 function foeMob(foe, index) {
@@ -271,10 +283,10 @@ function svgEl(tag, attrs = {}, children = []) {
   return node;
 }
 
-function radarChart(hero) {
-  const cx = 100;
-  const cy = 100;
-  const radius = 72;
+function radarChart(hero, labeled = false) {
+  const cx = labeled ? 120 : 100;
+  const cy = labeled ? 120 : 100;
+  const radius = labeled ? 86 : 72;
   const point = (index, scale) => {
     const angle = -Math.PI / 2 + index * (Math.PI * 2 / STAT_AXES.length);
     return `${(cx + Math.cos(angle) * radius * scale).toFixed(1)},${(cy + Math.sin(angle) * radius * scale).toFixed(1)}`;
@@ -288,9 +300,21 @@ function radarChart(hero) {
     const [x, y] = point(index, 1).split(",");
     return svgEl("line", { x1: cx, y1: cy, x2: x, y2: y, stroke: "rgba(230,197,106,0.35)" });
   });
+  const labels = labeled ? STAT_AXES.map((axis, index) => {
+    const angle = -Math.PI / 2 + index * (Math.PI * 2 / STAT_AXES.length);
+    return svgEl("text", {
+      x: (cx + Math.cos(angle) * (radius + 16)).toFixed(1),
+      y: (cy + Math.sin(angle) * (radius + 16)).toFixed(1),
+      "text-anchor": "middle",
+      "dominant-baseline": "middle",
+      fill: "#f3e2a8",
+      "font-size": "14",
+      "font-family": "Noto Sans TC, sans-serif",
+    }, [`${axis.label} ${hero.axes[axis.key] ?? 0}`]);
+  }) : [];
   return svgEl("svg", {
     class: "radar",
-    viewBox: "0 0 200 200",
+    viewBox: labeled ? "0 0 240 240" : "0 0 200 200",
     role: "img",
     "aria-label": "力量、防禦、速度、精神、智力",
   }, [
@@ -304,6 +328,7 @@ function radarChart(hero) {
       stroke: "#e6c56a",
       "stroke-width": "2",
     }),
+    labels,
   ]);
 }
 
@@ -645,7 +670,7 @@ function table(app) {
     h("section", { class: "board" }, ["heaven", "mortal", "hell"].map((realm) => realmPanel(state, realm, moves))),
     h("p", { class: "hint" }, [app.message || hintFor(state, human)]),
     h("section", { class: "dock" }, [
-      h("div", { class: "film" }, state.seats.map((item, index) => seatCard(state, item, index))),
+      playerSheet(state),
       cardStage(state),
       h("div", { class: "act-col" }, [
         h("button", {
@@ -728,6 +753,7 @@ function realmPanel(state, realm, moves) {
       type: "button",
       class: `cell realm-${realm}${cell.terrain === "sea" ? " is-sea" : ""}${cell.role === "gate" ? " is-gate" : ""}${cell.role === "start" ? " is-start" : ""}${legal ? " is-legal" : ""}${showArt ? "" : " is-hidden"}${pending ? " is-pending" : ""}`,
       style: `grid-column:${cell.x - minX + 1};grid-row:${cell.y - minY + 1}`,
+      "data-anchor": cell.role === "start" ? "start" : null,
       "data-action": "step",
       "data-realm": cell.realm,
       "data-x": cell.x,
@@ -760,36 +786,91 @@ function realmPanel(state, realm, moves) {
   ]);
 }
 
-function seatCard(state, seat, index) {
+function localSeat(state) {
+  return state.seats.find((seat) => seat.control === "human") || state.seats[state.active];
+}
+
+function playerSheet(state) {
+  const seat = localSeat(state);
+  const hero = HEROES.find((item) => item.id === seat.heroId) || HEROES[0];
+  const passive = passiveForHero(hero);
   const traitor = publicTraitor(state, seat);
   const tag = traitor == null ? "身份未明" : traitor ? "叛徒" : "忠魂";
-  const active = index === state.active;
-  return h("article", { class: `who${active ? " is-active" : ""}${seat.defeated ? " is-down" : ""}${traitor ? " is-traitor" : ""}` }, [
-    h("img", { src: seat.portrait, alt: "" }),
-    h("div", {}, [
-      h("strong", {}, [seat.name]),
-      h("p", {}, [`${REALM_META[seat.home].name} · ${seat.control === "ai" ? "電腦" : "人手"}`]),
+  const mine = state.seats[state.active]?.id === seat.id && seat.control === "human";
+  const ready = mine && !state.winner && !state.pendingPlace && (state.phase === "roll" || state.phase === "act");
+  const items = (seat.items || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
+  const curses = (seat.curses || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
+  return h("article", { class: `sheet${seat.defeated ? " is-down" : ""}` }, [
+    h("img", { class: "sheet-portrait", src: seat.portrait, alt: seat.name }),
+    h("div", { class: "sheet-id" }, [
+      h("p", { class: "eyebrow" }, [RACES[seat.raceId]?.name || ""]),
+      h("h2", {}, [hero.name]),
+      h("p", {}, [`${hero.epithet} · ${REALM_META[seat.home].name}`]),
       h("p", {}, [`生命 ${seat.hp}/${seat.maxHp} · 攻擊 ${seat.atk}`]),
       h("p", { class: traitor ? "tag bad" : "tag" }, [tag]),
     ]),
-    state.haunt.revealed && active && !seat.defeated && traitor === false
-      ? null
-      : null,
-    attackButtons(state, seat),
+    h("div", { class: "sheet-pent" }, [
+      radarChart(hero, true),
+      h("ul", { class: "axis-read" }, STAT_AXES.map((axis) => h("li", {}, [
+        h("span", {}, [axis.label]),
+        h("b", {}, [String(hero.axes[axis.key] ?? 0)]),
+      ]))),
+    ]),
+    h("div", { class: "sheet-slots" }, [
+      gearList("道具", items, "尚未取得道具", false),
+      gearList("詛咒／預兆", curses, "尚未揭開詛咒", true),
+      h("div", { class: "passive-block sheet-passive" }, [
+        h("p", { class: "eyebrow" }, ["被動技能"]),
+        h("strong", {}, [passive.passiveName]),
+        h("p", {}, [passive.hint]),
+      ]),
+    ]),
+    h("div", { class: "sheet-actions" }, [
+      h("button", {
+        type: "button",
+        class: "go small",
+        "data-action": "invoke-item",
+        disabled: !(ready && items.length),
+        title: items.length ? "查看身上的道具。數值在取得時已經加上。" : "尚未取得道具",
+      }, ["發動道具"]),
+      h("button", {
+        type: "button",
+        class: "ghost",
+        "data-action": "invoke-curse",
+        disabled: !(ready && curses.length),
+        title: curses.length ? "查看已揭開的詛咒。效果在揭開時已經結算。" : "尚未揭開詛咒",
+      }, ["發動詛咒"]),
+      ...strikeButtons(state, seat),
+    ]),
   ]);
 }
 
-function attackButtons(state, seat) {
-  if (!state.haunt.revealed || state.phase !== "act") return null;
+function gearList(label, cards, empty, curse) {
+  return h("div", { class: "slot" }, [
+    h("strong", {}, [label]),
+    cards.length
+      ? h("ul", {}, cards.map((card) => h("li", { class: curse ? "chip curse" : "chip" }, [card.name])))
+      : h("p", { class: "empty-slot" }, [empty]),
+  ]);
+}
+
+function strikeButtons(state, seat) {
+  if (!state.haunt.revealed || state.phase !== "act") return [];
   const actor = state.seats[state.active];
-  if (actor.control !== "human" || actor.traitor === seat.traitor || seat.defeated || seat.id === actor.id) return null;
-  const near = actor.realm === seat.realm && Math.abs(actor.x - seat.x) + Math.abs(actor.y - seat.y) <= 1;
-  if (!near) return null;
-  return h("button", { type: "button", class: "ghost tiny", "data-action": "attack", "data-seat": seat.id }, ["攻擊"]);
+  if (!actor || actor.control !== "human" || actor.id !== seat.id) return [];
+  return state.seats.filter((other) => {
+    if (other.id === actor.id || other.defeated || other.traitor === actor.traitor) return false;
+    return actor.realm === other.realm && Math.abs(actor.x - other.x) + Math.abs(actor.y - other.y) <= 1;
+  }).map((other) => h("button", {
+    type: "button",
+    class: "ghost tiny",
+    "data-action": "attack",
+    "data-seat": other.id,
+  }, [`攻擊 ${other.name}`]));
 }
 
 function cardStage(state) {
-  const card = state.lastCard ? TABLE_CARDS[state.lastCard] : null;
+  const card = (state.inspect && TABLE_CARDS[state.inspect]) || (state.lastCard ? TABLE_CARDS[state.lastCard] : null);
   if (!card) {
     return h("article", { class: "stage empty" }, [
       h("p", {}, ["開發陸地時，左下角印記會抽出同一印記的牌。"]),

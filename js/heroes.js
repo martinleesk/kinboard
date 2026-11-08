@@ -55,7 +55,7 @@ export const HEROES = [
     realm: "heaven",
     portrait: "./assets/heroes/zeus.jpg",
     pawn: "./assets/heroes/zeus.jpg",
-    standeeFace: "30% 20%",
+    standeeFace: "28% 34%",
     blurb: "雷霆在手。這一局的第一擊碰不到他。",
     axes: { might: 7, guard: 6, speed: 6, spirit: 9, mind: 8 },
     stats: { hp: 6, atk: 2, guard: 0 },

@@ -39,6 +39,7 @@ import {
   confirmPlace,
   continueHaunt,
   endTurn,
+  invokeGear,
   perform,
   rollSpeed,
   rotatePlace,
@@ -137,6 +138,7 @@ function onClick(event) {
     return;
   }
   if (action === "ready") {
+    resetMapPans();
     apply(confirmMatch(app));
     document.documentElement.requestFullscreen?.().catch(() => {});
     return;
@@ -188,6 +190,8 @@ function onClick(event) {
   else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
   else if (action === "attack") apply(attackSeat(app.table, trigger.dataset.seat));
   else if (action === "attack-foe") apply(perform(app.table, { type: "attack-foe", foeId: trigger.dataset.foe }));
+  else if (action === "invoke-item") apply(invokeGear(app.table, "item"));
+  else if (action === "invoke-curse") apply(invokeGear(app.table, "curse"));
   else if (action === "story") apply(applyStory(app.table, trigger.dataset.choice));
 }
 
