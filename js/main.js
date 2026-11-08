@@ -38,6 +38,7 @@ import {
   cancelPlace,
   confirmPlace,
   continueHaunt,
+  dismissRoll,
   endTurn,
   invokeGear,
   perform,
@@ -178,6 +179,10 @@ function onClick(event) {
   if (app.screen !== "play" || !app.table) return;
   if (action === "continue") {
     apply(continueHaunt(app.table));
+    return;
+  }
+  if (action === "dismiss-roll") {
+    apply(dismissRoll(app.table));
     return;
   }
   const seat = app.table.seats[app.table.active];

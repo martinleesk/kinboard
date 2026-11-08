@@ -74,20 +74,15 @@ function heroStandee(seat, active, index) {
 }
 
 function npcStandee(npc, index) {
-  return h("span", {
-    class: "piece piece-npc",
-    style: `--ring:#d5dde6;--i:${index}`,
-    title: npc.name,
-  }, [
-    h("span", { class: "mini" }, [
-      h("img", { class: "oracle-fig", src: npc.art, alt: "" }),
-      h("span", { class: "plinth" }, [
-        h("span", { class: "plinth-cap" }),
-        h("span", { class: "plinth-drum" }),
-        h("span", { class: "plinth-foot" }),
-      ]),
-    ]),
-  ]);
+  return figurine(
+    "piece-npc",
+    index,
+    "#c5ced6",
+    npc.name,
+    "50% 28%",
+    false,
+    h("img", { src: npc.art, alt: "" }),
+  );
 }
 
 function mobStack(mob, index) {
@@ -688,10 +683,11 @@ function table(app) {
         h("p", { class: "speed" }, [state.dice ? `骰面 ${state.dice} · 速度 ${seat.speed}` : "尚未擲骰"]),
       ]),
     ]),
-    state.pendingPlace ? placeModal(state) : null,
-    state.phase === "story" ? storyModal(state) : null,
-    state.haunt.pause && !state.winner ? hauntModal(state) : null,
-    state.winner ? winModal(state) : null,
+    state.pendingPlace && !state.roll ? placeModal(state) : null,
+    state.roll ? rollModal(state) : null,
+    !state.roll && state.phase === "story" ? storyModal(state) : null,
+    !state.roll && state.haunt.pause && !state.winner ? hauntModal(state) : null,
+    !state.roll && state.winner ? winModal(state) : null,
   ]);
 }
 
@@ -708,10 +704,10 @@ function hintFor(state, human) {
   if (state.pendingPlace) return "新板塊未落地。自己轉方向，路對路先確認。";
   if (state.phase === "story") return "這則故事要你選一條路。";
   if (!human) return "電腦正在沿陸地行動。";
-  if (state.phase === "roll") return "先擲骰。點數是速度。";
+  if (state.phase === "roll") return "先擲骰。點數是本回合速度，亦即步行數目。";
   if (state.haunt.revealed) return "作祟已現。攻擊相鄰的對立面，或走到目標。";
   if (seatSpeed(state) <= 0) return "速度用完了。結束這一回合。";
-  return "沿路走。開新板塊要自己轉方向。海洋踏不了。跨界只能從門上過去。拖動地圖可以平移。";
+  return "沿路走，步數等於本回合速度。揭開事件或詛咒會立刻停步。海洋踏不了。跨界只能從門上過去。拖動地圖可以平移。";
 }
 
 function seatSpeed(state) {
@@ -922,6 +918,37 @@ function hauntModal(state) {
       ]))),
       h("button", { type: "button", class: "go", "data-action": "continue" }, ["開始對抗"]),
     ]),
+  ]);
+}
+
+function rollModal(state) {
+  const roll = state.roll;
+  if (!roll) return null;
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "roll-card" }, [
+      h("p", { class: "eyebrow" }, ["擲骰"]),
+      h("h2", {}, [roll.name]),
+      h("p", { class: "roll-kind" }, [roll.title]),
+      h("p", { class: "roll-summary" }, [roll.summary]),
+      h("p", { class: "roll-count" }, [`${roll.dice} 顆`]),
+      h("div", { class: "dice-row" }, (roll.faces || []).map((face, index) => dieFace(face, index))),
+      h("p", { class: "roll-effect" }, [roll.effect]),
+      h("button", { type: "button", class: "go", "data-action": "dismiss-roll" }, ["繼續"]),
+    ]),
+  ]);
+}
+
+function dieFace(face, index) {
+  const on = {
+    1: [4],
+    2: [0, 8],
+    3: [0, 4, 8],
+    4: [0, 2, 6, 8],
+    5: [0, 2, 4, 6, 8],
+    6: [0, 2, 3, 5, 6, 8],
+  }[face] || [];
+  return h("span", { class: "cube", style: `--d:${index}` }, [
+    h("span", { class: "cube-pips" }, [0, 1, 2, 3, 4, 5, 6, 7, 8].map((pip) => h("i", { class: on.includes(pip) ? "on" : "" }))),
   ]);
 }
 
