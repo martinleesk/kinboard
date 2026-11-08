@@ -37,48 +37,58 @@ function heroOf(id) {
   return HEROES.find((hero) => hero.id === id) || HEROES[0];
 }
 
-function heroStandee(seat, active, index) {
-  const ring = RACES[seat.raceId]?.ring || "#e6c56a";
-  const hero = HEROES.find((item) => item.id === seat.heroId);
+function statuePiece(className, index, ring, title, bust, active) {
   return h("span", {
-    class: `standee standee-hero${active ? " is-active" : ""}`,
-    style: `--ring:${ring};--i:${index};--shift:${hero?.standeeShift || "-54px"};--lift:${hero?.standeeLift || "0px"}`,
-    title: `${seat.name} · ${RACES[seat.raceId]?.name || ""}`,
+    class: `piece ${className}${active ? " is-active" : ""}`,
+    style: `--ring:${ring};--i:${index}`,
+    title,
   }, [
-    h("span", { class: "crop" }, [
-      h("img", { src: seat.pawn || seat.portrait, alt: seat.name }),
-    ]),
-    h("span", { class: "plinth" }),
+    bust,
+    h("span", { class: "stem" }),
+    h("span", { class: "pedestal" }),
   ]);
 }
 
+function heroStandee(seat, active, index) {
+  const ring = RACES[seat.raceId]?.ring || "#e6c56a";
+  const hero = HEROES.find((item) => item.id === seat.heroId);
+  const face = hero?.standeeFace || "50% 22%";
+  return statuePiece(
+    "piece-hero",
+    index,
+    ring,
+    `${seat.name} · ${RACES[seat.raceId]?.name || ""}`,
+    h("span", { class: "bust", style: `--face:${face}` }, [
+      h("img", { src: seat.pawn || seat.portrait, alt: seat.name }),
+    ]),
+    active,
+  );
+}
+
 function npcStandee(npc, index) {
-  return h("span", {
-    class: "standee standee-npc",
-    style: `--i:${index}`,
-    title: npc.name,
-  }, [
-    h("span", { class: "crop" }, [
+  return statuePiece(
+    "piece-npc",
+    index,
+    "#c5ced8",
+    npc.name,
+    h("span", { class: "bust bust-npc" }, [
       h("img", { src: npc.art, alt: npc.name }),
     ]),
-    h("span", { class: "plinth" }),
-  ]);
+    false,
+  );
 }
 
 function mobStack(mob, index) {
   const count = mob.count || 1;
-  const shown = Math.min(count, 3);
-  const marks = [];
-  for (let i = 0; i < shown; i += 1) {
-    marks.push(h("i", { class: `mob mark-${mob.mark || "claw"}`, style: `--j:${i}` }));
-  }
   return h("span", {
-    class: "mob-stack",
-    style: `--i:${index}`,
+    class: "piece piece-mob",
+    style: `--ring:#3a332c;--i:${index}`,
     title: `${mob.name} × ${count}`,
   }, [
-    ...marks,
-    count >= 2 ? h("b", {}, [String(count)]) : null,
+    h("span", { class: `bust bust-mark mark-${mob.mark || "claw"}` }),
+    h("span", { class: "stem" }),
+    h("span", { class: "pedestal" }),
+    count >= 2 ? h("b", { class: "piece-count" }, [String(count)]) : null,
   ]);
 }
 
