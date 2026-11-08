@@ -1,176 +1,131 @@
-import { planEnemyActions } from "./ai.js";
-import { render, renderCodex, renderRacePicker } from "./render.js";
+import { playAiTurn } from "./table-ai.js";
+import { render } from "./render.js";
 import {
-  beginRoll,
-  commitRoll,
-  endPlayerTurn,
-  finishEnemyPhase,
-  performAttack,
-  tryAttack,
-  tryMove,
-  tryPlayCard,
-} from "./rules.js";
-import { coordLabel, createInitialState, pushLog } from "./state.js";
+  applyStory,
+  attackSeat,
+  cancelPlace,
+  confirmPlace,
+  continueHaunt,
+  createTable,
+  endTurn,
+  perform,
+  rollSpeed,
+  rotatePlace,
+  step,
+} from "./table.js";
 
-let state = { phase: "setup" };
-let epoch = 0;
-let timers = [];
+const HERO_CYCLE = ["heracles", "perseus", "zeus", "hades"];
 
-function later(fn, ms) {
-  const token = epoch;
-  const id = setTimeout(() => {
-    if (token !== epoch) return;
-    fn();
-  }, ms);
-  timers.push(id);
-}
+let app = freshLobby();
 
-function invalidate() {
-  epoch += 1;
-  for (const id of timers) clearTimeout(id);
-  timers = [];
+function freshLobby() {
+  return {
+    screen: "lobby",
+    count: 4,
+    selected: 0,
+    message: "",
+    seats: [
+      { control: "human", heroId: "heracles" },
+      { control: "ai", heroId: "perseus" },
+      { control: "ai", heroId: "zeus" },
+      { control: "ai", heroId: "hades" },
+    ],
+    table: null,
+  };
 }
 
 function paint() {
-  render(state);
+  render(app);
 }
 
-function applyResult(result) {
-  if (!result.ok) state.message = result.reason;
+function runAi() {
+  let guard = 8;
+  while (guard-- > 0 && app.table && !app.table.winner && !app.table.pendingPlace && !app.table.haunt.pause && app.table.phase !== "story") {
+    const seat = app.table.seats[app.table.active];
+    if (!seat || seat.control !== "ai") break;
+    playAiTurn(app.table);
+  }
+}
+
+function apply(result) {
+  if (result && result.ok === false) app.message = result.reason;
+  else app.message = "";
+  runAi();
   paint();
-}
-
-function onRoll() {
-  const started = beginRoll(state);
-  if (!started.ok) {
-    applyResult(started);
-    return;
-  }
-  const face = 1 + Math.floor(Math.random() * 6);
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce) {
-    commitRoll(state, face);
-    paint();
-    return;
-  }
-
-  let ticks = 0;
-  const spin = () => {
-    ticks += 1;
-    state.dice = 1 + Math.floor(Math.random() * 6);
-    paint();
-    if (ticks < 8) later(spin, 70);
-    else {
-      commitRoll(state, face);
-      paint();
-    }
-  };
-  spin();
-}
-
-function onAttack() {
-  applyResult(tryAttack(state, "player"));
-}
-
-function onCard(cardId) {
-  applyResult(tryPlayCard(state, cardId));
-}
-
-function onEnd() {
-  const result = endPlayerTurn(state);
-  if (!result.ok) {
-    applyResult(result);
-    return;
-  }
-  paint();
-  const actions = planEnemyActions(state);
-  actions.forEach((action, index) => {
-    later(() => {
-      applyEnemyAction(action);
-      paint();
-    }, 420 + index * 480);
-  });
-}
-
-function applyEnemyAction(action) {
-  if (action.type === "roll") {
-    const bonus = action.bonus || 0;
-    state.dice = action.value;
-    state.mp = action.value + bonus;
-    state.units.enemy.extraMove = 0;
-    pushLog(
-      state,
-      "enemy",
-      bonus > 0
-        ? `哨衛・維瑞克擲出 ${action.value}，混血另給 ${bonus} 點，共 ${state.mp}。`
-        : `哨衛・維瑞克擲出 ${action.value}。`,
-    );
-    return;
-  }
-  if (action.type === "move") {
-    state.units.enemy.row = action.row;
-    state.units.enemy.col = action.col;
-    state.mp = Math.max(0, state.mp - 1);
-    pushLog(state, "enemy", `哨衛・維瑞克走到${coordLabel(action.row, action.col)}。`);
-    return;
-  }
-  if (action.type === "attack") {
-    const result = performAttack(state, "enemy");
-    if (!result.ok) pushLog(state, "system", result.reason);
-    return;
-  }
-  if (action.type === "end") finishEnemyPhase(state);
-}
-
-function resetLog() {
-  const log = document.querySelector("#log");
-  log.replaceChildren();
-  log.dataset.count = "0";
-}
-
-function startMatch(raceId) {
-  invalidate();
-  state = createInitialState({ raceId });
-  resetLog();
-  paint();
-}
-
-function onRestart() {
-  invalidate();
-  state = { phase: "setup" };
-  resetLog();
-  paint();
-}
-
-function onCell(button) {
-  if (state.busy || state.phase === "enemy" || state.winner) return;
-  const row = Number(button.dataset.row);
-  const col = Number(button.dataset.col);
-  const result = button.dataset.unit === "enemy" ? tryAttack(state, "player") : tryMove(state, row, col);
-  applyResult(result);
 }
 
 function onClick(event) {
   const trigger = event.target.closest("[data-action]");
-  if (state.phase === "setup") {
-    if (trigger?.dataset.action === "pick") startMatch(trigger.dataset.race);
-    return;
-  }
-  const cell = event.target.closest("#board [data-row]");
-  if (cell) {
-    onCell(cell);
-    return;
-  }
   if (!trigger || trigger.disabled) return;
   const action = trigger.dataset.action;
-  if (action === "roll") onRoll();
-  else if (action === "attack") onAttack();
-  else if (action === "end") onEnd();
-  else if (action === "restart") onRestart();
-  else if (action === "card") onCard(trigger.dataset.card);
+  if (action === "count") {
+    const count = Number(trigger.dataset.count);
+    app.count = count;
+    while (app.seats.length < count) {
+      app.seats.push({ control: "ai", heroId: HERO_CYCLE[app.seats.length % HERO_CYCLE.length] });
+    }
+    app.seats = app.seats.slice(0, count);
+    if (app.selected >= count) app.selected = count - 1;
+    paint();
+    return;
+  }
+  if (action === "select-seat") {
+    app.selected = Number(trigger.dataset.seat);
+    paint();
+    return;
+  }
+  if (action === "control") {
+    const seat = app.seats[Number(trigger.dataset.seat)];
+    seat.control = seat.control === "human" ? "ai" : "human";
+    paint();
+    return;
+  }
+  if (action === "pick") {
+    app.seats[app.selected].heroId = trigger.dataset.hero;
+    paint();
+    return;
+  }
+  if (action === "start") {
+    if (!app.seats.some((seat) => seat.control === "human")) {
+      app.message = "至少留一位人手。其餘由電腦補上。";
+      paint();
+      return;
+    }
+    app.table = createTable({ seats: app.seats });
+    app.screen = "table";
+    app.message = "";
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    runAi();
+    paint();
+    return;
+  }
+  if (action === "fullscreen") {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+    return;
+  }
+  if (action === "restart") {
+    app = freshLobby();
+    paint();
+    return;
+  }
+  if (!app.table) return;
+  if (action === "continue") {
+    apply(continueHaunt(app.table));
+    return;
+  }
+  const seat = app.table.seats[app.table.active];
+  if (seat?.control !== "human" && action !== "restart") return;
+  if (action === "rotate") apply(rotatePlace(app.table, Number(trigger.dataset.turns)));
+  else if (action === "confirm") apply(confirmPlace(app.table));
+  else if (action === "cancel-place") apply(cancelPlace(app.table));
+  else if (action === "roll") apply(rollSpeed(app.table));
+  else if (action === "end") apply(endTurn(app.table));
+  else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
+  else if (action === "attack") apply(attackSeat(app.table, trigger.dataset.seat));
+  else if (action === "attack-foe") apply(perform(app.table, { type: "attack-foe", foeId: trigger.dataset.foe }));
+  else if (action === "story") apply(applyStory(app.table, trigger.dataset.choice));
 }
 
 document.addEventListener("click", onClick);
-renderRacePicker();
-renderCodex();
 paint();

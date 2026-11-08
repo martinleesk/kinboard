@@ -1,20 +1,19 @@
-import { CARD_LIST, CARDS } from "./cards.js";
-import { RACE_LIST, RACES } from "./races.js";
-import { cellView, recommendedStep, statusHint } from "./rules.js";
-import { COLS, ROWS, coordLabel } from "./state.js";
+import { HEROES, passiveForHero } from "./heroes.js";
+import { STORIES } from "./stories.js";
+import { SHAPES, pathArt } from "./paths.js";
+import { symbolSrc } from "./symbols.js";
+import {
+  OMEN_THRESHOLD,
+  REALM_META,
+  TABLE_CARDS,
+  exploreSlots,
+  findCell,
+  legalMoves,
+  placementConnects,
+  publicTraitor,
+} from "./table.js";
 
-const TERRAIN_LABEL = {
-  plain: "沙地",
-  ruin: "遺跡",
-  grove: "林地",
-};
-
-const STEPS = [
-  { id: "roll", label: "擲骰" },
-  { id: "act", label: "移動／攻擊" },
-  { id: "card", label: "出牌" },
-  { id: "end", label: "結束回合" },
-];
+const appRoot = () => document.querySelector("#app");
 
 function h(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -23,306 +22,356 @@ function h(tag, attrs = {}, children = []) {
     if (key === "class") node.className = value;
     else node.setAttribute(key, value === true ? "" : String(value));
   }
-  for (const child of children) {
+  for (const child of children.flat()) {
     if (child == null || child === false) continue;
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
   return node;
 }
 
-function raceLine(unit) {
-  const race = RACES[unit.raceId];
-  return `${race.name}・${race.passiveName}：${race.hint}`;
+function heroOf(id) {
+  return HEROES.find((hero) => hero.id === id) || HEROES[0];
 }
 
-function stepBucket(state) {
-  const step = recommendedStep(state);
-  if (step === "move" || step === "attack") return "act";
-  return step;
+export function render(app) {
+  const root = appRoot();
+  if (!root) return;
+  root.replaceChildren(app.screen === "lobby" ? lobby(app) : table(app));
 }
 
-function stepClass(id, state) {
-  if (state.phase === "enemy" || state.phase === "over" || state.winner) return "done";
-  if (stepBucket(state) === id) return "current";
-  if (id === "roll" && state.phase === "act") return "done";
-  if (id === "card" && state.cardPlayed) return "done";
-  if (id === "act" && state.phase === "act" && state.attacked && state.mp === 0) return "done";
-  return "todo";
+function lobby(app) {
+  const seats = app.seats.map((seat, index) => {
+    const hero = heroOf(seat.heroId);
+    return h("div", {
+      class: `seat-pick${index === app.selected ? " is-on" : ""}`,
+    }, [
+      h("button", {
+        type: "button",
+        class: "seat-main",
+        "data-action": "select-seat",
+        "data-seat": index,
+      }, [
+        h("img", { src: hero.portrait, alt: "" }),
+        h("span", { class: "seat-copy" }, [
+          h("strong", {}, [`${index + 1} · ${hero.name}`]),
+          h("em", {}, [REALM_META[hero.realm].name]),
+        ]),
+      ]),
+      h("button", {
+        type: "button",
+        class: "ctrl",
+        "data-action": "control",
+        "data-seat": index,
+      }, [seat.control === "human" ? "人手" : "電腦"]),
+    ]);
+  });
+
+  return h("main", { class: "lobby" }, [
+    h("header", { class: "lobby-head" }, [
+      h("p", { class: "eyebrow" }, ["Kinboard"]),
+      h("h1", {}, ["神裔棋盤"]),
+      h("p", { class: "lede" }, ["四至六人。同一界可以同坐。缺的位子由電腦補上。故事不會在碼頭決定。"]),
+    ]),
+    h("div", { class: "count-row" }, [4, 5, 6].map((count) => h("button", {
+      type: "button",
+      class: `count${app.count === count ? " is-on" : ""}`,
+      "data-action": "count",
+      "data-count": count,
+    }, [`${count} 人`]))),
+    h("div", { class: "seat-list" }, seats),
+    h("div", { class: "roster" }, HEROES.map((hero) => {
+      const passive = passiveForHero(hero);
+      return h("button", {
+        type: "button",
+        class: `hero-card realm-${hero.realm}${app.seats[app.selected]?.heroId === hero.id ? " is-on" : ""}`,
+        "data-action": "pick",
+        "data-hero": hero.id,
+      }, [
+        h("img", { src: hero.portrait, alt: "" }),
+        h("span", { class: "hero-meta" }, [
+          h("i", {}, [REALM_META[hero.realm].name]),
+          h("strong", {}, [hero.name]),
+          h("em", {}, [passive.passiveName]),
+          h("small", {}, [passive.hint]),
+        ]),
+      ]);
+    })),
+    app.message ? h("p", { class: "hint" }, [app.message]) : null,
+    h("button", { type: "button", class: "go", "data-action": "start" }, ["進入海圖"]),
+  ]);
 }
 
-function pipIndexes(value) {
-  const map = {
-    1: [4],
-    2: [0, 8],
-    3: [0, 4, 8],
-    4: [0, 2, 6, 8],
-    5: [0, 2, 4, 6, 8],
-    6: [0, 2, 3, 5, 6, 8],
-  };
-  return map[value] || [];
-}
-
-function dieFace(value) {
-  if (!value) {
-    return h("div", { class: "die die-empty", "aria-hidden": "true" }, ["？"]);
-  }
-  const on = new Set(pipIndexes(value));
-  const pips = [];
-  for (let i = 0; i < 9; i += 1) {
-    pips.push(h("span", { class: on.has(i) ? "pip" : "pip off" }));
-  }
-  return h("div", { class: "die", "aria-hidden": "true" }, pips);
-}
-
-export function render(state) {
-  const setup = document.querySelector("#setup");
-  const match = document.querySelector("#match");
-  if (state.phase === "setup") {
-    setup.hidden = false;
-    match.hidden = true;
-    document.querySelector("#overlay").hidden = true;
-    return;
-  }
-  setup.hidden = true;
-  match.hidden = false;
-  renderSteps(state);
-  renderBoard(state);
-  renderHint(state);
-  renderUnits(state);
-  renderDice(state);
-  renderActions(state);
-  renderHand(state);
-  renderLog(state);
-  renderOverlay(state);
-}
-
-export function renderRacePicker() {
-  const root = document.querySelector("#race-choices");
-  root.replaceChildren(
-    ...RACE_LIST.map((race) =>
-      h(
-        "button",
-        {
-          type: "button",
-          class: `card race-choice race-${race.id}`,
-          "data-action": "pick",
-          "data-race": race.id,
-        },
-        [
-          h("span", { class: "card-type" }, [race.name]),
-          h("span", { class: "card-name" }, [race.passiveName]),
-          h("span", { class: "card-text" }, [race.hint]),
-        ],
-      ),
-    ),
-  );
-}
-
-function renderSteps(state) {
-  const list = document.querySelector("#steps");
-  list.replaceChildren(
-    ...STEPS.map((step, index) =>
-      h("li", { class: stepClass(step.id, state) }, [`${index + 1}. ${step.label}`]),
-    ),
-  );
-}
-
-function renderBoard(state) {
-  const board = document.querySelector("#board");
-  const cells = [];
-  for (let row = 0; row < ROWS; row += 1) {
-    for (let col = 0; col < COLS; col += 1) {
-      const view = cellView(state, row, col);
-      const classes = ["cell", `terrain-${view.terrain}`];
-      if (view.reachable) classes.push("is-reachable");
-      if (view.target) classes.push("is-target");
-      if (view.unit?.id === "player") classes.push("has-player");
-      if (view.unit?.id === "enemy") classes.push("has-enemy");
-
-      const labelParts = [coordLabel(row, col), TERRAIN_LABEL[view.terrain]];
-      if (view.unit) labelParts.push(`${view.unit.name}，生命 ${view.unit.hp}`);
-      if (view.reachable) labelParts.push("可移動");
-      if (view.target) labelParts.push("可攻擊");
-
-      const kids = [];
-      if (view.unit) {
-        kids.push(
-          h("span", { class: `token ${view.unit.id}` }, [
-            view.unit.token,
-            h("span", { class: "hp-badge" }, [String(view.unit.hp)]),
-          ]),
-        );
-      } else if (view.terrain !== "plain") {
-        kids.push(h("span", { class: "terrain-mark" }, [view.terrain === "ruin" ? "址" : "林"]));
-      }
-
-      cells.push(
-        h(
-          "button",
-          {
-            type: "button",
-            class: classes.join(" "),
-            "data-row": row,
-            "data-col": col,
-            "data-unit": view.unit?.id || "",
-            "aria-label": labelParts.join("，"),
-          },
-          kids,
-        ),
-      );
-    }
-  }
-  board.replaceChildren(...cells);
-}
-
-function renderHint(state) {
-  document.querySelector("#hint").textContent = statusHint(state);
-}
-
-function renderUnits(state) {
-  const root = document.querySelector("#units");
-  root.replaceChildren(unitCard(state, "player"), unitCard(state, "enemy"));
-}
-
-function unitCard(state, id) {
-  const unit = state.units[id];
-  const active = (state.side === id && state.phase !== "over") || (state.winner === id);
-  const extras = [];
-  if (id === "player" && state.phase === "act") extras.push(`移動 ${state.mp}`);
-  if (id === "enemy" && state.phase === "enemy") extras.push(`移動 ${state.mp}`);
-  if (unit.bonusAtk) extras.push(`攻擊加成 +${unit.bonusAtk}`);
-  if (unit.guard) extras.push(`減傷 ${unit.guard}`);
-  if (unit.aegis) extras.push("第一擊抵消");
-  if (unit.reflect) extras.push(`反彈 ${unit.reflect}`);
-  if (id === "player" && state.moveLocked && state.phase === "act") extras.push("不能移動");
-  const ratio = Math.max(0, Math.round((unit.hp / unit.maxHp) * 100));
-
-  return h("article", { class: `unit-card ${id}${active ? " is-active" : ""}` }, [
-    h("div", { class: "unit-top" }, [
-      h("span", { class: `token ${id}` }, [unit.token]),
+function table(app) {
+  const state = app.table;
+  const seat = state.seats[state.active];
+  const human = seat?.control === "human";
+  const moves = human ? legalMoves(state, seat) : [];
+  return h("main", { class: "table-screen" }, [
+    h("header", { class: "topbar" }, [
       h("div", {}, [
-        h("h2", {}, [unit.name]),
-        h("p", {}, [raceLine(unit)]),
+        h("p", { class: "eyebrow" }, ["Kinboard · 三界"]),
+        h("h1", {}, ["神裔棋盤"]),
+      ]),
+      omen(state),
+      h("p", { class: "turn" }, [turnLabel(state, seat)]),
+      shapeLegend(),
+      h("div", { class: "top-actions" }, [
+        h("button", { type: "button", class: "ghost", "data-action": "fullscreen" }, ["全螢幕"]),
+        h("button", { type: "button", class: "ghost", "data-action": "restart" }, ["返回碼頭"]),
       ]),
     ]),
-    h("div", { class: "hp", "aria-hidden": "true" }, [h("span", { style: `width:${ratio}%` })]),
-    h("p", { class: "stats" }, [
-      `生命 ${unit.hp}/${unit.maxHp}・攻擊 ${unit.atk}${extras.length ? `・${extras.join("・")}` : ""}`,
+    h("section", { class: "board" }, ["heaven", "mortal", "hell"].map((realm) => realmPanel(state, realm, moves))),
+    h("p", { class: "hint" }, [app.message || hintFor(state, human)]),
+    h("section", { class: "dock" }, [
+      h("div", { class: "film" }, state.seats.map((item, index) => seatCard(state, item, index))),
+      cardStage(state),
+      h("div", { class: "act-col" }, [
+        h("button", {
+          type: "button",
+          class: "go small",
+          "data-action": "roll",
+          disabled: !(human && state.phase === "roll"),
+        }, ["擲骰"]),
+        h("button", {
+          type: "button",
+          class: "ghost",
+          "data-action": "end",
+          disabled: !(human && state.phase === "act"),
+        }, ["結束回合"]),
+        h("p", { class: "speed" }, [state.dice ? `骰面 ${state.dice} · 速度 ${seat.speed}` : "尚未擲骰"]),
+      ]),
+    ]),
+    state.pendingPlace ? placeModal(state) : null,
+    state.phase === "story" ? storyModal(state) : null,
+    state.haunt.pause && !state.winner ? hauntModal(state) : null,
+    state.winner ? winModal(state) : null,
+  ]);
+}
+
+function turnLabel(state, seat) {
+  if (state.winner === "loyal") return "忠魂達成";
+  if (state.winner === "traitor") return "叛徒達成";
+  if (state.phase === "story") return "故事";
+  return `第 ${state.turn} 回合 · ${seat.name}`;
+}
+
+function hintFor(state, human) {
+  if (state.winner === "loyal") return "忠魂擊倒了所有叛徒。";
+  if (state.winner === "traitor") return "叛徒達成了他們的目標。";
+  if (state.pendingPlace) return "新板塊未落地。自己轉方向，路對路先確認。";
+  if (state.phase === "story") return "這則故事要你選一條路。";
+  if (!human) return "電腦正在沿陸地行動。";
+  if (state.phase === "roll") return "先擲骰。點數是速度。";
+  if (state.haunt.revealed) return "作祟已現。攻擊相鄰的對立面，或走到目標。";
+  if (seatSpeed(state) <= 0) return "速度用完了。結束這一回合。";
+  return "沿路走。開新板塊要自己轉方向。海洋踏不了。跨界只能從門上過去。";
+}
+
+function seatSpeed(state) {
+  return state.seats[state.active]?.speed || 0;
+}
+
+function omen(state) {
+  const pips = [];
+  for (let i = 0; i < OMEN_THRESHOLD; i += 1) {
+    pips.push(h("i", { class: i < state.omen ? "lit" : "" }));
+  }
+  return h("div", { class: `omen${state.haunt.revealed ? " is-haunt" : ""}` }, [
+    h("span", {}, [state.haunt.revealed ? "作祟" : "預兆"]),
+    h("span", { class: "pips" }, pips),
+  ]);
+}
+
+function realmPanel(state, realm, moves) {
+  const placed = state.cells.filter((cell) => cell.realm === realm && cell.revealed);
+  const pending = state.pendingPlace?.realm === realm ? state.pendingPlace : null;
+  const slots = exploreSlots(state, realm).filter((slot) => !(pending && pending.x === slot.x && pending.y === slot.y));
+  const cells = [
+    ...placed,
+    ...slots.map((slot) => ({ ...slot, frontier: true })),
+    ...(pending ? [{ ...pending, ...pending.tile, frontier: false, pending: true, revealed: false }] : []),
+  ];
+  const xs = cells.map((cell) => cell.x);
+  const ys = cells.map((cell) => cell.y);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const cols = Math.max(...xs) - minX + 1;
+  const buttons = cells.map((cell) => {
+    const pending = state.pendingPlace?.realm === cell.realm && state.pendingPlace?.x === cell.x && state.pendingPlace?.y === cell.y;
+    const spin = pending ? state.pendingPlace.rotation : (cell.rotation || 0);
+    const showArt = cell.revealed || pending;
+    const legal = moves.some((move) => move.realm === cell.realm && move.x === cell.x && move.y === cell.y);
+    const here = state.seats.filter((seat) => !seat.defeated && seat.realm === cell.realm && seat.x === cell.x && seat.y === cell.y);
+    const foes = state.foes.filter((foe) => foe.hp > 0 && foe.realm === cell.realm && foe.x === cell.x && foe.y === cell.y);
+    return h("button", {
+      type: "button",
+      class: `cell realm-${realm}${cell.terrain === "sea" ? " is-sea" : ""}${cell.role === "gate" ? " is-gate" : ""}${cell.role === "start" ? " is-start" : ""}${legal ? " is-legal" : ""}${showArt ? "" : " is-hidden"}${pending ? " is-pending" : ""}`,
+      style: `grid-column:${cell.x - minX + 1};grid-row:${cell.y - minY + 1}`,
+      "data-action": "step",
+      "data-realm": cell.realm,
+      "data-x": cell.x,
+      "data-y": cell.y,
+      "aria-label": `${REALM_META[realm].name}${cell.terrain === "sea" ? "海洋" : cell.shape ? SHAPES[cell.shape].name : "陸地"}${cell.role === "gate" ? "，門" : ""}`,
+    }, [
+      showArt ? h("img", { class: "art", src: cell.art, alt: "", style: `--spin:${spin}deg` }) : h("span", { class: "veil" }, [cell.role === "gate" ? "門" : ""]),
+      cell.revealed ? h("img", { class: "sigil", src: symbolSrc(cell.symbol, realm === "hell" ? "#e7b2a4" : "#e6c56a"), alt: "" }) : null,
+      cell.revealed && cell.role === "gate" ? h("span", { class: "gate-badge" }, ["門"]) : null,
+      h("span", { class: "tokens" }, [
+        ...here.map((seat) => h("img", {
+          class: `pawn${state.seats[state.active]?.id === seat.id ? " is-active" : ""}`,
+          src: seat.pawn,
+          alt: seat.name,
+          style: `--seat:${seat.color}`,
+        })),
+        ...foes.map((foe) => h("b", {
+          "data-action": "attack-foe",
+          "data-foe": foe.id,
+        }, [foe.token])),
+      ]),
+    ]);
+  });
+  return h("article", { class: `realm realm-${realm}` }, [
+    h("header", {}, [
+      h("h2", {}, [REALM_META[realm].name]),
+      h("p", {}, [realm === "heaven" ? "白石與雷" : realm === "hell" ? "灰燼與冥河" : "麥田與海"]),
+    ]),
+    h("div", { class: "chart", style: `--cols:${cols}` }, buttons),
+  ]);
+}
+
+function seatCard(state, seat, index) {
+  const traitor = publicTraitor(state, seat);
+  const tag = traitor == null ? "身份未明" : traitor ? "叛徒" : "忠魂";
+  const active = index === state.active;
+  return h("article", { class: `who${active ? " is-active" : ""}${seat.defeated ? " is-down" : ""}${traitor ? " is-traitor" : ""}` }, [
+    h("img", { src: seat.portrait, alt: "" }),
+    h("div", {}, [
+      h("strong", {}, [seat.name]),
+      h("p", {}, [`${REALM_META[seat.home].name} · ${seat.control === "ai" ? "電腦" : "人手"}`]),
+      h("p", {}, [`生命 ${seat.hp}/${seat.maxHp} · 攻擊 ${seat.atk}`]),
+      h("p", { class: traitor ? "tag bad" : "tag" }, [tag]),
+    ]),
+    state.haunt.revealed && active && !seat.defeated && traitor === false
+      ? null
+      : null,
+    attackButtons(state, seat),
+  ]);
+}
+
+function attackButtons(state, seat) {
+  if (!state.haunt.revealed || state.phase !== "act") return null;
+  const actor = state.seats[state.active];
+  if (actor.control !== "human" || actor.traitor === seat.traitor || seat.defeated || seat.id === actor.id) return null;
+  const near = actor.realm === seat.realm && Math.abs(actor.x - seat.x) + Math.abs(actor.y - seat.y) <= 1;
+  if (!near) return null;
+  return h("button", { type: "button", class: "ghost tiny", "data-action": "attack", "data-seat": seat.id }, ["攻擊"]);
+}
+
+function cardStage(state) {
+  const card = state.lastCard ? TABLE_CARDS[state.lastCard] : null;
+  if (!card) {
+    return h("article", { class: "stage empty" }, [
+      h("p", {}, ["開發陸地時，左下角印記會抽出同一印記的牌。"]),
+      h("p", {}, ["道具是武器與防具。事件可能揭開故事。詛咒是預兆，滿了就作祟。"]),
+    ]);
+  }
+  return h("article", { class: `stage kind-${card.kind}` }, [
+    h("img", { src: card.art, alt: "" }),
+    h("div", {}, [
+      h("p", { class: "kicker" }, [`${card.typeLabel}${state.lastRoll ? ` · 擲出 ${state.lastRoll}` : ""}`]),
+      h("h2", {}, [card.name]),
+      h("p", {}, [card.text]),
     ]),
   ]);
 }
 
-function renderDice(state) {
-  const slot = document.querySelector("#dice-face");
-  slot.replaceChildren(dieFace(state.dice));
-  const caption = document.querySelector("#dice-caption");
-  if (state.rolling) caption.textContent = "擲骰中";
-  else if (state.phase === "enemy" && state.dice) caption.textContent = `哨衛擲出 ${state.dice}`;
-  else if (state.dice) caption.textContent = `你擲出 ${state.dice}`;
-  else caption.textContent = "尚未擲骰";
-  slot.setAttribute("aria-label", caption.textContent);
+function storyModal(state) {
+  const story = STORIES[state.pendingStory];
+  if (!story) return null;
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story" }, [
+      h("img", { class: "banner", src: "./assets/ui/story-omen.jpg", alt: "" }),
+      h("p", { class: "eyebrow" }, [story.myth]),
+      h("h2", {}, [story.title]),
+      h("p", { class: "story-text" }, [story.text]),
+      h("div", { class: "choices" }, story.choices.map((choice) => h("button", {
+        type: "button",
+        class: "choice",
+        "data-action": "story",
+        "data-choice": choice.id,
+      }, [
+        h("strong", {}, [choice.label]),
+        h("span", {}, [choice.detail]),
+      ]))),
+    ]),
+  ]);
 }
 
-function renderActions(state) {
-  const player = state.units.player;
-  const enemy = state.units.enemy;
-  const canRoll = state.phase === "roll" && !state.busy && !state.winner;
-  const canAttack =
-    state.phase === "act" &&
-    !state.busy &&
-    !state.attacked &&
-    !state.winner &&
-    enemy.hp > 0 &&
-    Math.abs(player.row - enemy.row) + Math.abs(player.col - enemy.col) === 1;
-  const canEnd = state.phase === "act" && !state.busy && !state.winner;
-
-  document.querySelector("#roll-btn").disabled = !canRoll;
-  document.querySelector("#attack-btn").disabled = !canAttack;
-  document.querySelector("#end-btn").disabled = !canEnd;
+function hauntModal(state) {
+  const traitors = state.seats.filter((seat) => seat.traitor);
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story haunt" }, [
+      h("p", { class: "eyebrow" }, ["作祟"]),
+      h("h2", {}, ["身份揭開"]),
+      h("p", { class: "story-text" }, ["預兆已滿。叛徒與忠魂從此公開。忠魂要擊倒所有叛徒；叛徒要清場，或站上天界起點。"]),
+      h("div", { class: "haunt-row" }, traitors.map((seat) => h("figure", {}, [
+        h("img", { src: seat.portrait, alt: "" }),
+        h("figcaption", {}, [seat.name]),
+      ]))),
+      h("button", { type: "button", class: "go", "data-action": "continue" }, ["開始對抗"]),
+    ]),
+  ]);
 }
 
-function renderHand(state) {
-  const hand = document.querySelector("#hand");
-  const note = document.querySelector("#discard-note");
-  if (state.hand.length === 0) {
-    hand.replaceChildren(h("p", { class: "empty-hand" }, ["手牌已空。下回合會從牌庫補牌。"]));
-  } else {
-    hand.replaceChildren(
-      ...state.hand.map((id) => {
-        const card = CARDS[id];
-        const disabled = state.phase !== "act" || state.busy || state.cardPlayed || Boolean(state.winner);
-        return h(
-          "button",
-          {
-            type: "button",
-            class: `card type-${card.type}`,
-            "data-action": "card",
-            "data-card": card.id,
-            disabled: disabled ? "disabled" : null,
-          },
-          [
-            h("span", { class: "card-type" }, [card.typeLabel]),
-            h("span", { class: "card-name" }, [card.name]),
-            h("span", { class: "card-text" }, [card.text]),
-          ],
-        );
+function shapeLegend() {
+  return h("div", { class: "shape-legend", "aria-label": "路形" }, ["straight", "corner", "fork", "dead", "cross"].map((id) => h("figure", {}, [
+    h("img", { src: pathArt("mortal", id), alt: "" }),
+    h("figcaption", {}, [SHAPES[id].name]),
+  ])));
+}
+
+function placeModal(state) {
+  const pending = state.pendingPlace;
+  const tile = pending.tile;
+  const shape = SHAPES[tile.shape];
+  const connects = placementConnects(state);
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story placer" }, [
+      h("p", { class: "eyebrow" }, ["放置方向"]),
+      h("h2", {}, [shape.name]),
+      h("p", { class: "story-text" }, [tile.role === "gate"
+        ? "翻到一道門。轉到路對住你嚟嗰一邊，先確認落地。"
+        : "轉到路對住你嚟嗰一邊，先確認落地。遊戲不會幫你轉。"]),
+      h("img", {
+        class: "place-art",
+        src: tile.art,
+        alt: "",
+        style: `--spin:${pending.rotation}deg`,
       }),
-    );
-  }
-
-  note.textContent = `牌庫 ${state.deck.length}・棄牌 ${state.discarded.length}。每回合限出一張，下回合補到手牌三張。`;
+      h("p", { class: "spin-read" }, [`${pending.rotation}°`]),
+      h("div", { class: "spin-row" }, [
+        h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": -1 }, ["左轉 90°"]),
+        h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": 1 }, ["右轉 90°"]),
+      ]),
+      h("p", { class: connects ? "fit ok" : "fit bad" }, [connects ? "呢個方向接得上。" : "呢個方向入口冇路。"]),
+      h("div", { class: "spin-row" }, [
+        h("button", { type: "button", class: "go", "data-action": "confirm" }, ["確認落地"]),
+        h("button", { type: "button", class: "ghost", "data-action": "cancel-place" }, ["取消"]),
+      ]),
+    ]),
+  ]);
 }
 
-function renderLog(state) {
-  const list = document.querySelector("#log");
-  const seen = Number(list.dataset.count || 0);
-  if (state.log.length < seen) {
-    list.replaceChildren();
-    list.dataset.count = "0";
-  }
-  const start = Number(list.dataset.count || 0);
-  for (let i = start; i < state.log.length; i += 1) {
-    const entry = state.log[i];
-    list.append(h("li", { class: entry.kind }, [entry.text]));
-  }
-  list.dataset.count = String(state.log.length);
-  if (state.log.length > start) {
-    list.scrollTop = list.scrollHeight;
-    requestAnimationFrame(() => {
-      list.scrollTop = list.scrollHeight;
-    });
-  }
-}
-
-function renderOverlay(state) {
-  const overlay = document.querySelector("#overlay");
-  if (!state.winner) {
-    overlay.hidden = true;
-    return;
-  }
-  overlay.hidden = false;
-  document.querySelector("#overlay-title").textContent =
-    state.winner === "player" ? "哨衛倒下了" : "旅者倒下了";
-  document.querySelector("#overlay-text").textContent =
-    state.winner === "player"
-      ? "血脈和牌庫都已經算進這一局。可以換一種血脈再打。"
-      : "維瑞克先打到你。下一局可以選神，讓第一擊被抵消。";
-}
-
-export function renderCodex() {
-  const root = document.querySelector("#codex-body");
-  const races = h("ul", {}, RACE_LIST.map((race) =>
-    h("li", {}, [`${race.name}・${race.passiveName}：${race.hint}`]),
-  ));
-  const cards = h("ul", {}, CARD_LIST.map((card) =>
-    h("li", {}, [`${card.typeLabel}・${card.name}：${card.text}`]),
-  ));
-  root.replaceChildren(
-    h("h3", {}, ["四種血脈"]),
-    h("p", {}, ["開局自選。哨衛・維瑞克固定是惡魔，攻擊造成傷害時會吸血。"]),
-    races,
-    h("h3", {}, ["十二張牌"]),
-    h("p", {}, ["武器、防具、技能各四張。洗成牌庫，起手三張，每回合打出一張，下回合補回三張。棄牌用盡後會洗回牌庫。"]),
-    cards,
-  );
+function winModal(state) {
+  const loyal = state.winner === "loyal";
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story win" }, [
+      h("p", { class: "eyebrow" }, [loyal ? "忠魂" : "叛徒"]),
+      h("h2", {}, [loyal ? "門還在你們手上" : "天界起點失守"]),
+      h("p", { class: "story-text" }, [loyal
+        ? "叛徒都倒下了。三界的門暫時還聽你們的。"
+        : "叛徒達成了目標。這一局到此為止。"]),
+      h("button", { type: "button", class: "go", "data-action": "restart" }, ["再組一桌"]),
+    ]),
+  ]);
 }

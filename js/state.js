@@ -1,5 +1,8 @@
 import { CARDS, HAND_SIZE, freshDeck, shuffle } from "./cards.js";
+import { heroById } from "./heroes.js";
 import { RACES, invokePassive } from "./races.js";
+import { buildExploreDeck } from "./explore.js";
+import { DISCOVER_POOLS, TILES } from "./tiles.js";
 
 export const COLS = 6;
 export const ROWS = 6;
@@ -121,4 +124,90 @@ export function createInitialState(options = {}) {
 
 export function coordLabel(row, col) {
   return `第 ${row + 1} 行第 ${col + 1} 列`;
+}
+
+function emptyDiscover() {
+  return { heaven: [], mortal: [], hell: [] };
+}
+
+function defaultDiscover(rng) {
+  const mortal = DISCOVER_POOLS.mortal.filter((id) => id !== "island");
+  return {
+    heaven: shuffle([...DISCOVER_POOLS.heaven], rng),
+    mortal: ["island", ...shuffle(mortal, rng)],
+    hell: shuffle([...DISCOVER_POOLS.hell], rng),
+  };
+}
+
+function normalizeDiscover(discover, rng) {
+  if (!discover) return defaultDiscover(rng);
+  if (Array.isArray(discover)) {
+    const decks = emptyDiscover();
+    for (const id of discover) {
+      const tile = TILES[id];
+      if (tile) decks[tile.realm].push(id);
+    }
+    return decks;
+  }
+  return {
+    heaven: [...(discover.heaven || [])],
+    mortal: [...(discover.mortal || [])],
+    hell: [...(discover.hell || [])],
+  };
+}
+
+export function createCampaign(options = {}) {
+  const hero = heroById(options.heroId) || heroById("heracles");
+  const race = RACES[hero.raceId];
+  const rng = options.rng || Math.random;
+  const state = {
+    mode: "campaign",
+    turn: 1,
+    side: "player",
+    phase: "roll",
+    winner: null,
+    dice: null,
+    rolling: false,
+    busy: false,
+    mp: 0,
+    attacked: false,
+    cardPlayed: false,
+    moveLocked: false,
+    expanded: false,
+    message: "",
+    log: [],
+    passiveLog: [],
+    deck: freshDeck(rng),
+    hand: [],
+    discarded: [],
+    discover: normalizeDiscover(options.discover, rng),
+    explore: options.explore ? [...options.explore] : buildExploreDeck(rng),
+    exploreDiscard: [],
+    lastExplore: null,
+    map: {
+      "0,0": { typeId: "stronghold", x: 0, y: 0 },
+      "1,0": { typeId: "coast", x: 1, y: 0 },
+    },
+    hero: { x: 0, y: 0, id: hero.id },
+    pendingStory: null,
+    storyTile: null,
+    storiesResolved: {},
+    units: {
+      player: makeUnit({
+        id: "player",
+        name: hero.name,
+        token: hero.token,
+        raceId: hero.raceId,
+        row: 0,
+        col: 0,
+      }),
+    },
+  };
+
+  pushLog(state, "system", `你以${hero.name}（${race.name}・${race.passiveName}）從人界的要塞出航。海岸與要塞相連，可以走。`);
+  triggerPassive(state, state.units.player, "onTurnStart");
+  const opening = drawCards(state, HAND_SIZE, rng);
+  pushLog(state, "system", `起始手牌：${opening.map((id) => CARDS[id].name).join("、")}。`);
+  pushLog(state, "system", "第 1 回合。先擲骰。向上是天界，向下是地獄。海洋不能當路。");
+  return state;
 }
