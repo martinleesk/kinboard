@@ -6,6 +6,7 @@
   --night: #070b16;
   --panel: rgba(16, 22, 38, 0.88);
   --line: rgba(230, 197, 106, 0.45);
+  --floor-veil: linear-gradient(180deg, rgba(10, 12, 18, 0.62), rgba(12, 14, 20, 0.52) 42%, rgba(8, 10, 16, 0.68));
   color-scheme: dark;
   font-family: "Noto Sans TC", "PingFang TC", sans-serif;
 }
@@ -13,9 +14,18 @@
 html, body { height: 100%; margin: 0; }
 body {
   min-height: 100dvh;
-  background: #1a140e url("../assets/ui/board-world.jpg") center / cover no-repeat fixed;
+  background: #100e0c url("../assets/ui/board-world.jpg") center / cover no-repeat fixed;
   color: var(--ink);
 }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: rgba(8, 10, 16, 0.55);
+}
+#app { position: relative; z-index: 1; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 img { display: block; max-width: 100%; }
@@ -30,7 +40,7 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   grid-template-rows: auto auto auto 1fr auto auto;
   gap: 14px;
   padding: 28px clamp(16px, 3vw, 48px) 24px;
-  background: linear-gradient(180deg, rgba(8, 10, 18, 0.42), rgba(8, 10, 18, 0.2)), url("../assets/ui/board-world.jpg") center / cover no-repeat fixed;
+  background: transparent;
 }
 .lobby h1, .topbar h1 { margin: 0; font-size: clamp(2.4rem, 4vw, 4.2rem); letter-spacing: 0.08em; }
 .lede { max-width: 46rem; margin: 8px 0 0; color: var(--muted); font-size: 1.05rem; }
@@ -104,7 +114,7 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   gap: 8px;
   padding: 12px 16px 14px;
-  background: url("../assets/ui/board-world.jpg") center / cover no-repeat fixed;
+  background: transparent;
 }
 .shape-legend {
   display: flex;
@@ -141,19 +151,30 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   gap: 12px;
 }
 .realm {
+  position: relative;
+  isolation: isolate;
   min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   padding: 10px;
   border-radius: 22px;
-  background-color: transparent;
-  background-position: center;
-  background-size: cover;
+  background: rgba(8, 10, 16, 0.35);
   border: 1px solid var(--line);
   overflow: auto;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 16px 40px rgba(0, 0, 0, 0.28);
 }
+.realm::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-position: center;
+  background-size: cover;
+  filter: brightness(0.48) saturate(0.58) contrast(0.82);
+  pointer-events: none;
+}
+.realm > * { position: relative; z-index: 1; }
 .realm header {
   margin-bottom: 8px;
   padding: 6px 10px;
@@ -163,9 +184,9 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 }
 .realm header h2 { margin: 0; font-size: 1.4rem; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65); }
 .realm header p { margin: 0; color: #f4efe4; }
-.realm-heaven { background-image: url("../assets/ui/board-heaven.jpg"); }
-.realm-mortal { background-image: url("../assets/ui/board-mortal.jpg"); }
-.realm-hell { background-image: url("../assets/ui/board-hell.jpg"); }
+.realm-heaven::before { background-image: url("../assets/ui/board-heaven.jpg"); }
+.realm-mortal::before { background-image: url("../assets/ui/board-mortal.jpg"); }
+.realm-hell::before { background-image: url("../assets/ui/board-hell.jpg"); }
 .chart {
   display: grid;
   grid-template-columns: repeat(var(--cols), minmax(148px, 1fr));
@@ -193,8 +214,10 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 }
 .cell.is-hidden {
   background:
-    repeating-linear-gradient(135deg, rgba(8, 10, 16, 0.28) 0 10px, rgba(8, 10, 16, 0.08) 10px 20px);
-  backdrop-filter: blur(1px);
+    repeating-linear-gradient(135deg, rgba(8, 10, 16, 0.78) 0 10px, rgba(8, 10, 16, 0.62) 10px 20px);
+}
+.cell:not(.is-hidden) {
+  box-shadow: 0 12px 22px rgba(0, 0, 0, 0.42);
 }
 .cell.is-sea { cursor: not-allowed; }
 .cell.is-legal { box-shadow: 0 0 0 3px var(--gold); }
