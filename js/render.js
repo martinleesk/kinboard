@@ -1,5 +1,6 @@
-import { heroesForRace, playerWon } from "./flow.js";
-import { HEROES, passiveForHero } from "./heroes.js";
+import { CODEX_FILTERS, heroesForCodex, heroesForRace, playerWon } from "./flow.js";
+import { HEROES, STAT_AXES, passiveForHero } from "./heroes.js";
+import { shownName, shownTitle } from "./profile.js";
 import { STORIES } from "./stories.js";
 import { SHAPES, pathArt } from "./paths.js";
 import { RACE_LIST } from "./races.js";
@@ -51,45 +52,80 @@ export function render(app) {
   root.replaceChildren(screen(app));
 }
 
-function steamChip(steam) {
-  if (!steam) return null;
-  return h("div", { class: "steam-chip" }, [
-    steam.avatar
-      ? h("img", { src: steam.avatar, alt: "" })
-      : h("span", { class: "avatar" }, [steam.name.slice(0, 1)]),
-    h("span", {}, [
-      h("strong", {}, [steam.name]),
-      h("small", {}, [steam.source === "steam" ? "Steam" : "本機 Steam 登入"]),
+function letterAvatar(name) {
+  return h("span", { class: "avatar" }, [(name || "?").slice(0, 1)]);
+}
+
+function hallTop(app) {
+  const name = shownName(app);
+  return h("header", { class: "hall-top" }, [
+    h("div", { class: "brand-stack" }, [
+      h("div", { class: "brand" }, [
+        h("p", { class: "eyebrow" }, ["Kinboard"]),
+        h("h1", {}, ["神裔棋盤"]),
+      ]),
+      app.steam ? h("button", {
+        type: "button",
+        class: "who-mini",
+        "data-action": "menu",
+        "data-screen": "profile",
+      }, [
+        app.steam.avatar ? h("img", { src: app.steam.avatar, alt: "" }) : letterAvatar(name),
+        h("span", {}, [
+          h("strong", {}, [name]),
+          h("small", {}, [shownTitle(app)]),
+        ]),
+      ]) : null,
     ]),
   ]);
 }
 
-function menuBar(app) {
-  const link = (screen, label) => h("button", {
+function dock(app) {
+  const item = (screen, label) => h("button", {
     type: "button",
-    class: `nav-link${app.screen === screen ? " is-on" : ""}`,
+    class: app.screen === screen ? "is-on" : "",
     "data-action": "menu",
     "data-screen": screen,
   }, [label]);
-  return h("nav", { class: "menu-bar", "aria-label": "選單" }, [
-    link("profile", "玩家"),
-    link("codex", "人物圖鑑"),
-    link("settings", "系統設定"),
+  const onMenu = app.screen === "profile" || app.screen === "codex" || app.screen === "settings";
+  return h("nav", { class: "hall-dock", "aria-label": "選單" }, [
+    item("profile", "玩家"),
+    item("codex", "人物圖鑑"),
+    item("settings", "系統設定"),
+    onMenu ? h("button", { type: "button", "data-action": "menu-back" }, ["返回"]) : null,
+  ]);
+}
+
+function hall(app, className, children) {
+  return h("main", { class: `hall ${className}` }, [
+    hallTop(app),
+    h("div", { class: "hall-body" }, children),
+    dock(app),
   ]);
 }
 
 function startScreen(app) {
-  return h("main", { class: "lobby start-screen" }, [
-    menuBar(app),
-    h("section", { class: "start-card" }, [
-      h("p", { class: "eyebrow" }, ["Kinboard"]),
-      h("h1", {}, ["神裔棋盤"]),
-      h("p", { class: "lede" }, ["先登入，再開始遊戲。"]),
-      steamChip(app.steam),
-      app.steam
-        ? h("button", { type: "button", class: "go", "data-action": "begin-select" }, ["開始遊戲"])
-        : h("button", { type: "button", class: "steam-login", "data-action": "steam-login" }, ["以 Steam 登入"]),
-      app.message ? h("p", { class: "hint" }, [app.message]) : null,
+  const featured = heroOf(app.heroId || "zeus");
+  return hall(app, "start-hall", [
+    h("div", { class: "start-stage" }, [
+      h("img", { class: "start-figure", src: featured.portrait, alt: "" }),
+      h("section", { class: "login-box" }, [
+        h("p", { class: "eyebrow" }, ["Login"]),
+        app.steam
+          ? h("div", { class: "login-who" }, [
+            app.steam.avatar ? h("img", { src: app.steam.avatar, alt: "" }) : letterAvatar(shownName(app)),
+            h("span", {}, [
+              h("strong", {}, [shownName(app)]),
+              h("small", {}, [shownTitle(app)]),
+              h("em", {}, [app.steam.source === "steam" ? "Steam" : "本機登入"]),
+            ]),
+          ])
+          : h("p", { class: "lede" }, ["用 Steam 登入。未開用戶端就用本機會話。"]),
+        app.steam
+          ? h("button", { type: "button", class: "go", "data-action": "begin-select" }, ["開始遊戲"])
+          : h("button", { type: "button", class: "steam-login", "data-action": "steam-login" }, ["以 Steam 登入"]),
+        app.message ? h("p", { class: "hint" }, [app.message]) : null,
+      ]),
     ]),
   ]);
 }
@@ -98,13 +134,11 @@ function selectScreen(app) {
   const roster = app.raceId ? heroesForRace(app.raceId) : [];
   const picked = app.heroId ? heroOf(app.heroId) : null;
   const ready = Boolean(app.raceId && picked && picked.raceId === app.raceId);
-  return h("main", { class: "lobby select-screen" }, [
-    menuBar(app),
-    steamChip(app.steam),
+  return hall(app, "select-hall", [
     h("header", { class: "lobby-head" }, [
       h("p", { class: "eyebrow" }, ["選擇血脈"]),
-      h("h1", {}, ["先選血脈，再選人"]),
-      h("p", { class: "lede" }, ["選定人物後先看能力，再按確定先去對局。"]),
+      h("h2", {}, ["先選血脈，再選人"]),
+      h("p", { class: "lede" }, ["選定人物後先看五角同被動，再按確定先去對局。"]),
     ]),
     h("div", { class: "race-row" }, RACE_LIST.map((race) => h("button", {
       type: "button",
@@ -126,7 +160,7 @@ function selectScreen(app) {
     ]))),
     roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物先會出現。"]) : null,
     ready ? heroDossier(picked) : h("article", { class: "dossier is-empty" }, [
-      h("p", {}, ["選定人物後，這裡顯示生命、攻擊、護甲、技能同被動。"]),
+      h("p", {}, ["選定人物後，這裡顯示力量、防禦、速度、精神、智力，同被動技能。"]),
     ]),
     app.message ? h("p", { class: "hint" }, [app.message]) : null,
     h("button", {
@@ -143,40 +177,81 @@ function heroDossier(hero) {
   return h("article", { class: "dossier" }, [
     h("img", { src: hero.portrait, alt: "" }),
     h("div", { class: "dossier-copy" }, [
-      h("p", { class: "eyebrow" }, [`${passive.name} · ${REALM_META[hero.realm].name}`]),
+      h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet}`]),
       h("h2", {}, [hero.name]),
-      h("p", { class: "blurb" }, [hero.blurb]),
-      h("ul", { class: "stat-row" }, [
-        statCell("生命", hero.stats.hp),
-        statCell("攻擊", hero.stats.atk),
-        statCell("護甲", hero.stats.guard),
-      ]),
-      h("p", { class: "ability" }, [
-        h("strong", {}, [`技能 · ${hero.skillName}`]),
-        hero.skill,
-      ]),
-      h("p", { class: "ability" }, [
-        h("strong", {}, [`被動 · ${passive.passiveName}`]),
-        passive.hint,
-      ]),
+      h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
+      passiveBlock(passive),
     ]),
   ]);
 }
 
-function statCell(label, value) {
-  return h("li", {}, [
-    h("span", {}, [label]),
-    h("strong", {}, [String(value)]),
+function passiveBlock(passive) {
+  return h("div", { class: "passive-block" }, [
+    h("p", { class: "eyebrow" }, ["被動技能"]),
+    h("strong", {}, [passive.passiveName]),
+    h("p", {}, [passive.hint]),
+  ]);
+}
+
+function gauges(hero) {
+  return h("ul", { class: "gauges" }, STAT_AXES.map((axis) => {
+    const value = hero.axes[axis.key];
+    return h("li", {}, [
+      h("span", {}, [axis.label]),
+      h("i", {}, [h("b", { style: `width:${value * 10}%` })]),
+      h("em", {}, [String(value)]),
+    ]);
+  }));
+}
+
+function svgEl(tag, attrs = {}, children = []) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  for (const child of children.flat()) node.append(child);
+  return node;
+}
+
+function radarChart(hero) {
+  const cx = 100;
+  const cy = 100;
+  const radius = 72;
+  const point = (index, scale) => {
+    const angle = -Math.PI / 2 + index * (Math.PI * 2 / STAT_AXES.length);
+    return `${(cx + Math.cos(angle) * radius * scale).toFixed(1)},${(cy + Math.sin(angle) * radius * scale).toFixed(1)}`;
+  };
+  const ring = (scale) => svgEl("polygon", {
+    points: STAT_AXES.map((_, index) => point(index, scale)).join(" "),
+    fill: "none",
+    stroke: "rgba(230,197,106,0.4)",
+  });
+  const spokes = STAT_AXES.map((_, index) => {
+    const [x, y] = point(index, 1).split(",");
+    return svgEl("line", { x1: cx, y1: cy, x2: x, y2: y, stroke: "rgba(230,197,106,0.35)" });
+  });
+  return svgEl("svg", {
+    class: "radar",
+    viewBox: "0 0 200 200",
+    role: "img",
+    "aria-label": "力量、防禦、速度、精神、智力",
+  }, [
+    ring(1),
+    ring(0.66),
+    ring(0.33),
+    spokes,
+    svgEl("polygon", {
+      points: STAT_AXES.map((axis, index) => point(index, (hero.axes[axis.key] || 0) / 10)).join(" "),
+      fill: "rgba(230,197,106,0.38)",
+      stroke: "#e6c56a",
+      "stroke-width": "2",
+    }),
   ]);
 }
 
 function matchScreen(app) {
-  return h("main", { class: "lobby match-screen" }, [
-    menuBar(app),
-    steamChip(app.steam),
+  return hall(app, "match-screen", [
     h("header", { class: "lobby-head" }, [
       h("p", { class: "eyebrow" }, ["對局"]),
-      h("h1", {}, ["單人亦經對局房"]),
+      h("h2", {}, ["單人亦經對局房"]),
       h("p", { class: "lede" }, ["空位由電腦補上。邀請好友會走 Steam；未開用戶端時只會說明。"]),
     ]),
     h("div", { class: "count-row" }, [4, 5, 6].map((count) => h("button", {
@@ -190,7 +265,7 @@ function matchScreen(app) {
       return h("article", { class: "seat-pick" }, [
         h("img", { src: hero.portrait, alt: "" }),
         h("span", { class: "seat-copy" }, [
-          h("strong", {}, [seat.control === "human" ? app.steam.name : hero.name]),
+          h("strong", {}, [seat.control === "human" ? shownName(app) : hero.name]),
           h("em", {}, [seat.control === "human" ? "你" : `電腦 · ${index + 1}`]),
         ]),
       ]);
@@ -205,64 +280,162 @@ function matchScreen(app) {
 }
 
 function profileScreen(app) {
-  const hero = app.heroId ? heroOf(app.heroId) : null;
-  const praises = Object.values(app.praises).filter(Boolean).length;
+  const dossier = app.profile;
+  const rate = dossier.played ? Math.round((dossier.wins / dossier.played) * 100) : 0;
   const steam = app.steam;
-  return h("main", { class: "lobby menu-screen" }, [
-    menuBar(app),
-    h("header", { class: "lobby-head" }, [
-      h("p", { class: "eyebrow" }, ["Profile"]),
-      h("h1", {}, ["玩家"]),
-    ]),
-    h("article", { class: "profile-card" }, [
-      steam?.avatar
-        ? h("img", { class: "avatar-lg", src: steam.avatar, alt: "" })
-        : h("span", { class: "avatar-lg" }, [steam ? steam.name.slice(0, 1) : "?"]),
-      h("div", {}, [
-        h("h2", {}, [steam ? steam.name : "尚未登入"]),
-        h("p", {}, [steam ? (steam.source === "steam" ? "Steam 帳號" : "本機登入（未偵測到 Steam 用戶端）") : "請先在開始畫面以 Steam 登入。"]),
-        h("ul", { class: "stat-row" }, [
-          statCell("出航", app.voyages || 0),
-          statCell("勝場", app.wins || 0),
-          statCell("已讚", praises),
+  return hall(app, "profile-hall", [
+    h("div", { class: "profile-layout" }, [
+      h("section", { class: "identity-card" }, [
+        steam?.avatar
+          ? h("img", { class: "avatar-lg", src: steam.avatar, alt: "" })
+          : h("span", { class: "avatar-lg" }, [shownName(app).slice(0, 1)]),
+        h("p", { class: "eyebrow" }, ["玩家"]),
+        h("h2", {}, [shownName(app)]),
+        h("p", { class: "epithet" }, [shownTitle(app)]),
+        h("p", { class: "lede" }, [steam ? (steam.source === "steam" ? "Steam 帳號" : "本機登入（未偵測到 Steam 用戶端）") : "請先在開始畫面登入。"]),
+        h("label", { class: "field" }, [
+          "顯示名稱",
+          h("input", {
+            id: "display-name",
+            maxlength: "16",
+            value: dossier.displayName || steam?.name || "",
+          }),
         ]),
-        h("p", {}, [hero ? `目前人物：${hero.name}（${passiveForHero(hero).name}）` : "尚未選定人物。"]),
+        h("label", { class: "field" }, [
+          "稱號",
+          h("input", {
+            id: "display-title",
+            maxlength: "16",
+            placeholder: "例如：拾火的人",
+            value: dossier.title || "",
+          }),
+        ]),
+        h("button", { type: "button", class: "go", "data-action": "save-identity" }, ["儲存名稱同稱號"]),
+        app.message ? h("p", { class: "hint" }, [app.message]) : null,
+      ]),
+      h("div", { class: "profile-main" }, [
+        h("section", { class: "record-board" }, [
+          h("h2", {}, ["遊戲紀錄"]),
+          h("ul", { class: "stat-row" }, [
+            statCell("場數", dossier.played),
+            statCell("勝", dossier.wins),
+            statCell("敗", dossier.losses),
+            statCell("勝率", `${rate}%`),
+          ]),
+          dossier.recent.length
+            ? h("ol", { class: "recent" }, dossier.recent.map((row) => h("li", {}, [
+              h("strong", {}, [row.heroName || "旅人"]),
+              h("em", { class: `result-${row.result}` }, [row.label]),
+            ])))
+            : h("p", { class: "lede" }, ["未有對局紀錄。打完一局，勝敗會記喺呢度。"]),
+        ]),
+        h("section", { class: "roster-board" }, [
+          h("h2", {}, ["可以遊玩角色"]),
+          h("p", { class: "lede" }, ["這一版四位都已解鎖，可以揀去出戰。"]),
+          h("div", { class: "playable" }, HEROES.map((hero) => h("button", {
+            type: "button",
+            class: "playable-card",
+            "data-action": "browse-hero",
+            "data-hero": hero.id,
+          }, [
+            h("img", { src: hero.portrait, alt: "" }),
+            h("strong", {}, [hero.name]),
+            h("em", {}, [passiveForHero(hero).name]),
+            h("span", {}, ["已解鎖"]),
+          ]))),
+        ]),
       ]),
     ]),
-    h("button", { type: "button", class: "ghost", "data-action": "menu-back" }, ["返回"]),
+  ]);
+}
+
+function statCell(label, value) {
+  return h("li", {}, [
+    h("span", {}, [label]),
+    h("strong", {}, [String(value)]),
   ]);
 }
 
 function codexScreen(app) {
-  return h("main", { class: "lobby menu-screen" }, [
-    menuBar(app),
-    h("header", { class: "lobby-head" }, [
-      h("p", { class: "eyebrow" }, ["圖鑑"]),
-      h("h1", {}, ["人物角色圖鑑"]),
-      h("p", { class: "lede" }, ["只供翻閱。要出戰，回到選人畫面按確定。"]),
+  const hero = app.codexHeroId ? heroOf(app.codexHeroId) : null;
+  const size = app.codexSize || 220;
+  return hall(app, "codex-hall", [
+    h("div", { class: "codex-tools" }, [
+      h("span", {}, ["圖像大小"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "180" }, ["小"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "240" }, ["中"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "320" }, ["大"]),
+      h("input", {
+        type: "range",
+        min: "160",
+        max: "340",
+        value: String(size),
+        "data-action": "codex-size",
+        "aria-label": "角色圖像大小",
+      }),
+      h("em", { class: "size-read" }, [`${size}`]),
     ]),
-    ...RACE_LIST.map((race) => h("section", { class: "codex-race" }, [
-      h("h2", {}, [`${race.name} · ${race.passiveName}`]),
-      h("p", {}, [race.hint]),
-      h("div", { class: "codex-row" }, heroesForRace(race.id).map((hero) => h("article", { class: "codex-card" }, [
-        h("img", { src: hero.portrait, alt: hero.name }),
-        h("strong", {}, [hero.name]),
-        h("em", {}, [hero.epithet]),
-        h("p", {}, [hero.blurb]),
-      ]))),
-    ])),
-    h("button", { type: "button", class: "ghost", "data-action": "menu-back" }, ["返回"]),
+    h("div", { class: "codex-body", style: `--card-h:${size}px` }, [
+      h("aside", { class: "codex-filters", "aria-label": "血脈" }, CODEX_FILTERS.map((filter) => h("button", {
+        type: "button",
+        class: app.codexFilter === filter.id ? "is-on" : "",
+        "data-action": "codex-filter",
+        "data-filter": filter.id,
+      }, [filter.name]))),
+      h("section", { class: "codex-stage" }, [
+        hero ? codexDetail(hero, size) : codexGrid(app),
+      ]),
+    ]),
+  ]);
+}
+
+function codexGrid(app) {
+  const roster = heroesForCodex(app);
+  if (!roster.length) return h("p", { class: "hint" }, ["呢個血脈未有人物。"]);
+  return h("div", { class: "codex-grid" }, roster.map((hero) => {
+    const passive = passiveForHero(hero);
+    return h("button", {
+      type: "button",
+      class: "codex-card",
+      "data-action": "codex-hero",
+      "data-hero": hero.id,
+    }, [
+      h("img", { src: hero.portrait, alt: hero.name }),
+      h("strong", {}, [hero.name]),
+      h("em", {}, [hero.epithet]),
+      h("p", {}, [`被動 · ${passive.passiveName}`]),
+    ]);
+  }));
+}
+
+function codexDetail(hero, size) {
+  const passive = passiveForHero(hero);
+  return h("article", { class: "hero-detail" }, [
+    h("img", {
+      class: "portrait",
+      src: hero.portrait,
+      alt: hero.name,
+      style: `height:${Math.max(size, 420)}px`,
+    }),
+    h("div", { class: "detail-rail" }, [
+      h("p", { class: "eyebrow" }, [passive.name]),
+      h("h2", {}, [hero.name]),
+      h("p", { class: "epithet" }, [hero.epithet]),
+      h("p", { class: "lede" }, [hero.blurb]),
+      h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
+      passiveBlock(passive),
+      h("button", { type: "button", class: "ghost", "data-action": "codex-back" }, ["返回列表"]),
+    ]),
   ]);
 }
 
 function settingsScreen(app) {
   const settings = app.settings;
   const language = settings.language === "zh-Hant" ? "繁體中文" : "English";
-  return h("main", { class: "lobby menu-screen" }, [
-    menuBar(app),
+  return hall(app, "settings-hall", [
     h("header", { class: "lobby-head" }, [
       h("p", { class: "eyebrow" }, ["設定"]),
-      h("h1", {}, ["系統設定"]),
+      h("h2", {}, ["系統設定"]),
     ]),
     h("div", { class: "settings-card" }, [
       settingRow(app, "音效", settings.audio ? "開" : "關", "audio"),
@@ -274,7 +447,6 @@ function settingsScreen(app) {
         ? "音效同語言先記在本機。全螢幕會呼叫瀏覽器全螢幕。介面是繁體中文。"
         : "語言偏好已記為 English。這一版介面仍是繁體中文。全螢幕會呼叫瀏覽器全螢幕。",
     ]),
-    h("button", { type: "button", class: "ghost", "data-action": "menu-back" }, ["返回"]),
   ]);
 }
 
@@ -298,14 +470,12 @@ function settleScreen(app) {
   const praise = app.outcome === "ended"
     ? "這局在中途停下。叛徒已經揭開，可以讚一位同行的人。"
     : won
-      ? `${app.steam.name}，這局站在勝的一邊。`
-      : `${app.steam.name}，這局站在敗的一邊。`;
-  return h("main", { class: "lobby" }, [
-    menuBar(app),
-    steamChip(app.steam),
+      ? `${shownName(app)}，這局站在勝的一邊。`
+      : `${shownName(app)}，這局站在敗的一邊。`;
+  return hall(app, "settle-hall", [
     h("header", { class: "lobby-head" }, [
       h("p", { class: "eyebrow" }, ["結算"]),
-      h("h1", {}, [title]),
+      h("h2", {}, [title]),
       h("p", { class: "lede" }, [praise]),
     ]),
     h("div", { class: "seat-list" }, app.table.seats.map((seat) => h("article", { class: `seat-pick${seat.traitor ? " is-traitor" : ""}` }, [

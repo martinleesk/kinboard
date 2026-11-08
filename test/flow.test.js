@@ -18,7 +18,19 @@ import {
   toggleSetting,
 } from "../js/flow.js";
 import { RACES } from "../js/races.js";
-import { heroById } from "../js/heroes.js";
+import { HEROES, STAT_AXES, heroById } from "../js/heroes.js";
+import {
+  loadDossier,
+  memoryStore,
+  recordMatch,
+  saveDossier,
+  updateIdentity,
+} from "../js/profile.js";
+import {
+  heroesForCodex,
+  setCodexFilter,
+  setCodexSize,
+} from "../js/flow.js";
 import { inviteSteamFriend, loginSteam } from "../js/steam.js";
 
 test("start, race, hero, match, play, and settlement stay in order", async () => {
@@ -57,6 +69,46 @@ test("start, race, hero, match, play, and settlement stay in order", async () =>
   assert.equal(session.table.haunt.revealed, true);
   assert.equal(praisePlayer(session, "s2").praised, true);
   assert.equal(praisePlayer(session, "s2").praised, false);
+  assert.equal(session.profile.played, 1);
+  assert.equal(session.profile.recent[0].result, "ended");
+  assert.equal(session.profile.recent[0].heroName, "宙斯");
+});
+
+test("codex filters, pentagon, and a saved player name", () => {
+  assert.deepEqual(STAT_AXES.map((axis) => axis.label), ["力量", "防禦", "速度", "精神", "智力"]);
+  for (const hero of HEROES) {
+    for (const axis of STAT_AXES) {
+      const value = hero.axes[axis.key];
+      assert.equal(Number.isInteger(value), true);
+      assert.ok(value >= 1 && value <= 10);
+    }
+  }
+  assert.ok(new Set(HEROES.map((hero) => hero.axes.might)).size > 1);
+
+  const session = createSession();
+  assert.equal(setCodexFilter(session, "mortal").ok, true);
+  assert.deepEqual(heroesForCodex(session).map((hero) => hero.id), ["heracles"]);
+  assert.equal(setCodexFilter(session, "all").ok, true);
+  assert.equal(heroesForCodex(session).length, 4);
+  assert.equal(setCodexSize(session, 100).ok, false);
+  assert.equal(setCodexSize(session, 240).size, 240);
+
+  const blank = updateIdentity(session.profile, "  ", "拾火的人");
+  assert.equal(blank.ok, false);
+  const named = updateIdentity(session.profile, "亞特拉斯", "拾火的人");
+  assert.equal(named.ok, true);
+  const store = memoryStore();
+  saveDossier(store, named.dossier);
+  const loaded = loadDossier(store);
+  assert.equal(loaded.displayName, "亞特拉斯");
+  assert.equal(loaded.title, "拾火的人");
+
+  const after = recordMatch(loaded, { heroId: "zeus", heroName: "宙斯", result: "win" });
+  const lost = recordMatch(after, { heroId: "zeus", heroName: "宙斯", result: "loss" });
+  assert.equal(lost.played, 2);
+  assert.equal(lost.wins, 1);
+  assert.equal(lost.losses, 1);
+  assert.equal(lost.recent[0].label, "敗");
 });
 
 test("人類 rename, confirm gate, and menu screens", async () => {

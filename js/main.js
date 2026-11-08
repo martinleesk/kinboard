@@ -1,21 +1,27 @@
 import {
   beginMatch,
   beginSelect,
+  browseHero,
+  closeCodexHero,
   closeScreen,
   confirmMatch,
   confirmSelection,
   createSession,
   loginSession,
+  openCodexHero,
   openScreen,
   openSettlement,
   praisePlayer,
   returnToSelect,
   selectHero,
   selectRace,
+  setCodexFilter,
+  setCodexSize,
   setMatchCount,
   toggleSetting,
 } from "./flow.js";
 import { playAiTurn } from "./table-ai.js";
+import { browserStore, loadDossier, saveDossier, updateIdentity } from "./profile.js";
 import { render } from "./render.js";
 import { addSteamFriend, inviteSteamFriend, loginSteam } from "./steam.js";
 import {
@@ -32,6 +38,9 @@ import {
 } from "./table.js";
 
 let app = createSession();
+app.profile = loadDossier(browserStore());
+app.voyages = app.profile.played;
+app.wins = app.profile.wins;
 
 function paint() {
   render(app);
@@ -44,7 +53,14 @@ function runAi() {
     if (!seat || seat.control !== "ai") break;
     playAiTurn(app.table);
   }
-  if (app.table?.winner && app.screen === "play") openSettlement(app);
+  if (app.table?.winner && app.screen === "play") settle();
+}
+
+function settle(outcome) {
+  const first = app.screen !== "settle";
+  const result = openSettlement(app, outcome);
+  if (result.ok && first) saveDossier(browserStore(), app.profile);
+  return result;
 }
 
 function apply(result) {
@@ -78,6 +94,22 @@ function onClick(event) {
   }
   if (action === "menu") return apply(openScreen(app, trigger.dataset.screen));
   if (action === "menu-back") return apply(closeScreen(app));
+  if (action === "codex-filter") return apply(setCodexFilter(app, trigger.dataset.filter));
+  if (action === "codex-hero") return apply(openCodexHero(app, trigger.dataset.hero));
+  if (action === "codex-back") return apply(closeCodexHero(app));
+  if (action === "browse-hero") return apply(browseHero(app, trigger.dataset.hero));
+  if (action === "codex-size-step") return apply(setCodexSize(app, trigger.dataset.size));
+  if (action === "save-identity") {
+    const name = document.querySelector("#display-name")?.value;
+    const title = document.querySelector("#display-title")?.value;
+    const result = updateIdentity(app.profile, name, title);
+    if (!result.ok) return apply(result);
+    app.profile = result.dossier;
+    saveDossier(browserStore(), app.profile);
+    app.message = "名稱同稱號已記低。";
+    paint();
+    return;
+  }
   if (action === "setting") {
     const result = toggleSetting(app, trigger.dataset.setting);
     if (result.ok && trigger.dataset.setting === "fullscreen") syncFullscreen(app.settings.fullscreen);
@@ -96,7 +128,7 @@ function onClick(event) {
     document.documentElement.requestFullscreen?.().catch(() => {});
     return;
   }
-  if (action === "settle") return apply(openSettlement(app));
+  if (action === "settle") return apply(settle());
   if (action === "praise") return apply(praisePlayer(app, trigger.dataset.seat));
   if (action === "friend") {
     addSteamFriend(trigger.dataset.steam || app.steam?.steamid).then((result) => {
@@ -115,13 +147,13 @@ function onClick(event) {
   if (action === "restart") {
     const steam = app.steam;
     const settings = app.settings;
-    const voyages = app.voyages;
-    const wins = app.wins;
+    const profile = app.profile;
     app = createSession();
     app.steam = steam;
     app.settings = settings;
-    app.voyages = voyages;
-    app.wins = wins;
+    app.profile = profile;
+    app.voyages = profile.played;
+    app.wins = profile.wins;
     paint();
     return;
   }
@@ -151,4 +183,19 @@ function syncFullscreen(on) {
 }
 
 document.addEventListener("click", onClick);
+document.addEventListener("input", (event) => {
+  const slider = event.target.closest("[data-action='codex-size']");
+  if (!slider) return;
+  const stage = document.querySelector(".codex-body");
+  if (stage) stage.style.setProperty("--card-h", `${slider.value}px`);
+  const read = document.querySelector(".size-read");
+  if (read) read.textContent = slider.value;
+  const portrait = document.querySelector(".hero-detail .portrait");
+  if (portrait) portrait.style.height = `${Math.max(Number(slider.value), 420)}px`;
+});
+document.addEventListener("change", (event) => {
+  const slider = event.target.closest("[data-action='codex-size']");
+  if (!slider) return;
+  apply(setCodexSize(app, slider.value));
+});
 paint();

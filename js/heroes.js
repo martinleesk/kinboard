@@ -1,5 +1,14 @@
 import { RACES } from "./races.js";
 
+/** Codex pentagon. Ten is the top of a gauge; combat still uses hp and atk. */
+export const STAT_AXES = [
+  { key: "might", label: "力量" },
+  { key: "guard", label: "防禦" },
+  { key: "speed", label: "速度" },
+  { key: "spirit", label: "精神" },
+  { key: "mind", label: "智力" },
+];
+
 /** One illustrated hero for each bloodline. Passives stay on the race. */
 export const HEROES = [
   {
@@ -13,6 +22,7 @@ export const HEROES = [
     portrait: "./assets/heroes/heracles.jpg",
     pawn: "./assets/heroes/heracles.jpg",
     blurb: "披著獅皮，把試煉當成回家的路。",
+    axes: { might: 9, guard: 6, speed: 5, spirit: 4, mind: 3 },
     stats: { hp: 6, atk: 2, guard: 0 },
     skillName: "十二試煉",
     skill: "近戰以 2 點攻擊結算。擊倒之後，血脈被動會把生命拉回來。",
@@ -28,6 +38,7 @@ export const HEROES = [
     portrait: "./assets/heroes/perseus.jpg",
     pawn: "./assets/heroes/perseus.jpg",
     blurb: "鏡盾與飛翼涼鞋還在，腳步比旁人多一步。",
+    axes: { might: 6, guard: 5, speed: 9, spirit: 6, mind: 5 },
     stats: { hp: 6, atk: 2, guard: 0 },
     skillName: "鏡盾步伐",
     skill: "攻擊 2 點。自己的回合開始時，血脈會多給 1 點移動。",
@@ -43,6 +54,7 @@ export const HEROES = [
     portrait: "./assets/heroes/zeus.jpg",
     pawn: "./assets/heroes/zeus.jpg",
     blurb: "雷霆在手。這一局的第一擊碰不到他。",
+    axes: { might: 7, guard: 6, speed: 6, spirit: 9, mind: 8 },
     stats: { hp: 6, atk: 2, guard: 0 },
     skillName: "雷霆",
     skill: "攻擊 2 點。本局第一次受到的傷害會被血脈擋下。",
@@ -58,6 +70,7 @@ export const HEROES = [
     portrait: "./assets/heroes/hades.jpg",
     pawn: "./assets/heroes/hades.jpg",
     blurb: "冥府的主人。每一次打中，都取回一點生命。",
+    axes: { might: 6, guard: 8, speed: 4, spirit: 9, mind: 7 },
     stats: { hp: 6, atk: 2, guard: 0 },
     skillName: "冥河汲取",
     skill: "攻擊 2 點。打中對手時，血脈會取回 1 點生命。",
