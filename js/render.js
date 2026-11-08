@@ -963,20 +963,10 @@ function dieCube(face, index, status) {
     h("span", {
       class: `die3d ${mode}`,
       style: `--d:${index};--land-x:${landX};--land-y:${landY}`,
-    }, [1, 2, 3, 4, 5, 6].map((value) => h("b", { class: `face f${value}` }, [pipGrid(value)]))),
+    }, [1, 2, 3, 4, 5, 6].map((value) => h("b", { class: `face f${value}` }, [
+      h("span", { class: "numeral" }, [String(value)]),
+    ]))),
   ]);
-}
-
-function pipGrid(value) {
-  const on = {
-    1: [4],
-    2: [0, 8],
-    3: [0, 4, 8],
-    4: [0, 2, 6, 8],
-    5: [0, 2, 4, 6, 8],
-    6: [0, 2, 3, 5, 6, 8],
-  }[value] || [];
-  return h("span", { class: "cube-pips" }, [0, 1, 2, 3, 4, 5, 6, 7, 8].map((pip) => h("i", { class: on.includes(pip) ? "on" : "" })));
 }
 
 function shapeLegend() {
