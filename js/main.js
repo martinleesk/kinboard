@@ -37,13 +37,14 @@ import {
   attackSeat,
   cancelPlace,
   confirmPlace,
+  armWalkRoll,
   continueHaunt,
   dismissRoll,
   endTurn,
   invokeGear,
   perform,
-  rollSpeed,
   rotatePlace,
+  throwRoll,
   step,
 } from "./table.js";
 
@@ -80,6 +81,20 @@ function apply(result) {
   else app.message = result.message;
   runAi();
   paint();
+}
+
+function beginThrow(result) {
+  if (!result || result.ok === false) return apply(result);
+  const roll = app.table?.roll;
+  if (!roll) return apply(result);
+  roll.status = "rolling";
+  paint();
+  window.setTimeout(() => {
+    if (app.table?.roll?.status === "rolling") {
+      app.table.roll.status = "settled";
+      paint();
+    }
+  }, 1200);
 }
 
 function onClick(event) {
@@ -188,9 +203,10 @@ function onClick(event) {
   const seat = app.table.seats[app.table.active];
   if (seat?.control !== "human") return;
   if (action === "rotate") apply(rotatePlace(app.table, Number(trigger.dataset.turns)));
-  else if (action === "confirm") apply(confirmPlace(app.table));
+  else if (action === "confirm") apply(confirmPlace(app.table, undefined, { arm: true }));
   else if (action === "cancel-place") apply(cancelPlace(app.table));
-  else if (action === "roll") apply(rollSpeed(app.table));
+  else if (action === "roll") apply(armWalkRoll(app.table));
+  else if (action === "throw-roll") beginThrow(throwRoll(app.table));
   else if (action === "end") apply(endTurn(app.table));
   else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
   else if (action === "attack") apply(attackSeat(app.table, trigger.dataset.seat));

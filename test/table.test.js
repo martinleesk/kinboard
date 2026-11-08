@@ -8,6 +8,7 @@ import {
   OMEN_THRESHOLD,
   TABLE_CARDS,
   applyStory,
+  armWalkRoll,
   attackSeat,
   canCrossSea,
   cardDiceCount,
@@ -21,6 +22,7 @@ import {
   rollSpeed,
   rotatePlace,
   step,
+  throwRoll,
   traitorCount,
 } from "../js/table.js";
 
@@ -272,6 +274,45 @@ test("dice count comes from the card, and one walk die sets speed", () => {
   assert.equal(blessed.face, 1);
   assert.equal(state.seats[0].speed, 2);
   assert.equal(state.roll.name, "混血");
+});
+
+test("the dice screen stays armed until the throw", () => {
+  const state = createTable({ seats: seats(4), rng: () => 0 });
+  state.active = 0;
+  state.phase = "roll";
+  state.seats[0].raceId = "mortal";
+  assert.equal(armWalkRoll(state).ok, true);
+  assert.equal(state.roll.status, "armed");
+  assert.equal(state.roll.faces, null);
+  assert.equal(state.seats[0].speed, 0);
+  assert.equal(dismissRoll(state).ok, false);
+  const thrown = throwRoll(state, () => 0.5);
+  assert.equal(thrown.face, 4);
+  assert.equal(state.seats[0].speed, 4);
+  assert.deepEqual(state.roll.faces, [4]);
+
+  const curse = createTable({
+    seats: seats(4),
+    rng: () => 0.2,
+    supply: supply({ mortal: [{ shape: "dead", symbol: "column" }] }),
+  });
+  acting(curse, 0, 5);
+  const begun = step(curse, "mortal", 0, -1);
+  assert.equal(begun.pending, true);
+  rotatePlace(curse, 2);
+  const armed = confirmPlace(curse, () => 0.1, { arm: true });
+  assert.equal(armed.armed, true);
+  assert.equal(curse.roll.status, "armed");
+  assert.equal(curse.roll.name, "鹽風");
+  assert.equal(curse.roll.dice, 1);
+  assert.equal(curse.omen, 0);
+  assert.equal(curse.seats[0].speed, 4);
+  const cast = throwRoll(curse, () => 0.1);
+  assert.equal(cast.ok, true);
+  assert.equal(curse.omen, 1);
+  assert.equal(curse.seats[0].speed, 0);
+  assert.equal(curse.roll.faces.length, 1);
+  assert.match(curse.roll.effect, /餘下腳步作廢/);
 });
 
 test("an item keeps the remaining walk, and an event or curse ends it", () => {

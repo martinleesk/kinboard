@@ -924,6 +924,8 @@ function hauntModal(state) {
 function rollModal(state) {
   const roll = state.roll;
   if (!roll) return null;
+  const status = roll.status || "settled";
+  const faces = status === "armed" ? Array.from({ length: roll.dice || 1 }, () => null) : (roll.faces || []);
   return h("div", { class: "overlay" }, [
     h("article", { class: "roll-card" }, [
       h("p", { class: "eyebrow" }, ["擲骰"]),
@@ -931,14 +933,41 @@ function rollModal(state) {
       h("p", { class: "roll-kind" }, [roll.title]),
       h("p", { class: "roll-summary" }, [roll.summary]),
       h("p", { class: "roll-count" }, [`${roll.dice} 顆`]),
-      h("div", { class: "dice-row" }, (roll.faces || []).map((face, index) => dieFace(face, index))),
-      h("p", { class: "roll-effect" }, [roll.effect]),
-      h("button", { type: "button", class: "go", "data-action": "dismiss-roll" }, ["繼續"]),
+      h("div", { class: "dice-row" }, faces.map((face, index) => dieCube(face, index, status))),
+      h("p", { class: "roll-effect" }, [status === "settled" ? roll.effect : status === "rolling" ? "骰子還在轉。" : "按擲骰，骰子先會轉。"]),
+      status === "settled"
+        ? h("button", { type: "button", class: "go", "data-action": "dismiss-roll" }, ["繼續"])
+        : h("button", {
+          type: "button",
+          class: "go",
+          "data-action": "throw-roll",
+          disabled: status !== "armed",
+        }, ["擲骰"]),
     ]),
   ]);
 }
 
-function dieFace(face, index) {
+const DIE_LAND = {
+  1: ["0deg", "0deg"],
+  2: ["0deg", "-90deg"],
+  3: ["-90deg", "0deg"],
+  4: ["90deg", "0deg"],
+  5: ["0deg", "90deg"],
+  6: ["0deg", "180deg"],
+};
+
+function dieCube(face, index, status) {
+  const [landX, landY] = DIE_LAND[face] || DIE_LAND[1];
+  const mode = status === "rolling" ? "is-rolling" : status === "settled" ? "is-settled" : "is-idle";
+  return h("span", { class: "die-scene" }, [
+    h("span", {
+      class: `die3d ${mode}`,
+      style: `--d:${index};--land-x:${landX};--land-y:${landY}`,
+    }, [1, 2, 3, 4, 5, 6].map((value) => h("b", { class: `face f${value}` }, [pipGrid(value)]))),
+  ]);
+}
+
+function pipGrid(value) {
   const on = {
     1: [4],
     2: [0, 8],
@@ -946,10 +975,8 @@ function dieFace(face, index) {
     4: [0, 2, 6, 8],
     5: [0, 2, 4, 6, 8],
     6: [0, 2, 3, 5, 6, 8],
-  }[face] || [];
-  return h("span", { class: "cube", style: `--d:${index}` }, [
-    h("span", { class: "cube-pips" }, [0, 1, 2, 3, 4, 5, 6, 7, 8].map((pip) => h("i", { class: on.includes(pip) ? "on" : "" }))),
-  ]);
+  }[value] || [];
+  return h("span", { class: "cube-pips" }, [0, 1, 2, 3, 4, 5, 6, 7, 8].map((pip) => h("i", { class: on.includes(pip) ? "on" : "" })));
 }
 
 function shapeLegend() {

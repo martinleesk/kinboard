@@ -226,12 +226,48 @@ export function presentRoll(rng, count) {
 
 function showRoll(state, seat, roll) {
   if (seat?.control !== "human") return;
-  state.roll = roll;
+  state.roll = { status: "settled", ...roll };
+}
+
+export function armWalkRoll(state) {
+  if (state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
+  if (state.phase === "story") return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.phase !== "roll") return { ok: false, reason: "這一回合已經擲過骰。" };
+  const seat = currentSeat(state);
+  if (!seat || seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
+  if (seat.control !== "human") return { ok: false, reason: "而家不是你的回合。" };
+  const bonus = seat.raceId === "demigod";
+  state.roll = {
+    status: "armed",
+    title: "速度",
+    name: bonus ? "混血" : "步行",
+    summary: bonus
+      ? "擲一顆骰。點數加混血的 1 點，是本回合速度，亦即步行數目。"
+      : "擲一顆骰。點數是本回合速度，亦即步行數目。",
+    dice: 1,
+    faces: null,
+    effect: "",
+  };
+  return { ok: true };
+}
+
+export function throwRoll(state, rng = Math.random) {
+  if (!state.roll || state.roll.status !== "armed") return { ok: false, reason: "而家不是擲骰。" };
+  if (state.armedCard) {
+    const seat = currentSeat(state);
+    const cardId = state.armedCard.cardId;
+    state.armedCard = null;
+    return { ok: true, card: resolveCard(state, seat, cardId, rng) };
+  }
+  return rollSpeed(state, rng);
 }
 
 export function dismissRoll(state) {
   if (!state?.roll) return { ok: false, reason: "而家沒有骰面。" };
+  if (state.roll.status === "armed") return { ok: false, reason: "先擲骰。" };
+  if (state.roll.status === "rolling") return { ok: false, reason: "骰子還在轉。" };
   state.roll = null;
+  state.armedCard = null;
   return { ok: true };
 }
 
@@ -444,6 +480,7 @@ function linkedByPath(state, seat, realm, x, y) {
 }
 
 export function legalMoves(state, seat = currentSeat(state)) {
+  if (state.armedCard || state.roll?.status === "armed" || state.roll?.status === "rolling") return [];
   if (!seat || seat.defeated || state.winner || state.pendingPlace || state.phase === "story" || state.phase === "roll" || state.phase === "over") return [];
   if (seat.speed <= 0) return [];
   const here = findCell(state, seat.realm, seat.x, seat.y);
@@ -621,7 +658,7 @@ export function placementConnects(state) {
   return entryFits(state, pending.rotation);
 }
 
-export function confirmPlace(state, rng = Math.random) {
+export function confirmPlace(state, rng = Math.random, options = {}) {
   const pending = state.pendingPlace;
   if (!pending?.tile) return { ok: false, reason: "未有待放的板塊。" };
   const seat = currentSeat(state);
@@ -646,6 +683,29 @@ export function confirmPlace(state, rng = Math.random) {
   seat.y = cell.y;
   log(state, `${seat.name}把${cell.role === "gate" ? "門" : "路"}轉到 ${cell.rotation}° 後落地。`);
   const cardId = drawBySymbol(state, cell.symbol, rng);
+  const card = cardId ? TABLE_CARDS[cardId] : null;
+  const needsDice = card && (card.kind === "event" || card.kind === "curse");
+  if (options.arm && needsDice && seat.control === "human") {
+    state.armedCard = { cardId };
+    state.roll = {
+      status: "armed",
+      title: card.typeLabel,
+      name: card.name,
+      summary: card.text,
+      dice: cardDiceCount(card),
+      faces: null,
+      effect: "",
+    };
+    return {
+      ok: true,
+      type: "develop",
+      cardId,
+      rotation: cell.rotation,
+      role: cell.role,
+      armed: true,
+      stopped: false,
+    };
+  }
   const resolved = cardId ? resolveCard(state, seat, cardId, rng) : null;
   if (!cardId) log(state, "這個印記的牌已經不在牌堆裡。");
   checkWin(state);
@@ -724,6 +784,9 @@ export function endTurn(state) {
   if (state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
   if (state.pendingPlace) return { ok: false, reason: "先把板塊轉好並確認，或取消。" };
   if (state.phase === "story") return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.armedCard || state.roll?.status === "armed" || state.roll?.status === "rolling") {
+    return { ok: false, reason: "先擲骰。" };
+  }
   if (state.phase === "roll") return { ok: false, reason: "先擲骰。" };
   const count = state.seats.length;
   for (let hop = 1; hop <= count; hop += 1) {
