@@ -52,6 +52,50 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 }
 .go.small { padding: 12px 18px; }
 .go:disabled, .ghost:disabled { opacity: 0.4; cursor: not-allowed; }
+.steam-login {
+  border: 0;
+  background: #1b2838;
+  color: #c7d5e0;
+  border-radius: 8px;
+  padding: 16px 28px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px #66c0f4;
+  justify-self: start;
+}
+.steam-chip {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-self: end;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(27, 40, 56, 0.88);
+  border: 1px solid #66c0f4;
+}
+.steam-chip small { display: block; color: #66c0f4; font-size: 0.75rem; }
+.steam-chip .avatar, .steam-chip img {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #66c0f4;
+  color: #1b2838;
+  font-weight: 700;
+}
+.race-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.race-card {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: rgba(8, 10, 18, 0.72);
+}
+.race-card.is-on, .ctrl.is-on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.race-card em, .race-card small { color: var(--muted); font-style: normal; }
+.seat-pick.is-traitor { border-color: #e07a6a; }
 .seat-list, .roster, .film { display: flex; gap: 12px; overflow: auto; }
 .seat-pick, .who {
   display: flex;

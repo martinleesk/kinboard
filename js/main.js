@@ -1,12 +1,24 @@
+import {
+  beginMatch,
+  beginSelect,
+  confirmMatch,
+  createSession,
+  loginSession,
+  openSettlement,
+  praisePlayer,
+  selectHero,
+  selectRace,
+  setMatchCount,
+} from "./flow.js";
 import { playAiTurn } from "./table-ai.js";
 import { render } from "./render.js";
+import { addSteamFriend, loginSteam } from "./steam.js";
 import {
   applyStory,
   attackSeat,
   cancelPlace,
   confirmPlace,
   continueHaunt,
-  createTable,
   endTurn,
   perform,
   rollSpeed,
@@ -14,25 +26,7 @@ import {
   step,
 } from "./table.js";
 
-const HERO_CYCLE = ["heracles", "perseus", "zeus", "hades"];
-
-let app = freshLobby();
-
-function freshLobby() {
-  return {
-    screen: "lobby",
-    count: 4,
-    selected: 0,
-    message: "",
-    seats: [
-      { control: "human", heroId: "heracles" },
-      { control: "ai", heroId: "perseus" },
-      { control: "ai", heroId: "zeus" },
-      { control: "ai", heroId: "hades" },
-    ],
-    table: null,
-  };
-}
+let app = createSession();
 
 function paint() {
   render(app);
@@ -40,16 +34,18 @@ function paint() {
 
 function runAi() {
   let guard = 8;
-  while (guard-- > 0 && app.table && !app.table.winner && !app.table.pendingPlace && !app.table.haunt.pause && app.table.phase !== "story") {
+  while (guard-- > 0 && app.table && app.screen === "play" && !app.table.winner && !app.table.pendingPlace && !app.table.haunt.pause && app.table.phase !== "story") {
     const seat = app.table.seats[app.table.active];
     if (!seat || seat.control !== "ai") break;
     playAiTurn(app.table);
   }
+  if (app.table?.winner && app.screen === "play") openSettlement(app);
 }
 
 function apply(result) {
   if (result && result.ok === false) app.message = result.reason;
-  else app.message = "";
+  else if (!result?.message) app.message = "";
+  else app.message = result.message;
   runAi();
   paint();
 }
@@ -58,45 +54,37 @@ function onClick(event) {
   const trigger = event.target.closest("[data-action]");
   if (!trigger || trigger.disabled) return;
   const action = trigger.dataset.action;
-  if (action === "count") {
-    const count = Number(trigger.dataset.count);
-    app.count = count;
-    while (app.seats.length < count) {
-      app.seats.push({ control: "ai", heroId: HERO_CYCLE[app.seats.length % HERO_CYCLE.length] });
-    }
-    app.seats = app.seats.slice(0, count);
-    if (app.selected >= count) app.selected = count - 1;
-    paint();
-    return;
-  }
-  if (action === "select-seat") {
-    app.selected = Number(trigger.dataset.seat);
-    paint();
-    return;
-  }
-  if (action === "control") {
-    const seat = app.seats[Number(trigger.dataset.seat)];
-    seat.control = seat.control === "human" ? "ai" : "human";
-    paint();
-    return;
-  }
-  if (action === "pick") {
-    app.seats[app.selected].heroId = trigger.dataset.hero;
-    paint();
-    return;
-  }
-  if (action === "start") {
-    if (!app.seats.some((seat) => seat.control === "human")) {
-      app.message = "至少留一位人手。其餘由電腦補上。";
+
+  if (action === "steam-login") {
+    loginSteam().then((result) => {
+      apply(loginSession(app, result.user));
+      if (result.mock) app.message = "未偵測到 Steam 用戶端，已用本機登入。正式版會走 Steam。";
       paint();
-      return;
-    }
-    app.table = createTable({ seats: app.seats });
-    app.screen = "table";
-    app.message = "";
-    document.documentElement.requestFullscreen?.().catch(() => {});
-    runAi();
+    });
+    return;
+  }
+  if (action === "begin-select") return apply(beginSelect(app));
+  if (action === "race") return apply(selectRace(app, trigger.dataset.race));
+  if (action === "hero") return apply(selectHero(app, trigger.dataset.hero));
+  if (action === "begin-match") return apply(beginMatch(app));
+  if (action === "count") return apply(setMatchCount(app, Number(trigger.dataset.count)));
+  if (action === "invite") {
+    app.message = "聯機席位尚未開放。單人會由電腦補上。";
     paint();
+    return;
+  }
+  if (action === "ready") {
+    apply(confirmMatch(app));
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    return;
+  }
+  if (action === "settle") return apply(openSettlement(app));
+  if (action === "praise") return apply(praisePlayer(app, trigger.dataset.seat));
+  if (action === "friend") {
+    addSteamFriend(trigger.dataset.steam || app.steam?.steamid).then((result) => {
+      app.friendNote = result.message || "已交俾 Steam 處理邀請。";
+      paint();
+    });
     return;
   }
   if (action === "fullscreen") {
@@ -105,17 +93,25 @@ function onClick(event) {
     return;
   }
   if (action === "restart") {
-    app = freshLobby();
+    const steam = app.steam;
+    app = createSession();
+    app.steam = steam;
     paint();
     return;
   }
-  if (!app.table) return;
+  if (action === "back-select") {
+    app.screen = "select";
+    paint();
+    return;
+  }
+
+  if (app.screen !== "play" || !app.table) return;
   if (action === "continue") {
     apply(continueHaunt(app.table));
     return;
   }
   const seat = app.table.seats[app.table.active];
-  if (seat?.control !== "human" && action !== "restart") return;
+  if (seat?.control !== "human") return;
   if (action === "rotate") apply(rotatePlace(app.table, Number(trigger.dataset.turns)));
   else if (action === "confirm") apply(confirmPlace(app.table));
   else if (action === "cancel-place") apply(cancelPlace(app.table));
