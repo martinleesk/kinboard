@@ -22,6 +22,7 @@ import {
 } from "./flow.js";
 import { playAiTurn } from "./table-ai.js";
 import { browserStore, loadDossier, saveDossier, updateIdentity } from "./profile.js";
+import { mountDraftViews } from "./draft-view.js";
 import { render } from "./render.js";
 import { addSteamFriend, inviteSteamFriend, loginSteam } from "./steam.js";
 import {
@@ -44,6 +45,7 @@ app.wins = app.profile.wins;
 
 function paint() {
   render(app);
+  mountDraftViews(document.querySelector("#app"));
 }
 
 function runAi() {

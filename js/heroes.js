@@ -58,6 +58,8 @@ export const HEROES = [
     stats: { hp: 6, atk: 2, guard: 0 },
     skillName: "雷霆",
     skill: "攻擊 2 點。本局第一次受到的傷害會被血脈擋下。",
+    draftModel: "./assets/models/zeus-draft.glb",
+    draftCredit: "TripoSR（Stability AI／Tripo，開源單圖轉立體）",
   },
   {
     id: "hades",
@@ -76,6 +78,9 @@ export const HEROES = [
     skill: "攻擊 2 點。打中對手時，血脈會取回 1 點生命。",
   },
 ];
+
+/** Shown wherever the TripoSR mesh stands in for painted art. */
+export const DRAFT_LABEL = "AI 草模 · 非正式美術";
 
 export function heroById(id) {
   return HEROES.find((hero) => hero.id === id) || null;

@@ -425,6 +425,66 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   background: #1a140c;
 }
 .pawn.is-active { box-shadow: 0 0 0 3px #fff6d2, 0 8px 0 #e6c56a, 0 12px 14px rgba(0, 0, 0, 0.45); }
+.draft-stage, .pawn-draft {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 28%, rgba(92, 104, 138, 0.45), rgba(8, 10, 18, 0.2) 58%, rgba(8, 10, 18, 0.55));
+  border: 1px solid rgba(230, 197, 106, 0.55);
+}
+.draft-stage { min-height: 320px; border-radius: 16px; touch-action: none; }
+.draft-detail { height: min(68vh, 560px); min-height: 420px; }
+.dossier.dossier-draft { grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); }
+.draft-fallback { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.draft-stage .draft-fallback, .pawn-draft .draft-fallback {
+  position: absolute;
+  inset: 0;
+  opacity: 0.45;
+}
+.draft-stage.is-ready .draft-fallback, .pawn-draft.is-ready .draft-fallback { opacity: 0; }
+.draft-canvas { position: relative; z-index: 1; width: 100%; height: 100%; display: block; }
+.draft-badge, .draft-hint, .draft-note {
+  position: relative;
+  z-index: 2;
+}
+.draft-badge {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(110, 28, 22, 0.92);
+  color: #ffe7c4;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}
+.draft-hint {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  color: #f4efe4;
+  font-size: 0.78rem;
+  text-shadow: 0 1px 2px #000;
+}
+.draft-note { margin: 4px 0; color: #f0c9a0; font-size: 0.88rem; }
+.pawn-draft {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 3px solid var(--seat, #f3e2a8);
+  box-shadow: 0 0 0 2px #24180a, 0 8px 0 #8a6a2a;
+  display: block;
+}
+.pawn-draft.is-active { box-shadow: 0 0 0 3px #fff6d2, 0 8px 0 #e6c56a; }
+.pawn-draft .draft-badge {
+  left: 50%;
+  top: auto;
+  bottom: 4px;
+  transform: translateX(-50%);
+  padding: 1px 4px;
+  font-size: 0.58rem;
+  white-space: nowrap;
+}
 .tokens b {
   pointer-events: auto;
   width: 36px;

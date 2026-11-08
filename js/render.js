@@ -1,5 +1,5 @@
 import { CODEX_FILTERS, heroesForCodex, heroesForRace, playerWon } from "./flow.js";
-import { HEROES, STAT_AXES, passiveForHero } from "./heroes.js";
+import { DRAFT_LABEL, HEROES, STAT_AXES, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
 import { STORIES } from "./stories.js";
 import { SHAPES, pathArt } from "./paths.js";
@@ -34,6 +34,28 @@ function h(tag, attrs = {}, children = []) {
 
 function heroOf(id) {
   return HEROES.find((hero) => hero.id === id) || HEROES[0];
+}
+
+function pawnToken(seat, active) {
+  const hero = HEROES.find((item) => item.id === seat.heroId);
+  if (hero?.draftModel) {
+    return h("span", {
+      class: `pawn-draft${active ? " is-active" : ""}`,
+      style: `--seat:${seat.color}`,
+      "data-draft-model": hero.draftModel,
+      "data-draft-mode": "pawn",
+      title: DRAFT_LABEL,
+    }, [
+      h("img", { class: "draft-fallback", src: seat.pawn, alt: seat.name }),
+      h("span", { class: "draft-badge" }, ["AI 草模"]),
+    ]);
+  }
+  return h("img", {
+    class: `pawn${active ? " is-active" : ""}`,
+    src: seat.pawn,
+    alt: seat.name,
+    style: `--seat:${seat.color}`,
+  });
 }
 
 export function render(app) {
@@ -172,13 +194,31 @@ function selectScreen(app) {
   ]);
 }
 
+function draftStage(hero, mode) {
+  return h("div", {
+    class: `draft-stage draft-${mode}`,
+    "data-draft-model": hero.draftModel,
+    "data-draft-mode": mode,
+  }, [
+    h("img", { class: "draft-fallback", src: hero.portrait, alt: hero.name }),
+    h("span", { class: "draft-badge" }, [DRAFT_LABEL]),
+    mode === "pawn" ? null : h("span", { class: "draft-hint" }, ["拖曳可以轉。放手會慢慢自轉。"]),
+  ]);
+}
+
+function heroFigure(hero, mode) {
+  if (!hero.draftModel) return h("img", { class: mode === "detail" ? "portrait" : "", src: hero.portrait, alt: hero.name });
+  return draftStage(hero, mode);
+}
+
 function heroDossier(hero) {
   const passive = passiveForHero(hero);
-  return h("article", { class: "dossier" }, [
-    h("img", { src: hero.portrait, alt: "" }),
+  return h("article", { class: `dossier${hero.draftModel ? " dossier-draft" : ""}` }, [
+    heroFigure(hero, "lobby"),
     h("div", { class: "dossier-copy" }, [
       h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet}`]),
       h("h2", {}, [hero.name]),
+      hero.draftModel ? h("p", { class: "draft-note" }, [`${hero.draftCredit}。卡面同其他角色仍然用 2D 插畫。`]) : null,
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
       passiveBlock(passive),
     ]),
@@ -411,16 +451,19 @@ function codexGrid(app) {
 function codexDetail(hero, size) {
   const passive = passiveForHero(hero);
   return h("article", { class: "hero-detail" }, [
-    h("img", {
-      class: "portrait",
-      src: hero.portrait,
-      alt: hero.name,
-      style: `height:${Math.max(size, 420)}px`,
-    }),
+    hero.draftModel
+      ? draftStage(hero, "detail")
+      : h("img", {
+        class: "portrait",
+        src: hero.portrait,
+        alt: hero.name,
+        style: `height:${Math.max(size, 420)}px`,
+      }),
     h("div", { class: "detail-rail" }, [
       h("p", { class: "eyebrow" }, [passive.name]),
       h("h2", {}, [hero.name]),
       h("p", { class: "epithet" }, [hero.epithet]),
+      hero.draftModel ? h("p", { class: "draft-note" }, [`${DRAFT_LABEL}。${hero.draftCredit}。下面五角同被動先係玩法；立體只係草模。2D 插畫仍係卡面。`]) : null,
       h("p", { class: "lede" }, [hero.blurb]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
       passiveBlock(passive),
@@ -679,12 +722,7 @@ function realmPanel(state, realm, moves) {
       cell.revealed ? h("img", { class: "sigil", src: symbolSrc(cell.symbol, realm === "hell" ? "#e7b2a4" : "#e6c56a"), alt: "" }) : null,
       cell.revealed && cell.role === "gate" ? h("span", { class: "gate-badge" }, ["門"]) : null,
       h("span", { class: "tokens" }, [
-        ...here.map((seat) => h("img", {
-          class: `pawn${state.seats[state.active]?.id === seat.id ? " is-active" : ""}`,
-          src: seat.pawn,
-          alt: seat.name,
-          style: `--seat:${seat.color}`,
-        })),
+        ...here.map((seat) => pawnToken(seat, state.seats[state.active]?.id === seat.id)),
         ...foes.map((foe) => h("b", {
           "data-action": "attack-foe",
           "data-foe": foe.id,
@@ -711,6 +749,7 @@ function seatCard(state, seat, index) {
       h("strong", {}, [seat.name]),
       h("p", {}, [`${REALM_META[seat.home].name} · ${seat.control === "ai" ? "電腦" : "人手"}`]),
       h("p", {}, [`生命 ${seat.hp}/${seat.maxHp} · 攻擊 ${seat.atk}`]),
+      HEROES.find((hero) => hero.id === seat.heroId)?.draftModel ? h("p", { class: "tag" }, ["AI 草模"]) : null,
       h("p", { class: traitor ? "tag bad" : "tag" }, [tag]),
     ]),
     state.haunt.revealed && active && !seat.defeated && traitor === false
