@@ -926,23 +926,25 @@ function rollModal(state) {
   if (!roll) return null;
   const status = roll.status || "settled";
   const faces = status === "armed" ? Array.from({ length: roll.dice || 1 }, () => null) : (roll.faces || []);
-  return h("div", { class: "overlay" }, [
-    h("article", { class: "roll-card" }, [
-      h("p", { class: "eyebrow" }, ["擲骰"]),
-      h("h2", {}, [roll.name]),
-      h("p", { class: "roll-kind" }, [roll.title]),
-      h("p", { class: "roll-summary" }, [roll.summary]),
-      h("p", { class: "roll-count" }, [`${roll.dice} 顆`]),
-      h("div", { class: "dice-row" }, faces.map((face, index) => dieCube(face, index, status))),
-      h("p", { class: "roll-effect" }, [status === "settled" ? roll.effect : status === "rolling" ? "骰子還在轉。" : "按擲骰，骰子先會轉。"]),
-      status === "settled"
-        ? h("button", { type: "button", class: "go", "data-action": "dismiss-roll" }, ["繼續"])
-        : h("button", {
-          type: "button",
-          class: "go",
-          "data-action": "throw-roll",
-          disabled: status !== "armed",
-        }, ["擲骰"]),
+  const size = faces.length > 1 ? 132 : 196;
+  return h("div", { class: `overlay roll-stage is-${status}` }, [
+    h("div", { class: "roll-stage-inner" }, [
+      h("div", { class: "dice-row", style: `--size:${size}px` }, faces.map((face, index) => dieCube(face, index, status))),
+      h("section", { class: "roll-band" }, [
+        h("p", { class: "eyebrow" }, ["擲骰"]),
+        h("h2", {}, [roll.name]),
+        h("p", { class: "roll-kind" }, [`${roll.title} · ${roll.dice} 顆`]),
+        h("p", { class: "roll-summary" }, [roll.summary]),
+        h("p", { class: "roll-effect" }, [status === "settled" ? roll.effect : status === "rolling" ? "骰子還在轉。" : "按擲骰，骰子先會轉。"]),
+        status === "settled"
+          ? h("button", { type: "button", class: "go", "data-action": "dismiss-roll" }, ["繼續"])
+          : h("button", {
+            type: "button",
+            class: "go throw",
+            "data-action": "throw-roll",
+            disabled: status !== "armed",
+          }, ["擲骰"]),
+      ]),
     ]),
   ]);
 }
