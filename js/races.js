@@ -10,6 +10,7 @@ export const RACES = {
     hooks: ["onKill"],
     hint: "擊倒對手時，回復 2 點生命。",
     healOnKill: 2,
+    ring: "#c4a15a",
   },
   demigod: {
     id: "demigod",
@@ -18,6 +19,7 @@ export const RACES = {
     hooks: ["onTurnStart"],
     hint: "每個自己的回合，額外 1 點移動。",
     bonusMove: 1,
+    ring: "#3aa6c9",
   },
   deity: {
     id: "deity",
@@ -25,6 +27,7 @@ export const RACES = {
     passiveName: "神威",
     hooks: ["onTurnStart", "onDamaged"],
     hint: "本局第一次受到的傷害完全抵消。",
+    ring: "#e6c56a",
   },
   demon: {
     id: "demon",
@@ -33,6 +36,7 @@ export const RACES = {
     hooks: ["onAttack"],
     hint: "攻擊造成傷害時，回復 1 點生命。",
     lifesteal: 1,
+    ring: "#c4474a",
   },
 };
 

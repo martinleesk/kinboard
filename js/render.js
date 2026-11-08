@@ -3,7 +3,8 @@ import { HEROES, STAT_AXES, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
 import { STORIES } from "./stories.js";
 import { SHAPES, pathArt } from "./paths.js";
-import { RACE_LIST } from "./races.js";
+import { RACE_LIST, RACES } from "./races.js";
+import { cellStandees } from "./standees.js";
 import { symbolSrc } from "./symbols.js";
 import {
   OMEN_THRESHOLD,
@@ -36,13 +37,48 @@ function heroOf(id) {
   return HEROES.find((hero) => hero.id === id) || HEROES[0];
 }
 
-function pawnToken(seat, active) {
-  return h("img", {
-    class: `pawn${active ? " is-active" : ""}`,
-    src: seat.pawn,
-    alt: seat.name,
-    style: `--seat:${seat.color}`,
-  });
+function heroStandee(seat, active, index) {
+  const ring = RACES[seat.raceId]?.ring || "#e6c56a";
+  return h("span", {
+    class: `standee standee-hero${active ? " is-active" : ""}`,
+    style: `--ring:${ring};--i:${index}`,
+    title: `${seat.name} · ${RACES[seat.raceId]?.name || ""}`,
+  }, [
+    h("img", { src: seat.pawn || seat.portrait, alt: seat.name }),
+    h("span", { class: "plinth" }),
+  ]);
+}
+
+function npcStandee(npc, index) {
+  return h("span", {
+    class: "standee standee-npc",
+    style: `--i:${index}`,
+    title: npc.name,
+  }, [
+    h("img", { src: npc.art, alt: npc.name }),
+    h("span", { class: "plinth" }),
+  ]);
+}
+
+function mobStack(mob, index) {
+  const count = mob.count || 1;
+  const shown = Math.min(count, 3);
+  const marks = [];
+  for (let i = 0; i < shown; i += 1) {
+    marks.push(h("i", { class: `mob mark-${mob.mark || "claw"}`, style: `--j:${i}` }));
+  }
+  return h("span", {
+    class: "mob-stack",
+    style: `--i:${index}`,
+    title: `${mob.name} × ${count}`,
+  }, [
+    ...marks,
+    count >= 2 ? h("b", {}, [String(count)]) : null,
+  ]);
+}
+
+function foeMob(foe, index) {
+  return mobStack({ name: foe.name, mark: "claw", count: 1 }, index);
 }
 
 export function render(app) {
@@ -672,8 +708,7 @@ function realmPanel(state, realm, moves) {
     const spin = pending ? state.pendingPlace.rotation : (cell.rotation || 0);
     const showArt = cell.revealed || pending;
     const legal = moves.some((move) => move.realm === cell.realm && move.x === cell.x && move.y === cell.y);
-    const here = state.seats.filter((seat) => !seat.defeated && seat.realm === cell.realm && seat.x === cell.x && seat.y === cell.y);
-    const foes = state.foes.filter((foe) => foe.hp > 0 && foe.realm === cell.realm && foe.x === cell.x && foe.y === cell.y);
+    const figures = cellStandees(state, cell.realm, cell.x, cell.y);
     return h("button", {
       type: "button",
       class: `cell realm-${realm}${cell.terrain === "sea" ? " is-sea" : ""}${cell.role === "gate" ? " is-gate" : ""}${cell.role === "start" ? " is-start" : ""}${legal ? " is-legal" : ""}${showArt ? "" : " is-hidden"}${pending ? " is-pending" : ""}`,
@@ -687,12 +722,15 @@ function realmPanel(state, realm, moves) {
       showArt ? h("img", { class: "art", src: cell.art, alt: "", style: `--spin:${spin}deg` }) : h("span", { class: "veil" }, [cell.role === "gate" ? "門" : ""]),
       cell.revealed ? h("img", { class: "sigil", src: symbolSrc(cell.symbol, realm === "hell" ? "#e7b2a4" : "#e6c56a"), alt: "" }) : null,
       cell.revealed && cell.role === "gate" ? h("span", { class: "gate-badge" }, ["門"]) : null,
-      h("span", { class: "tokens" }, [
-        ...here.map((seat) => pawnToken(seat, state.seats[state.active]?.id === seat.id)),
-        ...foes.map((foe) => h("b", {
-          "data-action": "attack-foe",
-          "data-foe": foe.id,
-        }, [foe.token])),
+      h("span", { class: "token-stack" }, [
+        ...figures.mobs.map((mob, index) => mobStack(mob, index)),
+        ...figures.foes.map((foe, index) => h("span", { "data-action": "attack-foe", "data-foe": foe.id }, [foeMob(foe, figures.mobs.length + index)])),
+        ...figures.npcs.map((npc, index) => npcStandee(npc, figures.mobs.length + figures.foes.length + index)),
+        ...figures.heroes.map((seat, index) => heroStandee(
+          seat,
+          state.seats[state.active]?.id === seat.id,
+          figures.mobs.length + figures.foes.length + figures.npcs.length + index,
+        )),
       ]),
     ]);
   });

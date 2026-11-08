@@ -1,5 +1,6 @@
 import { heroById } from "./heroes.js";
 import { RACES } from "./races.js";
+import { showcaseStandees } from "./standees.js";
 import { shuffle } from "./cards.js";
 import { OPPOSITE, edgeDir, exitsAt, hasExit, normalizeRotation, pathArt, pathsConnect } from "./paths.js";
 
@@ -717,6 +718,7 @@ export function createTable(options = {}) {
     cells,
     supply,
     foes: [],
+    ...showcaseStandees(),
     active: 0,
     turn: 1,
     phase: "roll",
