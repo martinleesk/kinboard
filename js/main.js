@@ -205,8 +205,11 @@ function onClick(event) {
   if (action === "rotate") apply(rotatePlace(app.table, Number(trigger.dataset.turns)));
   else if (action === "confirm") apply(confirmPlace(app.table, undefined, { arm: true }));
   else if (action === "cancel-place") apply(cancelPlace(app.table));
-  else if (action === "roll") apply(armWalkRoll(app.table));
-  else if (action === "throw-roll") beginThrow(throwRoll(app.table));
+  else if (action === "roll" || action === "throw-roll") {
+    if (app.table.roll?.status === "rolling") return;
+    if (!app.table.roll && app.table.phase === "roll") armWalkRoll(app.table);
+    beginThrow(throwRoll(app.table));
+  }
   else if (action === "end") apply(endTurn(app.table));
   else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
   else if (action === "attack") apply(attackSeat(app.table, trigger.dataset.seat));

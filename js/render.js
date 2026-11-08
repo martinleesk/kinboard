@@ -662,7 +662,10 @@ function table(app) {
         h("button", { type: "button", class: "ghost", "data-action": "restart" }, ["返回碼頭"]),
       ]),
     ]),
-    h("section", { class: "board" }, ["heaven", "mortal", "hell"].map((realm) => realmPanel(state, realm, moves))),
+    h("section", { class: "board" }, [
+      ...["heaven", "mortal", "hell"].map((realm) => realmPanel(state, realm, moves)),
+      boardRoll(state, human),
+    ]),
     h("p", { class: "hint" }, [app.message || hintFor(state, human)]),
     h("section", { class: "dock" }, [
       playerSheet(state),
@@ -684,7 +687,6 @@ function table(app) {
       ]),
     ]),
     state.pendingPlace && !state.roll ? placeModal(state) : null,
-    state.roll ? rollModal(state) : null,
     !state.roll && state.phase === "story" ? storyModal(state) : null,
     !state.roll && state.haunt.pause && !state.winner ? hauntModal(state) : null,
     !state.roll && state.winner ? winModal(state) : null,
@@ -921,31 +923,64 @@ function hauntModal(state) {
   ]);
 }
 
-function rollModal(state) {
-  const roll = state.roll;
-  if (!roll) return null;
-  const status = roll.status || "settled";
-  const faces = status === "armed" ? Array.from({ length: roll.dice || 1 }, () => null) : (roll.faces || []);
-  const size = faces.length > 1 ? 132 : 196;
-  return h("div", { class: `overlay roll-stage is-${status}` }, [
-    h("div", { class: "roll-stage-inner" }, [
+function boardRoll(state, human) {
+  const prompted = human && state.phase === "roll" && !state.winner && !state.pendingPlace;
+  const roll = state.roll || (prompted ? {
+    status: "armed",
+    title: "速度",
+    name: "步行",
+    summary: "擲一顆骰。點數是本回合速度，亦即步行數目。",
+    dice: 1,
+    faces: null,
+    effect: "",
+  } : null);
+  if (!roll || state.pendingPlace) return null;
+  const status = roll.status || "armed";
+  const count = roll.dice || 1;
+  const faces = status === "armed" ? Array.from({ length: count }, () => null) : (roll.faces || []);
+  const size = faces.length > 1 ? 96 : 132;
+  const shown = status === "settled" ? (faces[0] ?? "") : "";
+  const label = roll.title === "速度" ? "步行" : roll.name;
+  return h("div", { class: `board-roll is-${status}` }, [
+    h("div", { class: "toss" }, [
+      status === "rolling" ? h("span", { class: "motes" }, [0, 1, 2, 3, 4, 5].map((i) => h("i", { style: `--i:${i}` }))) : null,
+      status === "settled" ? wingBadge(shown) : null,
       h("div", { class: "dice-row", style: `--size:${size}px` }, faces.map((face, index) => dieCube(face, index, status))),
-      h("section", { class: "roll-band" }, [
-        h("p", { class: "eyebrow" }, ["擲骰"]),
-        h("h2", {}, [roll.name]),
-        h("p", { class: "roll-kind" }, [`${roll.title} · ${roll.dice} 顆`]),
-        h("p", { class: "roll-summary" }, [roll.summary]),
-        h("p", { class: "roll-effect" }, [status === "settled" ? roll.effect : status === "rolling" ? "骰子還在轉。" : "按擲骰，骰子先會轉。"]),
-        status === "settled"
-          ? h("button", { type: "button", class: "go", "data-action": "dismiss-roll" }, ["繼續"])
-          : h("button", {
-            type: "button",
-            class: "go throw",
-            "data-action": "throw-roll",
-            disabled: status !== "armed",
-          }, ["擲骰"]),
+      status === "settled" ? h("p", { class: "toss-label" }, [label]) : null,
+      status === "settled" ? h("p", { class: "toss-effect" }, [roll.effect]) : null,
+    ]),
+    h("p", { class: "roll-chip" }, [label]),
+    status === "settled"
+      ? h("button", { type: "button", class: "roll-fab", "data-action": "dismiss-roll" }, ["繼續"])
+      : h("button", {
+        type: "button",
+        class: "roll-fab",
+        "data-action": "throw-roll",
+        disabled: status === "rolling",
+      }, ["擲骰"]),
+  ]);
+}
+
+function wingBadge(value) {
+  return h("div", { class: "wing-badge" }, [
+    svgEl("svg", { class: "wings", viewBox: "0 0 220 78" }, [
+      svgEl("path", {
+        d: "M108 40c-18-4-48-2-78 16 22-2 40 2 52 12-16-22-8-36 26-28z",
+        fill: "url(#wing-gold)",
+      }),
+      svgEl("path", {
+        d: "M112 40c18-4 48-2 78 16-22-2-40 2-52 12 16-22 8-36-26-28z",
+        fill: "url(#wing-gold)",
+      }),
+      svgEl("defs", {}, [
+        svgEl("linearGradient", { id: "wing-gold", x1: "0", y1: "0", x2: "1", y2: "1" }, [
+          svgEl("stop", { offset: "0", "stop-color": "#fff6c9" }),
+          svgEl("stop", { offset: "0.45", "stop-color": "#e6b23c" }),
+          svgEl("stop", { offset: "1", "stop-color": "#a56b12" }),
+        ]),
       ]),
     ]),
+    h("strong", {}, [String(value)]),
   ]);
 }
 
