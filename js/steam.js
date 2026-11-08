@@ -6,6 +6,7 @@
  *
  *   KinboardSteam.login = async () => ({ steamid, name, avatar })
  *   KinboardSteam.addFriend = (steamid) => steamworks.friends.invite(steamid)
+ *   KinboardSteam.invite = () => steamworks.overlay.activateInviteDialog()
  *
  * The overlay may also inject `globalThis.__STEAM_USER__`.
  * With neither present, login returns a local dev session and says so.
@@ -51,6 +52,18 @@ export async function loginSteam() {
       avatar: null,
       source: "mock",
     },
+  };
+}
+
+export async function inviteSteamFriend() {
+  if (typeof globalThis.KinboardSteam?.invite === "function") {
+    const result = await globalThis.KinboardSteam.invite();
+    return { ok: true, mock: false, message: "已交俾 Steam 送出邀請。", result };
+  }
+  return {
+    ok: false,
+    mock: true,
+    message: "未偵測到 Steam 用戶端。邀請好友會在 Steam 用戶端送出。",
   };
 }
 

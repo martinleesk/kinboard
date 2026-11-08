@@ -13,6 +13,9 @@ export const HEROES = [
     portrait: "./assets/heroes/heracles.jpg",
     pawn: "./assets/heroes/heracles.jpg",
     blurb: "披著獅皮，把試煉當成回家的路。",
+    stats: { hp: 6, atk: 2, guard: 0 },
+    skillName: "十二試煉",
+    skill: "近戰以 2 點攻擊結算。擊倒之後，血脈被動會把生命拉回來。",
   },
   {
     id: "perseus",
@@ -25,6 +28,9 @@ export const HEROES = [
     portrait: "./assets/heroes/perseus.jpg",
     pawn: "./assets/heroes/perseus.jpg",
     blurb: "鏡盾與飛翼涼鞋還在，腳步比旁人多一步。",
+    stats: { hp: 6, atk: 2, guard: 0 },
+    skillName: "鏡盾步伐",
+    skill: "攻擊 2 點。自己的回合開始時，血脈會多給 1 點移動。",
   },
   {
     id: "zeus",
@@ -37,6 +43,9 @@ export const HEROES = [
     portrait: "./assets/heroes/zeus.jpg",
     pawn: "./assets/heroes/zeus.jpg",
     blurb: "雷霆在手。這一局的第一擊碰不到他。",
+    stats: { hp: 6, atk: 2, guard: 0 },
+    skillName: "雷霆",
+    skill: "攻擊 2 點。本局第一次受到的傷害會被血脈擋下。",
   },
   {
     id: "hades",
@@ -49,6 +58,9 @@ export const HEROES = [
     portrait: "./assets/heroes/hades.jpg",
     pawn: "./assets/heroes/hades.jpg",
     blurb: "冥府的主人。每一次打中，都取回一點生命。",
+    stats: { hp: 6, atk: 2, guard: 0 },
+    skillName: "冥河汲取",
+    skill: "攻擊 2 點。打中對手時，血脈會取回 1 點生命。",
   },
 ];
 

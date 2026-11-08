@@ -1,18 +1,23 @@
 import {
   beginMatch,
   beginSelect,
+  closeScreen,
   confirmMatch,
+  confirmSelection,
   createSession,
   loginSession,
+  openScreen,
   openSettlement,
   praisePlayer,
+  returnToSelect,
   selectHero,
   selectRace,
   setMatchCount,
+  toggleSetting,
 } from "./flow.js";
 import { playAiTurn } from "./table-ai.js";
 import { render } from "./render.js";
-import { addSteamFriend, loginSteam } from "./steam.js";
+import { addSteamFriend, inviteSteamFriend, loginSteam } from "./steam.js";
 import {
   applyStory,
   attackSeat,
@@ -66,11 +71,24 @@ function onClick(event) {
   if (action === "begin-select") return apply(beginSelect(app));
   if (action === "race") return apply(selectRace(app, trigger.dataset.race));
   if (action === "hero") return apply(selectHero(app, trigger.dataset.hero));
-  if (action === "begin-match") return apply(beginMatch(app));
+  if (action === "confirm-hero") {
+    const confirmed = confirmSelection(app);
+    if (!confirmed.ok) return apply(confirmed);
+    return apply(beginMatch(app));
+  }
+  if (action === "menu") return apply(openScreen(app, trigger.dataset.screen));
+  if (action === "menu-back") return apply(closeScreen(app));
+  if (action === "setting") {
+    const result = toggleSetting(app, trigger.dataset.setting);
+    if (result.ok && trigger.dataset.setting === "fullscreen") syncFullscreen(app.settings.fullscreen);
+    return apply(result);
+  }
   if (action === "count") return apply(setMatchCount(app, Number(trigger.dataset.count)));
-  if (action === "invite") {
-    app.message = "聯機席位尚未開放。單人會由電腦補上。";
-    paint();
+  if (action === "invite-friend" || action === "invite") {
+    inviteSteamFriend().then((result) => {
+      app.message = result.message;
+      paint();
+    });
     return;
   }
   if (action === "ready") {
@@ -88,22 +106,26 @@ function onClick(event) {
     return;
   }
   if (action === "fullscreen") {
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else document.documentElement.requestFullscreen?.().catch(() => {});
+    const next = !document.fullscreenElement;
+    app.settings.fullscreen = next;
+    syncFullscreen(next);
+    paint();
     return;
   }
   if (action === "restart") {
     const steam = app.steam;
+    const settings = app.settings;
+    const voyages = app.voyages;
+    const wins = app.wins;
     app = createSession();
     app.steam = steam;
+    app.settings = settings;
+    app.voyages = voyages;
+    app.wins = wins;
     paint();
     return;
   }
-  if (action === "back-select") {
-    app.screen = "select";
-    paint();
-    return;
-  }
+  if (action === "back-select") return apply(returnToSelect(app));
 
   if (app.screen !== "play" || !app.table) return;
   if (action === "continue") {
@@ -121,6 +143,11 @@ function onClick(event) {
   else if (action === "attack") apply(attackSeat(app.table, trigger.dataset.seat));
   else if (action === "attack-foe") apply(perform(app.table, { type: "attack-foe", foeId: trigger.dataset.foe }));
   else if (action === "story") apply(applyStory(app.table, trigger.dataset.choice));
+}
+
+function syncFullscreen(on) {
+  if (on) document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen?.();
 }
 
 document.addEventListener("click", onClick);

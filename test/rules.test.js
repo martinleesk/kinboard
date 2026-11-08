@@ -30,7 +30,7 @@ test("opening deal is a 12-card deck and a hand of three", () => {
   const types = { weapon: 0, armor: 0, skill: 0 };
   for (const card of CARD_LIST) types[card.type] += 1;
   assert.deepEqual(types, { weapon: 4, armor: 4, skill: 4 });
-  assert.deepEqual(RACE_LIST.map((race) => race.name), ["凡人", "半人神", "神", "惡魔"]);
+  assert.deepEqual(RACE_LIST.map((race) => race.name), ["人類", "半人神", "神", "惡魔"]);
   assert.deepEqual(RACES.mortal.hooks, ["onKill"]);
   assert.deepEqual(RACES.demigod.hooks, ["onTurnStart"]);
   assert.deepEqual(RACES.deity.hooks, ["onTurnStart", "onDamaged"]);

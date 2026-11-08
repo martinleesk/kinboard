@@ -5,7 +5,7 @@
 export const RACES = {
   mortal: {
     id: "mortal",
-    name: "凡人",
+    name: "人類",
     passiveName: "堅韌",
     hooks: ["onKill"],
     hint: "擊倒對手時，回復 2 點生命。",

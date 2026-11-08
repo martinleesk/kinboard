@@ -3,8 +3,13 @@ import { RACES } from "./races.js";
 import { createTable } from "./table.js";
 
 export const SCREEN_ORDER = ["start", "select", "match", "play", "settle"];
+export const MENU_SCREENS = ["profile", "codex", "settings"];
 
 const FILL = ["heracles", "perseus", "zeus", "hades"];
+
+export function defaultSettings() {
+  return { audio: true, language: "zh-Hant", fullscreen: false };
+}
 
 export function createSession() {
   return {
@@ -12,6 +17,8 @@ export function createSession() {
     steam: null,
     raceId: null,
     heroId: null,
+    heroConfirmed: false,
+    menuFrom: "start",
     count: 4,
     seats: [],
     table: null,
@@ -19,6 +26,9 @@ export function createSession() {
     praises: {},
     friendNote: "",
     message: "",
+    settings: defaultSettings(),
+    voyages: 0,
+    wins: 0,
   };
 }
 
@@ -43,6 +53,7 @@ export function beginSelect(session) {
 export function selectRace(session, raceId) {
   if (!RACES[raceId]) return { ok: false, reason: "沒有這血脈。" };
   session.raceId = raceId;
+  session.heroConfirmed = false;
   if (session.heroId && heroById(session.heroId)?.raceId !== raceId) session.heroId = null;
   return { ok: true };
 }
@@ -52,6 +63,15 @@ export function selectHero(session, heroId) {
   const hero = heroById(heroId);
   if (!hero || hero.raceId !== session.raceId) return { ok: false, reason: "這位不屬於所選血脈。" };
   session.heroId = heroId;
+  session.heroConfirmed = false;
+  return { ok: true };
+}
+
+export function confirmSelection(session) {
+  if (!session.raceId) return { ok: false, reason: "先選血脈。" };
+  if (!session.heroId) return { ok: false, reason: "先選人物。" };
+  if (heroById(session.heroId)?.raceId !== session.raceId) return { ok: false, reason: "人物與血脈不符。" };
+  session.heroConfirmed = true;
   return { ok: true };
 }
 
@@ -66,6 +86,7 @@ export function buildMatchSeats(session) {
 }
 
 export function beginMatch(session) {
+  if (!session.heroConfirmed) return { ok: false, reason: "先按確定。" };
   if (!session.heroId) return { ok: false, reason: "先選人物。" };
   if (heroById(session.heroId)?.raceId !== session.raceId) return { ok: false, reason: "人物與血脈不符。" };
   session.seats = buildMatchSeats(session);
@@ -89,17 +110,54 @@ export function confirmMatch(session, rng) {
     seats: session.seats.map((seat) => ({ control: seat.control, heroId: seat.heroId })),
     rng,
   });
+  session.voyages += 1;
   session.screen = "play";
   session.outcome = null;
   session.message = "";
   return { ok: true };
 }
 
+export function returnToSelect(session) {
+  session.screen = "select";
+  session.heroConfirmed = false;
+  session.message = "";
+  return { ok: true };
+}
+
+export function openScreen(session, screen) {
+  if (!MENU_SCREENS.includes(screen)) return { ok: false, reason: "沒有這個畫面。" };
+  if (!MENU_SCREENS.includes(session.screen)) session.menuFrom = session.screen;
+  session.screen = screen;
+  session.message = "";
+  return { ok: true };
+}
+
+export function closeScreen(session) {
+  session.screen = SCREEN_ORDER.includes(session.menuFrom) ? session.menuFrom : "start";
+  session.message = "";
+  return { ok: true };
+}
+
+export function toggleSetting(session, key) {
+  if (!session.settings) session.settings = defaultSettings();
+  if (key === "audio" || key === "fullscreen") {
+    session.settings[key] = !session.settings[key];
+    return { ok: true, key, value: session.settings[key] };
+  }
+  if (key === "language") {
+    session.settings.language = session.settings.language === "zh-Hant" ? "en" : "zh-Hant";
+    return { ok: true, key, value: session.settings.language };
+  }
+  return { ok: false, reason: "沒有這項設定。" };
+}
+
 export function openSettlement(session, outcome) {
   if (!session.table) return { ok: false, reason: "未有對局。" };
   session.table.haunt.revealed = true;
+  const first = session.screen !== "settle";
   session.outcome = outcome || session.table.winner || "ended";
   session.screen = "settle";
+  if (first && playerWon(session)) session.wins += 1;
   return { ok: true };
 }
 
