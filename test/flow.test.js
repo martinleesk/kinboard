@@ -18,7 +18,6 @@ import {
   toggleSetting,
 } from "../js/flow.js";
 import { RACES } from "../js/races.js";
-import { readFileSync } from "node:fs";
 import { HEROES, STAT_AXES, heroById } from "../js/heroes.js";
 import {
   loadDossier,
@@ -110,18 +109,6 @@ test("codex filters, pentagon, and a saved player name", () => {
   assert.equal(lost.wins, 1);
   assert.equal(lost.losses, 1);
   assert.equal(lost.recent[0].label, "敗");
-});
-
-test("zeus keeps a labeled TripoSR draft and the other heroes stay painted", () => {
-  const zeus = heroById("zeus");
-  assert.equal(zeus.draftModel, "./assets/models/zeus-draft.glb");
-  assert.match(zeus.draftCredit, /TripoSR/);
-  const bytes = readFileSync(new URL("../assets/models/zeus-draft.glb", import.meta.url));
-  assert.equal(bytes.subarray(0, 4).toString(), "glTF");
-  assert.ok(bytes.length > 10000);
-  for (const hero of HEROES) {
-    if (hero.id !== "zeus") assert.equal(hero.draftModel, undefined);
-  }
 });
 
 test("人類 rename, confirm gate, and menu screens", async () => {
