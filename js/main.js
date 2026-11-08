@@ -22,6 +22,14 @@ import {
 } from "./flow.js";
 import { playAiTurn } from "./table-ai.js";
 import { browserStore, loadDossier, saveDossier, updateIdentity } from "./profile.js";
+import {
+  applyMapPans,
+  nudgeMapPan,
+  onMapPointerDown,
+  onMapPointerMove,
+  onMapPointerUp,
+  resetMapPans,
+} from "./map-pan.js";
 import { render } from "./render.js";
 import { addSteamFriend, inviteSteamFriend, loginSteam } from "./steam.js";
 import {
@@ -44,6 +52,7 @@ app.wins = app.profile.wins;
 
 function paint() {
   render(app);
+  requestAnimationFrame(() => applyMapPans(document.querySelector("#app")));
 }
 
 function runAi() {
@@ -72,6 +81,10 @@ function apply(result) {
 }
 
 function onClick(event) {
+  if (swallowClick) {
+    swallowClick = false;
+    return;
+  }
   const trigger = event.target.closest("[data-action]");
   if (!trigger || trigger.disabled) return;
   const action = trigger.dataset.action;
@@ -154,6 +167,7 @@ function onClick(event) {
     app.profile = profile;
     app.voyages = profile.played;
     app.wins = profile.wins;
+    resetMapPans();
     paint();
     return;
   }
@@ -182,7 +196,28 @@ function syncFullscreen(on) {
   else if (document.fullscreenElement) document.exitFullscreen?.();
 }
 
+let swallowClick = false;
+
 document.addEventListener("click", onClick);
+document.addEventListener("pointerdown", onMapPointerDown);
+document.addEventListener("pointermove", onMapPointerMove);
+document.addEventListener("pointerup", (event) => {
+  if (onMapPointerUp(event)) swallowClick = true;
+});
+document.addEventListener("pointercancel", (event) => {
+  onMapPointerUp(event);
+});
+document.addEventListener("keydown", (event) => {
+  if (app.screen !== "play" || !app.table) return;
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+  const dx = event.key === "ArrowLeft" ? 56 : event.key === "ArrowRight" ? -56 : 0;
+  const dy = event.key === "ArrowUp" ? 56 : event.key === "ArrowDown" ? -56 : 0;
+  if (!dx && !dy) return;
+  const realm = app.table.seats[app.table.active]?.realm || "heaven";
+  nudgeMapPan(realm, dx, dy);
+  applyMapPans(document.querySelector("#app"));
+  event.preventDefault();
+});
 document.addEventListener("input", (event) => {
   const slider = event.target.closest("[data-action='codex-size']");
   if (!slider) return;

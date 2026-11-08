@@ -686,7 +686,7 @@ function hintFor(state, human) {
   if (state.phase === "roll") return "先擲骰。點數是速度。";
   if (state.haunt.revealed) return "作祟已現。攻擊相鄰的對立面，或走到目標。";
   if (seatSpeed(state) <= 0) return "速度用完了。結束這一回合。";
-  return "沿路走。開新板塊要自己轉方向。海洋踏不了。跨界只能從門上過去。";
+  return "沿路走。開新板塊要自己轉方向。海洋踏不了。跨界只能從門上過去。拖動地圖可以平移。";
 }
 
 function seatSpeed(state) {
@@ -754,7 +754,9 @@ function realmPanel(state, realm, moves) {
       h("h2", {}, [REALM_META[realm].name]),
       h("p", {}, [realm === "heaven" ? "白石與雷" : realm === "hell" ? "灰燼與冥河" : "麥田與海"]),
     ]),
-    h("div", { class: "chart", style: `--cols:${cols}` }, buttons),
+    h("div", { class: "map-view", "data-realm": realm }, [
+      h("div", { class: "chart", style: `--cols:${cols}` }, buttons),
+    ]),
   ]);
 }
 

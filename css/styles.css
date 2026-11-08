@@ -331,8 +331,27 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   background-position: center;
   background-size: cover;
   border: 1px solid var(--line);
-  overflow: auto;
+  overflow: hidden;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+.map-view {
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+}
+.map-view.is-panning { cursor: grabbing; }
+.chart {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 112px);
+  gap: 8px;
+  width: max-content;
+  margin: 0;
 }
 .realm header {
   margin-bottom: 8px;
@@ -346,15 +365,6 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .realm-heaven { background-image: url("../assets/ui/board-heaven.jpg"); }
 .realm-mortal { background-image: url("../assets/ui/board-mortal.jpg"); }
 .realm-hell { background-image: url("../assets/ui/board-hell.jpg"); }
-.chart {
-  display: grid;
-  grid-template-columns: repeat(var(--cols), minmax(0, 112px));
-  gap: 8px;
-  align-content: center;
-  justify-content: center;
-  margin: auto;
-  width: min(100%, calc(var(--cols) * 120px));
-}
 .cell {
   position: relative;
   aspect-ratio: 1;
@@ -421,20 +431,20 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .token-stack > :first-child { margin-left: 0; }
 .token-stack [data-action="attack-foe"] { pointer-events: auto; }
 .piece {
-  width: 44px;
+  width: 52px;
   display: grid;
   justify-items: center;
   align-items: end;
   position: relative;
   filter: drop-shadow(0 4px 2px rgba(0, 0, 0, 0.6));
 }
-.piece-hero { width: 46px; }
-.piece-npc { width: 34px; --ring: #c5ced8; }
-.piece-mob { width: 36px; --ring: #2a241c; }
+.piece-hero { width: 54px; }
+.piece-npc { width: 40px; --ring: #c5ced8; }
+.piece-mob { width: 42px; --ring: #2a241c; }
 .piece.is-active { transform: translateY(-3px); z-index: 8; }
 .bust {
-  width: 18px;
-  height: 20px;
+  width: 22px;
+  height: 26px;
   border-radius: 9px 9px 5px 5px;
   overflow: hidden;
   position: relative;
@@ -445,8 +455,8 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
     inset -3px -2px 4px rgba(0, 0, 0, 0.6),
     0 2px 0 rgba(0, 0, 0, 0.35);
 }
-.piece-npc .bust { width: 14px; height: 16px; }
-.piece-mob .bust { width: 14px; height: 14px; border-radius: 7px; }
+.piece-npc .bust { width: 16px; height: 18px; }
+.piece-mob .bust { width: 16px; height: 16px; border-radius: 8px; }
 .bust img {
   width: 100%;
   height: 100%;
@@ -458,8 +468,8 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .bust-mark { background: #1a1612 center / 72% no-repeat; }
 .bust-mark.mark-claw { background-image: url("../assets/tokens/claw.svg"); }
 .stem {
-  width: 8px;
-  height: 16px;
+  width: 10px;
+  height: 18px;
   margin-top: -1px;
   border-radius: 2px;
   position: relative;
@@ -467,17 +477,17 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   background: linear-gradient(90deg, #000c 0%, var(--ring) 32%, #fff 50%, var(--ring) 68%, #000e 100%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), 0 1px 0 rgba(0, 0, 0, 0.4);
 }
-.piece-npc .stem { width: 6px; height: 11px; }
-.piece-mob .stem { width: 6px; height: 8px; }
+.piece-npc .stem { width: 7px; height: 13px; }
+.piece-mob .stem { width: 7px; height: 10px; }
 .pedestal {
-  width: 40px;
-  height: 14px;
+  width: 48px;
+  height: 16px;
   margin-top: 0;
   position: relative;
   z-index: 1;
 }
-.piece-npc .pedestal { width: 28px; height: 11px; }
-.piece-mob .pedestal { width: 30px; height: 11px; }
+.piece-npc .pedestal { width: 34px; height: 13px; }
+.piece-mob .pedestal { width: 36px; height: 13px; }
 .pedestal::before,
 .pedestal::after { content: ""; position: absolute; left: 0; right: 0; }
 .pedestal::before {
