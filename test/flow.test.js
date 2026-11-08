@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  beginMatch,
+  beginSelect,
+  closeScreen,
+  confirmMatch,
+  confirmSelection,
+  createSession,
+  heroesForRace,
+  loginSession,
+  openScreen,
+  openSettlement,
+  praisePlayer,
+  selectHero,
+  selectRace,
+  setMatchCount,
+  toggleSetting,
+} from "../js/flow.js";
+import { RACES } from "../js/races.js";
+import { HEROES, STAT_AXES, heroById } from "../js/heroes.js";
+import {
+  loadDossier,
+  memoryStore,
+  recordMatch,
+  saveDossier,
+  updateIdentity,
+} from "../js/profile.js";
+import {
+  heroesForCodex,
+  setCodexFilter,
+  setCodexSize,
+} from "../js/flow.js";
+import { inviteSteamFriend, loginSteam } from "../js/steam.js";
+
+test("start, race, hero, match, play, and settlement stay in order", async () => {
+  const session = createSession();
+  assert.equal(session.screen, "start");
+  assert.equal(beginSelect(session).ok, false);
+
+  const login = await loginSteam();
+  assert.equal(login.mock, true);
+  assert.equal(loginSession(session, login.user).ok, true);
+  assert.equal(beginSelect(session).ok, true);
+  assert.equal(session.screen, "select");
+
+  assert.equal(selectHero(session, "zeus").ok, false);
+  assert.equal(selectRace(session, "deity").ok, true);
+  assert.equal(selectHero(session, "hades").ok, false);
+  assert.equal(selectHero(session, "zeus").ok, true);
+  assert.equal(beginMatch(session).ok, false);
+  assert.equal(confirmSelection(session).ok, true);
+  assert.deepEqual(heroesForRace("deity").map((hero) => hero.id), ["zeus"]);
+
+  assert.equal(beginMatch(session).ok, true);
+  assert.equal(session.screen, "match");
+  assert.equal(session.seats.filter((seat) => seat.control === "ai").length, 3);
+  assert.equal(setMatchCount(session, 6).ok, true);
+  assert.equal(session.seats.length, 6);
+  assert.equal(session.seats[0].heroId, "zeus");
+
+  assert.equal(confirmMatch(session, () => 0).ok, true);
+  assert.equal(session.screen, "play");
+  assert.equal(session.table.seats.length, 6);
+  assert.equal(session.table.cells.filter((cell) => cell.role === "start").length, 3);
+
+  assert.equal(openSettlement(session).ok, true);
+  assert.equal(session.screen, "settle");
+  assert.equal(session.table.haunt.revealed, true);
+  assert.equal(praisePlayer(session, "s2").praised, true);
+  assert.equal(praisePlayer(session, "s2").praised, false);
+  assert.equal(session.profile.played, 1);
+  assert.equal(session.profile.recent[0].result, "ended");
+  assert.equal(session.profile.recent[0].heroName, "宙斯");
+});
+
+test("codex filters, pentagon, and a saved player name", () => {
+  assert.deepEqual(STAT_AXES.map((axis) => axis.label), ["力量", "防禦", "速度", "精神", "智力"]);
+  for (const hero of HEROES) {
+    for (const axis of STAT_AXES) {
+      const value = hero.axes[axis.key];
+      assert.equal(Number.isInteger(value), true);
+      assert.ok(value >= 1 && value <= 10);
+    }
+  }
+  assert.ok(new Set(HEROES.map((hero) => hero.axes.might)).size > 1);
+
+  const session = createSession();
+  assert.equal(setCodexFilter(session, "mortal").ok, true);
+  assert.deepEqual(heroesForCodex(session).map((hero) => hero.id), ["heracles"]);
+  assert.equal(setCodexFilter(session, "all").ok, true);
+  assert.equal(heroesForCodex(session).length, 4);
+  assert.equal(setCodexSize(session, 100).ok, false);
+  assert.equal(setCodexSize(session, 240).size, 240);
+
+  const blank = updateIdentity(session.profile, "  ", "拾火的人");
+  assert.equal(blank.ok, false);
+  const named = updateIdentity(session.profile, "亞特拉斯", "拾火的人");
+  assert.equal(named.ok, true);
+  const store = memoryStore();
+  saveDossier(store, named.dossier);
+  const loaded = loadDossier(store);
+  assert.equal(loaded.displayName, "亞特拉斯");
+  assert.equal(loaded.title, "拾火的人");
+
+  const after = recordMatch(loaded, { heroId: "zeus", heroName: "宙斯", result: "win" });
+  const lost = recordMatch(after, { heroId: "zeus", heroName: "宙斯", result: "loss" });
+  assert.equal(lost.played, 2);
+  assert.equal(lost.wins, 1);
+  assert.equal(lost.losses, 1);
+  assert.equal(lost.recent[0].label, "敗");
+});
+
+test("人類 rename, confirm gate, and menu screens", async () => {
+  assert.equal(RACES.mortal.name, "人類");
+  assert.equal(JSON.stringify(RACES).includes("凡人"), false);
+
+  const hero = heroById("zeus");
+  assert.equal(hero.stats.hp, 6);
+  assert.equal(hero.stats.atk, 2);
+  assert.ok(hero.skillName);
+  assert.ok(hero.skill);
+
+  const session = createSession();
+  const login = await loginSteam();
+  assert.equal(loginSession(session, login.user).ok, true);
+  assert.equal(beginSelect(session).ok, true);
+  assert.equal(selectRace(session, "deity").ok, true);
+  assert.equal(selectHero(session, "zeus").ok, true);
+  assert.equal(session.heroConfirmed, false);
+  const blocked = beginMatch(session);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.reason, /確定/);
+  assert.equal(confirmSelection(session).ok, true);
+  assert.equal(selectHero(session, "zeus").ok, true);
+  assert.equal(session.heroConfirmed, false);
+  assert.equal(beginMatch(session).ok, false);
+  assert.equal(confirmSelection(session).ok, true);
+  assert.equal(beginMatch(session).ok, true);
+  assert.equal(session.screen, "match");
+
+  assert.equal(openScreen(session, "profile").ok, true);
+  assert.equal(session.screen, "profile");
+  assert.equal(session.menuFrom, "match");
+  assert.equal(openScreen(session, "codex").ok, true);
+  assert.equal(session.menuFrom, "match");
+  assert.equal(openScreen(session, "settings").ok, true);
+  assert.equal(closeScreen(session).ok, true);
+  assert.equal(session.screen, "match");
+  assert.equal(openScreen(session, "play").ok, false);
+
+  assert.equal(toggleSetting(session, "audio").value, false);
+  assert.equal(toggleSetting(session, "language").value, "en");
+  assert.equal(toggleSetting(session, "fullscreen").value, true);
+
+  const invite = await inviteSteamFriend();
+  assert.equal(invite.mock, true);
+  assert.match(invite.message, /未偵測到 Steam 用戶端/);
+  assert.match(invite.message, /邀請好友會在 Steam 用戶端送出/);
+});

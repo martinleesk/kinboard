@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { RACE_LIST } from "../js/races.js";
+import { cellStandees } from "../js/standees.js";
+import { createTable } from "../js/table.js";
+
+function seats() {
+  return [
+    { control: "human", heroId: "zeus" },
+    { control: "ai", heroId: "heracles" },
+    { control: "ai", heroId: "perseus" },
+    { control: "ai", heroId: "hades" },
+  ];
+}
+
+test("board standees stay 2D and show three tiers on the opening starts", () => {
+  const rings = RACE_LIST.map((race) => race.ring);
+  assert.equal(new Set(rings).size, 4);
+  assert.deepEqual(RACE_LIST.map((race) => race.name), ["人類", "半人神", "神", "惡魔"]);
+
+  const state = createTable({ seats: seats(), rng: () => 0 });
+  assert.equal(state.seats.find((seat) => seat.heroId === "zeus").realm, "heaven");
+  for (const seat of state.seats) assert.equal(seat.draftModel, undefined);
+
+  const heaven = cellStandees(state, "heaven", 0, 0);
+  assert.equal(heaven.heroes.some((seat) => seat.heroId === "zeus"), true);
+  assert.equal(state.cells.find((cell) => cell.realm === "heaven" && cell.role === "start").revealed, true);
+
+  const mortal = cellStandees(state, "mortal", 0, 0);
+  assert.equal(mortal.npcs.length, 1);
+  assert.equal(mortal.npcs[0].name, "神諭");
+  assert.equal(state.cells.find((cell) => cell.realm === "mortal").revealed, true);
+
+  const hell = cellStandees(state, "hell", 0, 0);
+  assert.ok(hell.mobs[0].count >= 2);
+  assert.equal(hell.mobs[0].count, 3);
+
+  state.active = state.seats.findIndex((seat) => seat.realm === "mortal");
+  const ordered = cellStandees(state, "mortal", 0, 0);
+  assert.equal(ordered.heroes.at(-1).id, state.seats[state.active].id);
+});

@@ -8,15 +8,21 @@ import {
   OMEN_THRESHOLD,
   TABLE_CARDS,
   applyStory,
+  armWalkRoll,
   attackSeat,
   canCrossSea,
+  cardDiceCount,
   confirmPlace,
   createTable,
+  dismissRoll,
   findCell,
+  invokeGear,
+  presentRoll,
   publicTraitor,
   rollSpeed,
   rotatePlace,
   step,
+  throwRoll,
   traitorCount,
 } from "../js/table.js";
 
@@ -163,6 +169,8 @@ test("three curses reveal every traitor and open the fight", () => {
   acting(state, 2, 3);
   assert.equal(lay(state, "heaven", -1, 0, 90, () => 0.1).ok, true);
   assert.equal(TABLE_CARDS[state.lastCard].kind, "curse");
+  assert.equal(state.seats[2].curses.length, 1);
+  assert.equal(state.seats[2].curses[0], state.lastCard);
   assert.equal(state.omen, 1);
   assert.equal(state.haunt.revealed, false);
 
@@ -209,6 +217,151 @@ test("an event roll can open the homecoming, and a miss does not", () => {
   fight.phase = "act";
   const struck = attackSeat(fight, "nope");
   assert.equal(struck.ok, false);
+});
+
+test("calling up gear restates the card and does not stack it again", () => {
+  const state = createTable({ seats: seats(4), rng: () => 0.2 });
+  const seat = state.seats[0];
+  seat.items = ["spear"];
+  seat.atk = 4;
+  state.active = 0;
+  state.phase = "act";
+  const used = invokeGear(state, "item");
+  assert.equal(used.ok, true);
+  assert.match(used.message, /青銅短矛/);
+  assert.equal(seat.atk, 4);
+  assert.equal(state.inspect, "spear");
+  assert.equal(invokeGear(state, "curse").ok, false);
+  seat.curses = ["salt"];
+  const omen = state.omen;
+  const curse = invokeGear(state, "curse");
+  assert.equal(curse.ok, true);
+  assert.match(curse.message, /鹽風/);
+  assert.equal(state.omen, omen);
+  state.phase = "roll";
+  assert.equal(invokeGear(state, "item").ok, true);
+});
+
+test("dice count comes from the card, and one walk die sets speed", () => {
+  assert.equal(TABLE_CARDS.beacon.dice, 1);
+  assert.equal(TABLE_CARDS.drums.dice, 1);
+  assert.equal(TABLE_CARDS.whisper.dice, 1);
+  assert.equal(TABLE_CARDS.salt.dice, 1);
+  assert.equal(TABLE_CARDS.rust.dice, 1);
+  assert.equal(TABLE_CARDS.fog.dice, 1);
+  assert.equal(cardDiceCount(TABLE_CARDS.salt), 1);
+  assert.equal(cardDiceCount({ kind: "curse", dice: 3 }), 3);
+  assert.equal(cardDiceCount(TABLE_CARDS.spear), 0);
+  assert.deepEqual(presentRoll(() => 0, 3), [1, 1, 1]);
+  assert.deepEqual(presentRoll(() => 0.99, 2), [6, 6]);
+
+  const state = createTable({ seats: seats(4), rng: () => 0 });
+  state.active = 0;
+  state.phase = "roll";
+  state.seats[0].raceId = "mortal";
+  const rolled = rollSpeed(state, () => 0.5);
+  assert.equal(rolled.dice, 1);
+  assert.deepEqual(rolled.faces, [4]);
+  assert.equal(state.seats[0].speed, 4);
+  assert.equal(state.roll.name, "步行");
+  assert.equal(state.roll.dice, 1);
+  assert.equal(dismissRoll(state).ok, true);
+  assert.equal(state.roll, null);
+
+  state.phase = "roll";
+  state.seats[0].raceId = "demigod";
+  const blessed = rollSpeed(state, () => 0);
+  assert.equal(blessed.face, 1);
+  assert.equal(state.seats[0].speed, 2);
+  assert.equal(state.roll.name, "混血");
+});
+
+test("the dice screen stays armed until the throw", () => {
+  const state = createTable({ seats: seats(4), rng: () => 0 });
+  state.active = 0;
+  state.phase = "roll";
+  state.seats[0].raceId = "mortal";
+  assert.equal(armWalkRoll(state).ok, true);
+  assert.equal(state.roll.status, "armed");
+  assert.equal(state.roll.faces, null);
+  assert.equal(state.seats[0].speed, 0);
+  assert.equal(dismissRoll(state).ok, false);
+  const thrown = throwRoll(state, () => 0.5);
+  assert.equal(thrown.face, 4);
+  assert.equal(state.seats[0].speed, 4);
+  assert.deepEqual(state.roll.faces, [4]);
+
+  const curse = createTable({
+    seats: seats(4),
+    rng: () => 0.2,
+    supply: supply({ mortal: [{ shape: "dead", symbol: "column" }] }),
+  });
+  acting(curse, 0, 5);
+  const begun = step(curse, "mortal", 0, -1);
+  assert.equal(begun.pending, true);
+  rotatePlace(curse, 2);
+  const armed = confirmPlace(curse, () => 0.1, { arm: true });
+  assert.equal(armed.armed, true);
+  assert.equal(curse.roll.status, "armed");
+  assert.equal(curse.roll.name, "鹽風");
+  assert.equal(curse.roll.dice, 1);
+  assert.equal(curse.omen, 0);
+  assert.equal(curse.seats[0].speed, 4);
+  const cast = throwRoll(curse, () => 0.1);
+  assert.equal(cast.ok, true);
+  assert.equal(curse.omen, 1);
+  assert.equal(curse.seats[0].speed, 0);
+  assert.equal(curse.roll.faces.length, 1);
+  assert.match(curse.roll.effect, /餘下腳步作廢/);
+});
+
+test("an item keeps the remaining walk, and an event or curse ends it", () => {
+  const item = createTable({
+    seats: seats(4),
+    rng: () => 0.2,
+    supply: supply({ mortal: [{ shape: "dead", symbol: "olive" }] }),
+  });
+  acting(item, 0, 4);
+  assert.equal(lay(item, "mortal", 0, -1, 180, () => 0.2).stopped, false);
+  assert.equal(TABLE_CARDS[item.lastCard].kind, "item");
+  assert.equal(item.seats[0].speed, 3);
+
+  const sea = createTable({
+    seats: seats(4),
+    rng: () => 0.2,
+    supply: supply({ mortal: [{ terrain: "sea" }] }),
+  });
+  acting(sea, 0, 4);
+  assert.equal(step(sea, "mortal", 0, -1).sea, true);
+  assert.equal(sea.seats[0].speed, 3);
+
+  const event = createTable({
+    seats: seats(4),
+    rng: () => 0.2,
+    supply: supply({ mortal: [{ shape: "dead", symbol: "helm" }] }),
+  });
+  acting(event, 0, 6);
+  const opened = lay(event, "mortal", 0, -1, 180, () => 0.99);
+  assert.equal(opened.stopped, true);
+  assert.equal(TABLE_CARDS[event.lastCard].kind, "event");
+  assert.equal(event.seats[0].speed, 0);
+  assert.equal(event.roll.dice, 1);
+  assert.equal(event.roll.faces.length, 1);
+  assert.equal(event.roll.name, TABLE_CARDS.drums.name);
+  assert.match(event.roll.effect, /餘下腳步作廢/);
+
+  const curse = createTable({
+    seats: seats(4),
+    rng: () => 0.2,
+    supply: supply({ mortal: [{ shape: "dead", symbol: "column" }] }),
+  });
+  acting(curse, 0, 5);
+  assert.equal(lay(curse, "mortal", 0, -1, 180, () => 0.1).stopped, true);
+  assert.equal(TABLE_CARDS[curse.lastCard].kind, "curse");
+  assert.equal(curse.seats[0].speed, 0);
+  assert.equal(curse.roll.dice, TABLE_CARDS.salt.dice);
+  assert.equal(curse.roll.faces.length, TABLE_CARDS.salt.dice);
+  assert.equal(curse.roll.title, "詛咒");
 });
 
 test("road shapes rotate in quarter turns and only join path to path", () => {
