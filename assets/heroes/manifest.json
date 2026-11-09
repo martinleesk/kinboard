@@ -1,0 +1,65 @@
+{
+  "format": "glb",
+  "clips": [
+    "idle",
+    "walk"
+  ],
+  "heroes": [
+    {
+      "id": "heracles",
+      "level": "showcase",
+      "bytes": 3171740,
+      "triangles": 62028,
+      "height": 1.894
+    },
+    {
+      "id": "heracles",
+      "level": "board",
+      "bytes": 878188,
+      "triangles": 15020,
+      "height": 1.916
+    },
+    {
+      "id": "perseus",
+      "level": "showcase",
+      "bytes": 2757276,
+      "triangles": 53182,
+      "height": 1.962
+    },
+    {
+      "id": "perseus",
+      "level": "board",
+      "bytes": 763684,
+      "triangles": 12668,
+      "height": 1.983
+    },
+    {
+      "id": "zeus",
+      "level": "showcase",
+      "bytes": 3309056,
+      "triangles": 62416,
+      "height": 1.907
+    },
+    {
+      "id": "zeus",
+      "level": "board",
+      "bytes": 928596,
+      "triangles": 14784,
+      "height": 1.915
+    },
+    {
+      "id": "hades",
+      "level": "showcase",
+      "bytes": 3026416,
+      "triangles": 61216,
+      "height": 1.963
+    },
+    {
+      "id": "hades",
+      "level": "board",
+      "bytes": 848052,
+      "triangles": 15508,
+      "height": 2.02
+    }
+  ]
+}

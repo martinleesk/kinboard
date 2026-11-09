@@ -33,6 +33,7 @@ import {
   onMapPointerUp,
   resetMapPans,
 } from "./map-pan.js";
+import { syncHeroStage } from "./hero-stage.js";
 import { render } from "./render.js";
 import { addSteamFriend, inviteSteamFriend, loginSteam } from "./steam.js";
 import {
@@ -64,6 +65,7 @@ app.wins = app.profile.wins;
 
 function paint() {
   render(app);
+  syncHeroStage(document);
   requestAnimationFrame(() => applyMapPans(document.querySelector("#app")));
 }
 
@@ -157,10 +159,11 @@ function kickAi() {
     return;
   }
   aiLock = true;
+  const stride = result?.type === "move" || result?.type === "cross";
   window.setTimeout(() => {
     aiLock = false;
     kickAi();
-  }, 280);
+  }, stride ? 720 : 280);
 }
 
 function presentRollAnimation(done) {
@@ -414,8 +417,8 @@ document.addEventListener("input", (event) => {
   if (stage) stage.style.setProperty("--card-h", `${slider.value}px`);
   const read = document.querySelector(".size-read");
   if (read) read.textContent = slider.value;
-  const portrait = document.querySelector(".hero-detail .portrait");
-  if (portrait) portrait.style.height = `${Math.max(Number(slider.value), 420)}px`;
+  const figure = document.querySelector(".codex-stage-view");
+  if (figure) figure.style.height = `${Math.max(Number(slider.value), 420)}px`;
 });
 document.addEventListener("change", (event) => {
   const slider = event.target.closest("[data-action='codex-size']");
