@@ -56,25 +56,35 @@ export async function loginSteam() {
 }
 
 export async function inviteSteamFriend() {
-  if (typeof globalThis.KinboardSteam?.invite === "function") {
-    const result = await globalThis.KinboardSteam.invite();
-    return { ok: true, mock: false, message: "已交俾 Steam 送出邀請。", result };
+  const invite = globalThis.KinboardSteam?.invite;
+  if (typeof invite !== "function") {
+    return {
+      ok: false,
+      mock: true,
+      message: "未偵測到 Steam 用戶端。邀請好友會在 Steam 用戶端送出。",
+    };
   }
-  return {
-    ok: false,
-    mock: true,
-    message: "未偵測到 Steam 用戶端。邀請好友會在 Steam 用戶端送出。",
-  };
+  try {
+    const result = await invite();
+    return { ok: true, mock: false, message: "已交俾 Steam 送出邀請。", result };
+  } catch {
+    return { ok: false, mock: false, message: "Steam 邀請送唔出。" };
+  }
 }
 
 export async function addSteamFriend(steamid) {
-  if (typeof globalThis.KinboardSteam?.addFriend === "function") {
-    const result = await globalThis.KinboardSteam.addFriend(steamid);
-    return { ok: true, mock: false, result };
+  const addFriend = globalThis.KinboardSteam?.addFriend;
+  if (!steamid || typeof addFriend !== "function") {
+    return {
+      ok: false,
+      mock: true,
+      message: "未偵測到 Steam。加好友會在 Steam 用戶端送出邀請。",
+    };
   }
-  return {
-    ok: false,
-    mock: true,
-    message: "未偵測到 Steam。加好友會在 Steam 用戶端送出邀請。",
-  };
+  try {
+    const result = await addFriend(steamid);
+    return { ok: true, mock: false, result, message: "已交俾 Steam 處理邀請。" };
+  } catch {
+    return { ok: false, mock: false, message: "Steam 加好友送唔出。" };
+  }
 }

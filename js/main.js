@@ -150,6 +150,9 @@ function onClick(event) {
     inviteSteamFriend().then((result) => {
       app.message = result.message;
       paint();
+    }).catch(() => {
+      app.message = "Steam 邀請送唔出。";
+      paint();
     });
     return;
   }
@@ -164,6 +167,9 @@ function onClick(event) {
   if (action === "friend") {
     addSteamFriend(trigger.dataset.steam || app.steam?.steamid).then((result) => {
       app.friendNote = result.message || "已交俾 Steam 處理邀請。";
+      paint();
+    }).catch(() => {
+      app.friendNote = "未偵測到 Steam。加好友會在 Steam 用戶端送出邀請。";
       paint();
     });
     return;

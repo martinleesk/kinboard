@@ -231,7 +231,8 @@ function showRoll(state, seat, roll) {
 
 export function armWalkRoll(state) {
   if (state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
-  if (state.phase === "story") return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   if (state.phase !== "roll") return { ok: false, reason: "這一回合已經擲過骰。" };
   const seat = currentSeat(state);
   if (!seat || seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
@@ -253,6 +254,8 @@ export function armWalkRoll(state) {
 
 export function throwRoll(state, rng = Math.random) {
   if (!state.roll || state.roll.status !== "armed") return { ok: false, reason: "而家不是擲骰。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   if (state.armedCard) {
     const seat = currentSeat(state);
     const cardId = state.armedCard.cardId;
@@ -264,6 +267,7 @@ export function throwRoll(state, rng = Math.random) {
 
 export function dismissRoll(state) {
   if (!state?.roll) return { ok: false, reason: "而家沒有骰面。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
   if (state.roll.status === "armed") return { ok: false, reason: "先擲骰。" };
   if (state.roll.status === "rolling") return { ok: false, reason: "骰子還在轉。" };
   state.roll = null;
@@ -298,13 +302,17 @@ function heal(seat, amount) {
 
 function hurt(state, seat, amount, sourceName) {
   if (seat.defeated || amount <= 0) return 0;
+  const damage = Math.max(0, amount - (seat.guard || 0));
+  if (damage <= 0) {
+    log(state, `${seat.name}的防具擋下了${sourceName}。`);
+    return 0;
+  }
   if (seat.aegis) {
     seat.aegis = false;
     seat.aegisSpent = true;
     log(state, `${seat.name}的神威抵消了${sourceName}的傷害。`);
     return 0;
   }
-  const damage = Math.max(0, amount - seat.guard);
   seat.hp = Math.max(0, seat.hp - damage);
   if (damage > 0) log(state, `${seat.name}受到 ${damage} 點傷害。`);
   if (seat.hp <= 0) {
@@ -337,11 +345,16 @@ function checkWin(state) {
     log(state, "叛徒清掉了所有忠魂。");
     return;
   }
-  if (traitors.some((seat) => seat.realm === "heaven" && seat.x === 0 && seat.y === 0)) {
+  if (traitors.some((seat) => seat.heavenClaim)) {
     state.winner = "traitor";
     state.phase = "over";
     log(state, "叛徒站上天界起點。");
   }
+}
+
+function markHeavenClaim(state, seat) {
+  if (!state.haunt.revealed || !seat?.traitor) return;
+  if (seat.realm === "heaven" && seat.x === 0 && seat.y === 0) seat.heavenClaim = true;
 }
 
 function beginHaunt(state) {
@@ -371,6 +384,7 @@ function resolveCard(state, seat, cardId, rng) {
     log(state, `${seat.name}翻開事件「${card.name}」，擲出 ${faces.join("、")}。`);
     let effect = "";
     let story = false;
+    let keptSpeed = 0;
     if (card.storyId && roll >= card.successOn && !state.storiesResolved[card.storyId]) {
       state.pendingStory = card.storyId;
       state.phase = "story";
@@ -378,7 +392,7 @@ function resolveCard(state, seat, cardId, rng) {
       effect = "故事啟動：歸航。";
       log(state, effect);
     } else if (card.bonusSpeed && roll >= card.successOn) {
-      seat.speed += card.bonusSpeed;
+      keptSpeed = card.bonusSpeed;
       effect = `${card.name}讓本回合速度 +${card.bonusSpeed}。`;
       log(state, effect);
     } else if (!card.storyId && !card.bonusSpeed) {
@@ -394,7 +408,10 @@ function resolveCard(state, seat, cardId, rng) {
       log(state, effect);
     }
     endWalk(state, seat);
-    effect = `${effect} 餘下腳步作廢。`;
+    if (keptSpeed > 0) seat.speed += keptSpeed;
+    effect = keptSpeed > 0
+      ? `${effect} 餘下腳步作廢，速度加成留下 ${keptSpeed} 步。`
+      : `${effect} 餘下腳步作廢。`;
     showRoll(state, seat, {
       title: "事件",
       name: card.name,
@@ -415,6 +432,7 @@ function resolveCard(state, seat, cardId, rng) {
   log(state, `${seat.name}揭開詛咒「${card.name}」。預兆 ${state.omen}/${OMEN_THRESHOLD}，擲出 ${faces.join("、")}。`);
   const branch = roll % 2 === 0 ? card.even : card.odd;
   let effect = "";
+  let keptSpeed = 0;
   if (branch === "heal") {
     const healed = heal(seat, 1);
     effect = healed > 0 ? `${card.name}回復了 1 點生命。` : `${card.name}沒有再回復。`;
@@ -427,7 +445,7 @@ function resolveCard(state, seat, cardId, rng) {
     effect = `${card.name}讓攻擊 +1。`;
     log(state, effect);
   } else if (branch === "speed") {
-    seat.speed += 1;
+    keptSpeed = 1;
     effect = `${card.name}讓速度 +1。`;
     log(state, effect);
   } else if (branch === "slow") {
@@ -436,7 +454,10 @@ function resolveCard(state, seat, cardId, rng) {
     log(state, effect);
   }
   endWalk(state, seat);
-  effect = `${effect} 餘下腳步作廢。`;
+  if (keptSpeed > 0) seat.speed += keptSpeed;
+  effect = keptSpeed > 0
+    ? `${effect} 餘下腳步作廢，速度加成留下 ${keptSpeed} 步。`
+    : `${effect} 餘下腳步作廢。`;
   showRoll(state, seat, {
     title: "詛咒",
     name: card.name,
@@ -455,7 +476,8 @@ export function invokeGear(state, kind) {
   const seat = currentSeat(state);
   if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
   if (seat.control !== "human") return { ok: false, reason: "而家不是你的回合。" };
-  if (state.phase === "story") return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   if (state.pendingPlace) return { ok: false, reason: "先確認或取消手上呢塊板。" };
   if (state.phase !== "roll" && state.phase !== "act") return { ok: false, reason: "而家不能發動。" };
   const ids = kind === "curse" ? seat.curses : seat.items;
@@ -480,6 +502,7 @@ function linkedByPath(state, seat, realm, x, y) {
 }
 
 export function legalMoves(state, seat = currentSeat(state)) {
+  if (state.haunt?.pause || state.pendingStory) return [];
   if (state.armedCard || state.roll?.status === "armed" || state.roll?.status === "rolling") return [];
   if (!seat || seat.defeated || state.winner || state.pendingPlace || state.phase === "story" || state.phase === "roll" || state.phase === "over") return [];
   if (seat.speed <= 0) return [];
@@ -501,7 +524,7 @@ export function legalMoves(state, seat = currentSeat(state)) {
     }
     if (pathsConnect(here, next)) moves.push({ type: "move", realm: next.realm, x: next.x, y: next.y });
   }
-  if (here.role === "gate" && here.revealed) {
+  if (here.role === "gate" && here.revealed && (seat.gateCrosses || 0) < 1) {
     const other = linkedGate(state, here);
     if (other?.revealed) moves.push({ type: "cross", realm: other.realm, x: other.x, y: other.y });
   }
@@ -538,7 +561,9 @@ function strike(state, attacker, damage, target) {
 export function perform(state, action, rng = Math.random) {
   const seat = currentSeat(state);
   if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
-  if (state.phase === "story") return { ok: false, reason: "先把眼前的故事選完。" };
+  if (seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   if (state.phase !== "act") return { ok: false, reason: "先擲骰。" };
   if (action.type === "end") return endTurn(state);
 
@@ -576,10 +601,16 @@ export function perform(state, action, rng = Math.random) {
   const cell = findCell(state, allowed.realm, allowed.x, allowed.y);
   if (allowed.type === "develop") return settleDevelop(state, allowed, rng);
 
+  const hauntAlready = state.haunt.revealed;
   seat.speed -= 1;
+  if (allowed.type === "cross") {
+    seat.cameFromRealm = seat.realm;
+    seat.gateCrosses = (seat.gateCrosses || 0) + 1;
+  }
   seat.realm = cell.realm;
   seat.x = cell.x;
   seat.y = cell.y;
+  if (hauntAlready) markHeavenClaim(state, seat);
   log(state, allowed.type === "cross"
     ? `${seat.name}穿過門，進入${REALM_META[cell.realm].name}。`
     : `${seat.name}走到相鄰的陸地。`);
@@ -620,6 +651,9 @@ export function beginPlace(state, realm, x, y) {
   if (state.pendingPlace) return { ok: false, reason: "先確認或取消手上呢塊板。" };
   const seat = currentSeat(state);
   if (!seat || state.phase !== "act" || state.winner) return { ok: false, reason: "而家不能放板。" };
+  if (seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   if (findCell(state, realm, x, y)) return { ok: false, reason: "那裡已經有板塊。" };
   const legal = legalMoves(state, seat).some((move) => move.type === "develop" && move.realm === realm && move.x === x && move.y === y);
   if (!legal) return { ok: false, reason: "路沒有指向那裡。" };
@@ -639,12 +673,16 @@ export function beginPlace(state, realm, x, y) {
 
 export function rotatePlace(state, turns = 1) {
   if (!state.pendingPlace) return { ok: false, reason: "未有待放的板塊。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   state.pendingPlace.rotation = normalizeRotation(state.pendingPlace.rotation + turns * 90);
   return { ok: true, rotation: state.pendingPlace.rotation };
 }
 
 export function cancelPlace(state) {
   if (!state.pendingPlace) return { ok: false, reason: "未有待放的板塊。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   const pending = state.pendingPlace;
   state.supply[pending.realm].unshift(pending.tile);
   state.pendingPlace = null;
@@ -663,6 +701,9 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
   if (!pending?.tile) return { ok: false, reason: "未有待放的板塊。" };
   const seat = currentSeat(state);
   if (!seat || state.phase !== "act" || state.winner) return { ok: false, reason: "而家不能放板。" };
+  if (seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   if (seat.speed <= 0) return { ok: false, reason: "速度已用完。" };
   if (!entryFits(state, pending.rotation)) {
     return { ok: false, reason: "呢個方向嘅路冇接上你嚟嗰邊。" };
@@ -677,11 +718,13 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
   };
   state.cells.push(cell);
   state.pendingPlace = null;
+  const hauntAlready = state.haunt.revealed;
   seat.speed -= 1;
   seat.realm = cell.realm;
   seat.x = cell.x;
   seat.y = cell.y;
   log(state, `${seat.name}把${cell.role === "gate" ? "門" : "路"}轉到 ${cell.rotation}° 後落地。`);
+  if (hauntAlready) markHeavenClaim(state, seat);
   const cardId = drawBySymbol(state, cell.symbol, rng);
   const card = cardId ? TABLE_CARDS[cardId] : null;
   const needsDice = card && (card.kind === "event" || card.kind === "curse");
@@ -696,6 +739,7 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
       faces: null,
       effect: "",
     };
+    checkWin(state);
     return {
       ok: true,
       type: "develop",
@@ -753,7 +797,8 @@ export function attackSeat(state, targetId) {
 
 export function rollSpeed(state, rng = Math.random) {
   if (state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
-  if (state.phase === "story") return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   if (state.phase !== "roll") return { ok: false, reason: "這一回合已經擲過骰。" };
   const seat = currentSeat(state);
   if (!seat || seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
@@ -782,8 +827,19 @@ export function rollSpeed(state, rng = Math.random) {
 
 export function endTurn(state) {
   if (state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
-  if (state.pendingPlace) return { ok: false, reason: "先把板塊轉好並確認，或取消。" };
-  if (state.phase === "story") return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.pendingPlace) {
+    const stalled = currentSeat(state);
+    if (stalled?.defeated) {
+      const pending = state.pendingPlace;
+      state.supply[pending.realm].unshift(pending.tile);
+      state.pendingPlace = null;
+      log(state, "倒下的人收起了未落地的板塊。");
+    } else {
+      return { ok: false, reason: "先把板塊轉好並確認，或取消。" };
+    }
+  }
   if (state.armedCard || state.roll?.status === "armed" || state.roll?.status === "rolling") {
     return { ok: false, reason: "先擲骰。" };
   }
@@ -796,6 +852,7 @@ export function endTurn(state) {
       state.phase = "roll";
       state.dice = null;
       state.seats[index].speed = 0;
+      state.seats[index].gateCrosses = 0;
       state.turn += hop === 1 ? 1 : 1;
       log(state, `輪到${state.seats[index].name}。`);
       return { ok: true };

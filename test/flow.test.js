@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   beginMatch,
   beginSelect,
+  buildMatchSeats,
   closeScreen,
   confirmMatch,
   confirmSelection,
@@ -12,6 +13,7 @@ import {
   openScreen,
   openSettlement,
   praisePlayer,
+  returnToSelect,
   selectHero,
   selectRace,
   setMatchCount,
@@ -31,7 +33,7 @@ import {
   setCodexFilter,
   setCodexSize,
 } from "../js/flow.js";
-import { inviteSteamFriend, loginSteam } from "../js/steam.js";
+import { addSteamFriend, inviteSteamFriend, loginSteam } from "../js/steam.js";
 
 test("start, race, hero, match, play, and settlement stay in order", async () => {
   const session = createSession();
@@ -157,4 +159,55 @@ test("人類 rename, confirm gate, and menu screens", async () => {
   assert.equal(invite.mock, true);
   assert.match(invite.message, /未偵測到 Steam 用戶端/);
   assert.match(invite.message, /邀請好友會在 Steam 用戶端送出/);
+
+  globalThis.KinboardSteam = {
+    invite: async () => {
+      throw new Error("overlay boom");
+    },
+  };
+  try {
+    const blown = await inviteSteamFriend();
+    assert.equal(blown.ok, false);
+    assert.match(blown.message, /送唔出/);
+  } finally {
+    delete globalThis.KinboardSteam;
+  }
+  const missing = await addSteamFriend(null);
+  assert.equal(missing.ok, false);
+  const added = await addSteamFriend("76561198000000000");
+  assert.equal(added.ok, false);
+  assert.match(added.message, /未偵測到 Steam/);
+});
+
+test("lobby fill skips heroes already seated, and leaving the match clears the table", async () => {
+  for (const heroId of ["heracles", "perseus", "zeus", "hades"]) {
+    const session = createSession();
+    session.heroId = heroId;
+    session.count = 4;
+    const seats = buildMatchSeats(session);
+    assert.equal(new Set(seats.map((seat) => seat.heroId)).size, 4);
+    session.count = 6;
+    const six = buildMatchSeats(session);
+    assert.equal(six.filter((seat) => seat.heroId === heroId).length, 1);
+  }
+
+  const session = createSession();
+  const login = await loginSteam();
+  loginSession(session, login.user);
+  beginSelect(session);
+  selectRace(session, "mortal");
+  selectHero(session, "heracles");
+  confirmSelection(session);
+  beginMatch(session);
+  confirmMatch(session, () => 0);
+  assert.ok(session.table);
+  const blocked = returnToSelect(session);
+  assert.equal(blocked.ok, false);
+  assert.equal(session.screen, "play");
+  assert.ok(session.table);
+  session.screen = "match";
+  assert.equal(returnToSelect(session).ok, true);
+  assert.equal(session.screen, "select");
+  assert.equal(session.table, null);
+  assert.equal(session.outcome, null);
 });

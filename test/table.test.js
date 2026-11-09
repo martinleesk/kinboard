@@ -10,21 +10,27 @@ import {
   applyStory,
   armWalkRoll,
   attackSeat,
+  beginPlace,
   canCrossSea,
   cardDiceCount,
   confirmPlace,
+  continueHaunt,
   createTable,
   dismissRoll,
+  endTurn,
   findCell,
   invokeGear,
+  legalMoves,
   presentRoll,
   publicTraitor,
   rollSpeed,
   rotatePlace,
+  perform,
   step,
   throwRoll,
   traitorCount,
 } from "../js/table.js";
+import { pickAction, playAiTurn } from "../js/table-ai.js";
 
 function seats(n = 4, control = "human") {
   const heroes = ["heracles", "perseus", "zeus", "hades", "heracles", "perseus"];
@@ -196,6 +202,10 @@ test("an event roll can open the homecoming, and a miss does not", () => {
   assert.equal(lay(opened, "mortal", 0, -1, 180, () => 0.9).ok, true);
   assert.equal(opened.phase, "story");
   assert.equal(opened.pendingStory, "odyssey");
+  assert.equal(dismissRoll(opened).ok, false);
+  assert.equal(endTurn(opened).ok, false);
+  assert.equal(legalMoves(opened).length, 0);
+  assert.equal(opened.roll == null, false);
   const hp = opened.seats[0].hp;
   assert.equal(applyStory(opened, "beacon").ok, true);
   assert.equal(opened.phase, "act");
@@ -315,7 +325,7 @@ test("the dice screen stays armed until the throw", () => {
   assert.match(curse.roll.effect, /餘下腳步作廢/);
 });
 
-test("an item keeps the remaining walk, and an event or curse ends it", () => {
+test("an item keeps the remaining walk, and an omen card clears it except a speed bonus", () => {
   const item = createTable({
     seats: seats(4),
     rng: () => 0.2,
@@ -344,7 +354,7 @@ test("an item keeps the remaining walk, and an event or curse ends it", () => {
   const opened = lay(event, "mortal", 0, -1, 180, () => 0.99);
   assert.equal(opened.stopped, true);
   assert.equal(TABLE_CARDS[event.lastCard].kind, "event");
-  assert.equal(event.seats[0].speed, 0);
+  assert.equal(event.seats[0].speed, 1);
   assert.equal(event.roll.dice, 1);
   assert.equal(event.roll.faces.length, 1);
   assert.equal(event.roll.name, TABLE_CARDS.drums.name);
@@ -398,4 +408,210 @@ test("road shapes rotate in quarter turns and only join path to path", () => {
   assert.equal(hasExit(tile, "n"), false);
   assert.equal(step(state, "mortal", 0, 0).ok, true);
   assert.equal(state.seats[0].y, 0);
+});
+
+test("a traitor already on heaven start does not win when haunt begins", () => {
+  const state = createTable({
+    seats: seats(4),
+    rng: () => 0.4,
+    supply: supply({ mortal: [{ shape: "straight", symbol: "column" }] }),
+  });
+  const zeus = state.seats.find((seat) => seat.heroId === "zeus");
+  for (const seat of state.seats) seat.traitor = seat === zeus;
+  assert.equal(zeus.x, 0);
+  assert.equal(zeus.y, 0);
+  assert.equal(zeus.realm, "heaven");
+  state.omen = OMEN_THRESHOLD - 1;
+  acting(state, 0, 3);
+  assert.equal(lay(state, "mortal", 1, 0, 90, () => 0.1).ok, true);
+  assert.equal(state.haunt.revealed, true);
+  assert.equal(state.winner, null);
+  assert.equal(state.haunt.pause, true);
+  assert.equal(state.phase, "act");
+  dismissRoll(state);
+  state.seats[0].speed = 2;
+  assert.equal(legalMoves(state).length, 0);
+  assert.equal(endTurn(state).ok, false);
+  assert.equal(continueHaunt(state).ok, true);
+  assert.equal(state.haunt.pause, false);
+
+  state.cells.push({
+    realm: "heaven",
+    x: 1,
+    y: 0,
+    role: "explore",
+    terrain: "land",
+    symbol: "laurel",
+    shape: "straight",
+    rotation: 90,
+    revealed: true,
+  });
+  acting(state, state.seats.indexOf(zeus), 2);
+  assert.equal(step(state, "heaven", 1, 0).ok, true);
+  assert.equal(state.winner, null);
+  assert.equal(step(state, "heaven", 0, 0).ok, true);
+  assert.equal(state.winner, "traitor");
+  assert.equal(zeus.heavenClaim, true);
+});
+
+test("armor soaks a hit before divine aegis is spent", () => {
+  const state = createTable({ seats: seats(4), rng: () => 0 });
+  const zeus = state.seats.find((seat) => seat.heroId === "zeus");
+  zeus.realm = "mortal";
+  zeus.x = 0;
+  zeus.y = 0;
+  zeus.guard = 2;
+  zeus.aegis = true;
+  zeus.hp = 6;
+  zeus.traitor = true;
+  state.seats[0].traitor = false;
+  state.seats[0].atk = 2;
+  state.haunt.revealed = true;
+  state.haunt.pause = false;
+  acting(state, 0, 1);
+  assert.equal(attackSeat(state, zeus.id).ok, true);
+  assert.equal(zeus.aegis, true);
+  assert.equal(zeus.hp, 6);
+  state.seats[0].atk = 4;
+  state.seats[0].speed = 1;
+  assert.equal(attackSeat(state, zeus.id).ok, true);
+  assert.equal(zeus.aegis, false);
+  assert.equal(zeus.hp, 6);
+});
+
+test("attack targets follow roads and remaining speed", () => {
+  const state = createTable({ seats: seats(4), rng: () => 0 });
+  state.cells.push({
+    realm: "mortal",
+    x: 1,
+    y: 0,
+    role: "explore",
+    terrain: "land",
+    symbol: "olive",
+    shape: "dead",
+    rotation: 90,
+    revealed: true,
+  });
+  const foe = state.seats[1];
+  foe.realm = "mortal";
+  foe.x = 1;
+  foe.y = 0;
+  foe.traitor = true;
+  state.seats[0].traitor = false;
+  state.haunt.revealed = true;
+  state.haunt.pause = false;
+  acting(state, 0, 2);
+  assert.equal(legalMoves(state).some((move) => move.type === "attack"), false);
+  foe.x = 0;
+  foe.y = 0;
+  assert.equal(legalMoves(state).some((move) => move.type === "attack" && move.targetId === foe.id), true);
+  state.seats[0].speed = 0;
+  assert.equal(legalMoves(state).some((move) => move.type === "attack"), false);
+});
+
+test("a defeated seat cannot confirm a pending tile", () => {
+  const state = createTable({
+    seats: seats(4),
+    rng: () => 0.2,
+    supply: supply({ mortal: [{ shape: "dead", symbol: "olive" }] }),
+  });
+  acting(state, 0, 4);
+  assert.equal(beginPlace(state, "mortal", 0, -1).ok, true);
+  state.seats[0].defeated = true;
+  state.seats[0].hp = 0;
+  rotatePlace(state, 2);
+  const placed = confirmPlace(state, () => 0.2);
+  assert.equal(placed.ok, false);
+  assert.equal(state.seats[0].y, 0);
+  assert.equal(findCell(state, "mortal", 0, -1), null);
+  assert.equal(endTurn(state).ok, true);
+  assert.equal(state.pendingPlace, null);
+});
+
+test("fog's speed bonus is a real step after the walk is cleared", () => {
+  const state = createTable({
+    seats: seats(4),
+    rng: () => 0.2,
+    supply: supply({ mortal: [{ shape: "dead", symbol: "trident" }] }),
+  });
+  acting(state, 0, 4);
+  const opened = lay(state, "mortal", 0, -1, 180, () => 0.99);
+  assert.equal(opened.stopped, true);
+  assert.equal(TABLE_CARDS[state.lastCard].id, "fog");
+  assert.equal(state.seats[0].speed, 1);
+  assert.equal(legalMoves(state).length > 0, true);
+});
+
+test("ai crosses a linked gate once, then stops bouncing", () => {
+  const state = createTable({
+    seats: seats(4),
+    rng: () => 0,
+    supply: supply({ heaven: [], mortal: [], hell: [] }),
+  });
+  for (const realm of ["mortal", "heaven"]) {
+    state.cells.push({
+      realm,
+      x: 1,
+      y: 0,
+      role: "gate",
+      gateId: "sky",
+      terrain: "land",
+      symbol: "column",
+      shape: "dead",
+      rotation: 0,
+      revealed: true,
+    });
+  }
+  const seat = state.seats[0];
+  for (const other of state.seats) other.traitor = false;
+  state.seats.find((other) => other.heroId === "zeus").traitor = true;
+  seat.realm = "mortal";
+  seat.x = 1;
+  seat.y = 0;
+  state.haunt.revealed = true;
+  state.haunt.pause = false;
+  acting(state, 0, 4);
+  const first = pickAction(state, seat);
+  assert.equal(first.type, "cross");
+  assert.equal(perform(state, first).ok, true);
+  assert.equal(pickAction(state, seat).type, "end");
+  seat.gateCrosses = 0;
+  seat.speed = 2;
+  assert.equal(pickAction(state, seat).type, "end");
+
+  const traitor = state.seats[3];
+  traitor.traitor = true;
+  traitor.realm = "mortal";
+  traitor.x = 1;
+  traitor.y = 0;
+  traitor.cameFromRealm = null;
+  traitor.gateCrosses = 0;
+  acting(state, 3, 3);
+  assert.equal(pickAction(state, traitor).type, "cross");
+  assert.equal(pickAction(state, traitor).realm, "heaven");
+});
+
+test("a skipped haunt pause does not freeze the next ai turn", () => {
+  const state = createTable({
+    seats: [
+      { control: "human", heroId: "heracles" },
+      { control: "ai", heroId: "perseus" },
+      { control: "ai", heroId: "zeus" },
+      { control: "ai", heroId: "hades" },
+    ],
+    rng: () => 0.2,
+    supply: supply({ mortal: [{ shape: "straight", symbol: "column" }] }),
+  });
+  state.omen = OMEN_THRESHOLD - 1;
+  acting(state, 0, 4);
+  assert.equal(lay(state, "mortal", 1, 0, 90, () => 0.1).ok, true);
+  dismissRoll(state);
+  assert.equal(state.haunt.pause, true);
+  assert.equal(endTurn(state).ok, false);
+  state.active = 1;
+  state.phase = "roll";
+  state.haunt.pause = true;
+  playAiTurn(state, () => 0.4);
+  assert.equal(state.haunt.pause, false);
+  assert.equal(state.phase === "roll" && state.active === 1, false);
 });
