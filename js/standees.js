@@ -7,7 +7,7 @@ export const SAMPLE_NPC = {
   realm: "mortal",
   x: 0,
   y: 0,
-  art: "./assets/tokens/oracle.svg",
+  art: "./assets/pieces/oracle.png",
 };
 
 export const SAMPLE_MOB = {

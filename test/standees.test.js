@@ -13,7 +13,7 @@ function seats() {
   ];
 }
 
-test("board standees stay 2D and show three tiers on the opening starts", () => {
+test("opening starts show heroes, the oracle, and a mob stack", () => {
   const rings = RACE_LIST.map((race) => race.ring);
   assert.equal(new Set(rings).size, 4);
   assert.deepEqual(RACE_LIST.map((race) => race.name), ["人類", "半人神", "神", "惡魔"]);

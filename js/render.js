@@ -37,24 +37,15 @@ function heroOf(id) {
   return HEROES.find((hero) => hero.id === id) || HEROES[0];
 }
 
-function figurine(className, index, ring, title, face, active, body, count) {
+const MINION_ART = "./assets/pieces/minion.png";
+
+function figurine(className, index, ring, title, src, active, count) {
   return h("span", {
     class: `piece ${className}${active ? " is-active" : ""}`,
-    style: `--ring:${ring};--i:${index};--face:${face || "50% 16%"}`,
+    style: `--ring:${ring};--i:${index}`,
     title,
   }, [
-    h("span", { class: "mini" }, [
-      h("span", { class: "sculpt" }, [
-        h("span", { class: "carved" }),
-        body,
-        h("span", { class: "sculpt-shade" }),
-      ]),
-      h("span", { class: "plinth" }, [
-        h("span", { class: "plinth-cap" }),
-        h("span", { class: "plinth-drum" }),
-        h("span", { class: "plinth-foot" }),
-      ]),
-    ]),
+    h("img", { class: "statue", src, alt: "" }),
     count >= 2 ? h("b", { class: "piece-count" }, [String(count)]) : null,
   ]);
 }
@@ -67,22 +58,13 @@ function heroStandee(seat, active, index) {
     index,
     ring,
     `${seat.name} · ${RACES[seat.raceId]?.name || ""}`,
-    hero?.standeeFace || "42% 18%",
+    hero?.figure || seat.portrait,
     active,
-    h("img", { src: seat.pawn || seat.portrait, alt: "" }),
   );
 }
 
 function npcStandee(npc, index) {
-  return figurine(
-    "piece-npc",
-    index,
-    "#c5ced6",
-    npc.name,
-    "50% 28%",
-    false,
-    h("img", { src: npc.art, alt: "" }),
-  );
+  return figurine("piece-npc", index, "#c5ced6", npc.name, npc.art, false);
 }
 
 function mobStack(mob, index) {
@@ -90,11 +72,10 @@ function mobStack(mob, index) {
   return figurine(
     "piece-mob",
     index,
-    "#2c261f",
+    "#6a3a32",
     `${mob.name} × ${count}`,
-    "50% 40%",
+    MINION_ART,
     false,
-    h("span", { class: `claw mark-${mob.mark || "claw"}` }),
     count,
   );
 }
@@ -222,7 +203,10 @@ function selectScreen(app) {
       "data-action": "hero",
       "data-hero": hero.id,
     }, [
-      h("img", { src: hero.portrait, alt: "" }),
+      h("span", { class: "pick-frame" }, [
+        h("img", { src: hero.portrait, alt: "" }),
+        h("img", { class: "mini-piece", src: hero.figure, alt: "" }),
+      ]),
       h("strong", {}, [hero.name]),
     ]))),
     roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物先會出現。"]) : null,
@@ -242,7 +226,10 @@ function selectScreen(app) {
 function heroDossier(hero) {
   const passive = passiveForHero(hero);
   return h("article", { class: "dossier" }, [
-    h("img", { src: hero.portrait, alt: "" }),
+    h("span", { class: "dossier-art" }, [
+      h("img", { src: hero.portrait, alt: "" }),
+      h("img", { class: "mini-piece", src: hero.figure, alt: "" }),
+    ]),
     h("div", { class: "dossier-copy" }, [
       h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet}`]),
       h("h2", {}, [hero.name]),
@@ -343,7 +330,7 @@ function matchScreen(app) {
     h("div", { class: "seat-list" }, app.seats.map((seat, index) => {
       const hero = heroOf(seat.heroId);
       return h("article", { class: "seat-pick" }, [
-        h("img", { src: hero.portrait, alt: "" }),
+        h("img", { class: "seat-piece", src: hero.figure, alt: "" }),
         h("span", { class: "seat-copy" }, [
           h("strong", {}, [seat.control === "human" ? shownName(app) : hero.name]),
           h("em", {}, [seat.control === "human" ? "你" : `電腦 · ${index + 1}`]),
@@ -418,7 +405,10 @@ function profileScreen(app) {
             "data-action": "browse-hero",
             "data-hero": hero.id,
           }, [
-            h("img", { src: hero.portrait, alt: "" }),
+            h("span", { class: "playable-art" }, [
+              h("img", { src: hero.portrait, alt: "" }),
+              h("img", { class: "mini-piece", src: hero.figure, alt: "" }),
+            ]),
             h("strong", {}, [hero.name]),
             h("em", {}, [passiveForHero(hero).name]),
             h("span", {}, ["已解鎖"]),
@@ -480,7 +470,10 @@ function codexGrid(app) {
       "data-action": "codex-hero",
       "data-hero": hero.id,
     }, [
-      h("img", { src: hero.portrait, alt: hero.name }),
+      h("span", { class: "codex-art" }, [
+        h("img", { src: hero.portrait, alt: hero.name }),
+        h("img", { class: "mini-piece", src: hero.figure, alt: "" }),
+      ]),
       h("strong", {}, [hero.name]),
       h("em", {}, [hero.epithet]),
       h("p", {}, [`被動 · ${passive.passiveName}`]),
@@ -491,12 +484,18 @@ function codexGrid(app) {
 function codexDetail(hero, size) {
   const passive = passiveForHero(hero);
   return h("article", { class: "hero-detail" }, [
-    h("img", {
-      class: "portrait",
-      src: hero.portrait,
-      alt: hero.name,
-      style: `height:${Math.max(size, 420)}px`,
-    }),
+    h("div", { class: "detail-art" }, [
+      h("img", {
+        class: "portrait",
+        src: hero.portrait,
+        alt: hero.name,
+        style: `height:${Math.max(size, 420)}px`,
+      }),
+      h("figure", { class: "codex-piece" }, [
+        h("img", { src: hero.figure, alt: "" }),
+        h("figcaption", {}, ["棋子"]),
+      ]),
+    ]),
     h("div", { class: "detail-rail" }, [
       h("p", { class: "eyebrow" }, [passive.name]),
       h("h2", {}, [hero.name]),
@@ -559,7 +558,7 @@ function settleScreen(app) {
       h("p", { class: "lede" }, [praise]),
     ]),
     h("div", { class: "seat-list" }, app.table.seats.map((seat) => h("article", { class: `seat-pick${seat.traitor ? " is-traitor" : ""}` }, [
-      h("img", { class: "pawn", src: seat.pawn, alt: "" }),
+      h("img", { class: "seat-piece", src: heroOf(seat.heroId).figure, alt: "" }),
       h("span", { class: "seat-copy" }, [
         h("strong", {}, [seat.name]),
         h("em", {}, [seat.traitor ? "叛徒" : "忠魂"]),
@@ -799,7 +798,10 @@ function playerSheet(state) {
   const items = (seat.items || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
   const curses = (seat.curses || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
   return h("article", { class: `sheet${seat.defeated ? " is-down" : ""}` }, [
-    h("img", { class: "sheet-portrait", src: seat.portrait, alt: seat.name }),
+    h("span", { class: "sheet-portrait-wrap" }, [
+      h("img", { class: "sheet-portrait", src: seat.portrait, alt: seat.name }),
+      h("img", { class: "sheet-piece", src: hero.figure, alt: "" }),
+    ]),
     h("div", { class: "sheet-id" }, [
       h("p", { class: "eyebrow" }, [RACES[seat.raceId]?.name || ""]),
       h("h2", {}, [hero.name]),
@@ -916,7 +918,10 @@ function hauntModal(state) {
       h("h2", {}, ["身份揭開"]),
       h("p", { class: "story-text" }, ["預兆已滿。叛徒與忠魂從此公開。忠魂要擊倒所有叛徒；叛徒要清場，或站上天界起點。"]),
       h("div", { class: "haunt-row" }, traitors.map((seat) => h("figure", {}, [
-        h("img", { src: seat.portrait, alt: "" }),
+        h("span", { class: "haunt-art" }, [
+          h("img", { src: seat.portrait, alt: "" }),
+          h("img", { class: "haunt-piece", src: heroOf(seat.heroId).figure, alt: "" }),
+        ]),
         h("figcaption", {}, [seat.name]),
       ]))),
       h("button", { type: "button", class: "go", "data-action": "continue" }, ["開始對抗"]),
@@ -1002,7 +1007,7 @@ function dieCube(face, index, status) {
       class: `die3d ${mode}`,
       style: `--d:${index};--land-x:${landX};--land-y:${landY}`,
     }, [1, 2, 3, 4, 5, 6].map((value) => h("b", { class: `face f${value}` }, [
-      h("span", { class: "numeral" }, [String(value)]),
+      h("span", { class: `pips pips-${value}` }, Array.from({ length: value }, () => h("i"))),
     ]))),
   ]);
 }
