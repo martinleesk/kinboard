@@ -326,6 +326,8 @@ function setWalking(view, walking) {
 
 function frameCamera(view, now) {
   if (!view.camera || !view.model) return;
+  // Statues are glTF Y-up. Reset up every frame so a bad lookAt cannot roll the figure.
+  view.camera.up.set(0, 1, 0);
   if (view.mode === "showcase") {
     const locked = view.slot.dataset.heroLocked === "1";
     const sway = locked ? 0 : Math.sin(now * 0.00032) * 0.12;

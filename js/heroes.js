@@ -115,5 +115,8 @@ export function passiveForHero(hero) {
 /** Showcase glTF, or the board LOD when `mode` is `"board"`. */
 export function heroMeshUrl(hero, mode = "showcase") {
   if (!hero) return "";
-  return mode === "board" ? (hero.meshBoard || hero.mesh || "") : (hero.mesh || "");
+  const url = mode === "board" ? (hero.meshBoard || hero.mesh || "") : (hero.mesh || "");
+  // The painted plate was rewritten in place. A query keeps a cached glb from
+  // painting the old, upside-down key art.
+  return url ? `${url}?v=upright` : "";
 }

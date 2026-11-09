@@ -275,7 +275,7 @@ def build_surface(rgba: np.ndarray, step: int):
         x = (px - center) * scale
         y = (bottom - i) * step * scale
         u = px / width
-        v = 1.0 - (py / height)
+        v = py / height
         positions.append((x, y, z))
         normals.append((0.0, 0.0, 0.0))
         uvs.append((u, v))
@@ -983,7 +983,8 @@ def build_volume(rgba, voxel, hero="heracles"):
         py = int(np.clip(round(bottom - y / scale), top, bottom))
         px = int(np.clip(round(x / scale + center), left, right))
         uvs[index, 0] = (px + 0.5) / width_px
-        uvs[index, 1] = 1.0 - ((py + 0.5) / height_px)
+        # glTF samples v = 0 at the top of the image. py = 0 is the head.
+        uvs[index, 1] = (py + 0.5) / height_px
         if verts[index, 2] > -0.02:
             colors[index] = (1.0, 1.0, 1.0)
         else:
