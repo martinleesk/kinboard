@@ -201,9 +201,9 @@ function startScreen(app) {
 
 function hubScreen(app) {
   const side = [
-    ["codex", "人物圖鑑", "血脈、五角同被動。"],
-    ["dice", "骰仔設定", "銀河骰。速度、精神、力量各管一種擲骰。"],
-    ["settings", "系統設定", "音效、語言、全螢幕、回合秒數。"],
+    ["codex", "codex", "人物圖鑑", "血脈、五角同被動。"],
+    ["dice", "dice", "骰仔設定", "銀河骰。速度、精神、力量各管一種擲骰。"],
+    ["settings", "settings", "系統設定", "音效、語言、全螢幕、回合秒數。"],
   ];
   return h("main", { class: "hall depth-hall hub-hall" }, [
     h("div", { class: "hub-lobby" }, [
@@ -213,26 +213,32 @@ function hubScreen(app) {
         "data-action": "menu",
         "data-screen": "profile",
       }, [
+        h("span", { class: "hub-mark" }, [lobbyIcon("player")]),
         h("p", { class: "eyebrow" }, ["玩家"]),
-        letterAvatar(shownName(app)),
         h("strong", {}, [shownName(app)]),
         h("em", {}, [shownTitle(app)]),
         h("span", {}, [`${app.profile?.played || 0} 場 · ${app.profile?.wins || 0} 勝`]),
         app.message ? h("span", { class: "hub-note" }, [app.message]) : null,
       ]),
-      h("div", { class: "hub-side" }, side.map(([screen, label, copy]) => h("button", {
+      h("div", { class: "hub-side" }, side.map(([screen, icon, label, copy]) => h("button", {
         type: "button",
         class: "hub-slab",
         "data-action": "menu",
         "data-screen": screen,
       }, [
-        h("strong", {}, [label]),
-        h("span", {}, [copy]),
+        h("span", { class: "hub-mark" }, [lobbyIcon(icon)]),
+        h("span", { class: "hub-copy" }, [
+          h("strong", {}, [label]),
+          h("span", {}, [copy]),
+        ]),
       ]))),
       h("button", { type: "button", class: "hub-play", "data-action": "begin-mode" }, [
-        h("small", {}, ["開始對局"]),
-        h("strong", {}, ["開始遊戲"]),
-        h("span", {}, ["先選單一或多人連線，再選血脈同人物。"]),
+        h("span", { class: "hub-mark" }, [lobbyIcon("play")]),
+        h("span", { class: "hub-copy" }, [
+          h("small", {}, ["開始對局"]),
+          h("strong", {}, ["開始遊戲"]),
+          h("span", {}, ["先選單一或多人連線，再選血脈同人物。"]),
+        ]),
       ]),
       h("nav", { class: "hub-rail", "aria-label": "大廳" }, HUB_ICONS.map((item) => h("button", {
         type: "button",
@@ -264,17 +270,28 @@ function lobbyIcon(kind) {
     tutorial: "M5 4h9a4 4 0 0 1 4 4v12H8a3 3 0 0 0-3 3zM5 4v15",
     events: "M6 4h12v4l-2 2v8l-4 2-4-2v-8L6 8z",
     shop: "M4 9h16l-1.2 10H5.2zM8 9V7a4 4 0 0 1 8 0v2",
+    player: "M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM6 20c.7-3 2.8-4.5 6-4.5s5.3 1.5 6 4.5",
+    codex: "M4 4h7v16H4zM13 4h7v16h-7zM7 8h2M16 8h2M7 12h2",
+    dice: "M7 7h10v10H7z",
+    settings: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v2.2M12 18.8V21M4.8 6.2l1.6 1.6M17.6 16.2l1.6 1.6M3 12h2.2M18.8 12H21M4.8 17.8l1.6-1.6M17.6 7.8l1.6-1.6",
+    play: "M8 5.5v13l11-6.5z",
   };
-  return svgEl("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, [
+  const marks = [
     svgEl("path", {
       d: paths[kind] || paths.record,
-      fill: "none",
+      fill: kind === "play" ? "currentColor" : "none",
       stroke: "currentColor",
       "stroke-width": "1.6",
       "stroke-linejoin": "round",
       "stroke-linecap": "round",
     }),
-  ]);
+  ];
+  if (kind === "dice") {
+    for (const [cx, cy] of [[9.4, 9.4], [14.6, 9.4], [12, 12], [9.4, 14.6], [14.6, 14.6]]) {
+      marks.push(svgEl("circle", { cx, cy, r: "1.05", fill: "currentColor" }));
+    }
+  }
+  return svgEl("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, marks);
 }
 
 function lobbyPanel(kicker, title, lede, children) {

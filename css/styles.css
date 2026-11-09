@@ -1816,20 +1816,42 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   grid-row: 1;
   display: grid;
   align-content: end;
+  justify-items: start;
   gap: 6px;
   padding: 22px;
   min-height: 0;
 }
-.hub-player .avatar {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
+.hub-mark {
+  width: 58px;
+  height: 58px;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 35% 30%, #fff6c8, #c4963a);
-  color: #24180a;
-  font-size: 1.8rem;
-  box-shadow: inset 0 2px 0 rgba(255,255,255,0.7), 0 8px 0 #3a2a10;
+  border-radius: 18px;
+  color: #f6e2a4;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 248, 220, 0.42), rgba(42, 30, 12, 0.2) 42%, rgba(8, 10, 18, 0.55));
+  border: 1px solid rgba(243, 221, 154, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.75),
+    inset 0 -6px 8px rgba(0, 0, 0, 0.35),
+    0 1px 0 #8a6a32,
+    0 7px 0 #1a140e;
+}
+.hub-mark svg { width: 30px; height: 30px; }
+.hub-slab {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+.hub-copy { display: grid; gap: 2px; min-width: 0; }
+.hub-play {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.hub-play .hub-mark {
+  color: #3a2508;
+  background: radial-gradient(circle at 32% 28%, #fff8d4, #e6c56a 55%, #a56b12);
+  border-color: rgba(90, 50, 8, 0.45);
 }
 .hub-player strong { font-size: clamp(2rem, 3vw, 3rem); }
 .hub-player em, .hub-player span { color: #f3e2a8; font-style: normal; }
@@ -1840,17 +1862,20 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 }
 .hub-slab {
   display: grid;
-  align-content: center;
-  gap: 4px;
-  padding: 18px 20px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
 }
 .hub-slab strong { font-size: clamp(1.4rem, 2vw, 1.9rem); }
 .hub-slab span, .hub-play span { color: #efe6d4; }
 .hub-play {
   grid-column: 1 / -1;
   display: grid;
-  gap: 2px;
-  padding: 18px 28px 22px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 16px 28px;
   background:
     linear-gradient(180deg, #fff1c2, #e6c56a 38%, #a56b12 78%, #6a4510);
   color: #24180a;
