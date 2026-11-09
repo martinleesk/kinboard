@@ -1864,6 +1864,59 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .hub-play small { letter-spacing: 0.22em; font-size: 0.78rem; }
 .hub-play strong { font-size: clamp(2.2rem, 4vw, 3.4rem); letter-spacing: 0.12em; }
 .hub-play span { color: #3a2508; }
+.hub-lobby { grid-template-rows: minmax(0, 1fr) auto auto; }
+.hub-rail {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.hub-icon {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 96px;
+  padding: 10px 6px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(243, 221, 154, 0.78);
+  color: #f6e2a4;
+  background:
+    linear-gradient(180deg, rgba(255, 244, 214, 0.16), rgba(8, 10, 18, 0.92));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.55),
+    0 1px 0 #8a6a32,
+    0 8px 0 #1a140e,
+    0 14px 16px rgba(0, 0, 0, 0.4);
+}
+.hub-icon svg { width: 34px; height: 34px; }
+.hub-icon span { font-size: 0.92rem; letter-spacing: 0.12em; }
+.lobby-sheet { width: min(720px, 100%); display: grid; gap: 12px; }
+.lobby-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lobby-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 221, 154, 0.4);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 0 #14110e;
+}
+.lobby-list p { margin: 4px 0 0; flex-basis: 100%; }
+.lobby-list em { font-style: normal; color: var(--gold); }
+.lobby-list .is-locked { opacity: 0.7; }
+.shop-soon {
+  margin: 0;
+  font-family: "Noto Serif TC", serif;
+  font-size: 2rem;
+  letter-spacing: 0.18em;
+  color: var(--gold);
+}
+.lesson { grid-template-columns: 4.2em minmax(0, 1fr); }
+.recent span { color: var(--muted); font-size: 0.82rem; }
 .hub-player .hub-note {
   margin-top: 8px;
   color: #f6e2a4;
@@ -1907,6 +1960,7 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 }
 @media (max-width: 980px) {
   .hub-lobby, .select-layout { grid-template-columns: 1fr; }
+  .hub-rail { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .select-detail, .select-portrait { height: auto; min-height: 52vh; }
   .hub-play { grid-column: auto; }
 }

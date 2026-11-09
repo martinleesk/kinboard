@@ -155,6 +155,13 @@ test("人類 rename, confirm gate, and menu screens", async () => {
   assert.equal(openScreen(session, "codex").ok, true);
   assert.equal(session.menuFrom, "select");
   assert.equal(openScreen(session, "dice").ok, true);
+  assert.equal(openScreen(session, "friends").ok, true);
+  assert.equal(openScreen(session, "mail").ok, true);
+  assert.equal(openScreen(session, "record").ok, true);
+  assert.equal(openScreen(session, "tutorial").ok, true);
+  assert.equal(openScreen(session, "events").ok, true);
+  assert.equal(openScreen(session, "shop").ok, true);
+  assert.equal(session.screen, "shop");
   assert.equal(openScreen(session, "settings").ok, true);
   assert.equal(closeScreen(session).ok, true);
   assert.equal(session.screen, "select");

@@ -107,6 +107,12 @@ export function render(app) {
     codex: codexScreen,
     dice: diceScreen,
     settings: settingsScreen,
+    friends: friendsScreen,
+    mail: mailScreen,
+    record: recordScreen,
+    tutorial: tutorialScreen,
+    events: eventsScreen,
+    shop: shopScreen,
   }[app.screen] || startScreen;
   root.replaceChildren(screen(app));
 }
@@ -228,7 +234,144 @@ function hubScreen(app) {
         h("strong", {}, ["開始遊戲"]),
         h("span", {}, ["先選單一或多人連線，再選血脈同人物。"]),
       ]),
+      h("nav", { class: "hub-rail", "aria-label": "大廳" }, HUB_ICONS.map((item) => h("button", {
+        type: "button",
+        class: "hub-icon",
+        "data-action": "menu",
+        "data-screen": item.screen,
+      }, [
+        lobbyIcon(item.icon),
+        h("span", {}, [item.label]),
+      ]))),
     ]),
+  ]);
+}
+
+const HUB_ICONS = [
+  { screen: "friends", icon: "friends", label: "好友" },
+  { screen: "mail", icon: "mail", label: "郵箱" },
+  { screen: "record", icon: "record", label: "戰績" },
+  { screen: "tutorial", icon: "tutorial", label: "教學" },
+  { screen: "events", icon: "events", label: "活動" },
+  { screen: "shop", icon: "shop", label: "商店" },
+];
+
+function lobbyIcon(kind) {
+  const paths = {
+    friends: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c.4-2.4 2.4-4 5-4s4.6 1.6 5 4m2-4c2.2.2 4 1.6 4.6 4",
+    mail: "M3 6h18v12H3zM3 7l9 7 9-7",
+    record: "M12 3l2.2 4.6L19 8.2l-3.5 3.4.8 4.9L12 14.2 7.7 16.5l.8-4.9L5 8.2l4.8-.6z",
+    tutorial: "M5 4h9a4 4 0 0 1 4 4v12H8a3 3 0 0 0-3 3zM5 4v15",
+    events: "M6 4h12v4l-2 2v8l-4 2-4-2v-8L6 8z",
+    shop: "M4 9h16l-1.2 10H5.2zM8 9V7a4 4 0 0 1 8 0v2",
+  };
+  return svgEl("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, [
+    svgEl("path", {
+      d: paths[kind] || paths.record,
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "1.6",
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round",
+    }),
+  ]);
+}
+
+function lobbyPanel(kicker, title, lede, children) {
+  return hall({ screen: "hub" }, "lobby-panel", [
+    h("header", { class: "lobby-head" }, [
+      h("p", { class: "eyebrow" }, [kicker]),
+      h("h2", {}, [title]),
+      lede ? h("p", { class: "lede" }, [lede]) : null,
+    ]),
+    h("div", { class: "settings-card lobby-sheet" }, children),
+    backButton("返回主畫面"),
+  ]);
+}
+
+function friendsScreen() {
+  const people = [
+    ["港灣", "本機"],
+    ["拾火", "本機"],
+    ["守門", "本機"],
+  ];
+  return lobbyPanel("好友", "好友／邀請", "這是本機名單。邀請會走 Steam；未開用戶端時只說明。", [
+    h("ul", { class: "lobby-list" }, people.map(([name, where]) => h("li", {}, [
+      h("strong", {}, [name]),
+      h("em", {}, [where]),
+    ]))),
+    h("button", { type: "button", class: "go", "data-action": "invite-friend" }, ["邀請開始對局"]),
+  ]);
+}
+
+function mailScreen(app) {
+  return lobbyPanel("郵箱", "郵箱／獎勵", "活動獎勵同系統信先列在這裡。", [
+    h("ul", { class: "lobby-list" }, [
+      h("li", {}, [
+        h("strong", {}, ["活動獎勵"]),
+        h("p", {}, ["初航海圖。打完一場，勝敗會記進戰績。"]),
+      ]),
+      h("li", {}, [
+        h("strong", {}, ["系統"]),
+        h("p", {}, [app.steam?.source === "steam" ? "Steam 登入已接上。" : "未偵測到 Steam 用戶端，這次用本機登入。"]),
+      ]),
+    ]),
+  ]);
+}
+
+function recordScreen(app) {
+  const dossier = app.profile || { played: 0, wins: 0, losses: 0, recent: [] };
+  return lobbyPanel("戰績", "對局紀錄", "勝敗，以及結算時揭開的叛徒。", [
+    h("ul", { class: "stat-row" }, [
+      statCell("場數", dossier.played || 0),
+      statCell("勝", dossier.wins || 0),
+      statCell("敗", dossier.losses || 0),
+    ]),
+    dossier.recent?.length
+      ? h("ol", { class: "recent" }, dossier.recent.map((row) => h("li", {}, [
+        h("strong", {}, [row.heroName || "旅人"]),
+        h("em", { class: `result-${row.result}` }, [row.label]),
+        h("span", {}, [row.traitors?.length ? `叛徒 ${row.traitors.join("、")}` : "叛徒未記"]),
+      ])))
+      : h("p", {}, ["未有對局紀錄。打完一局，勝敗同叛徒會記在這裡。"]),
+  ]);
+}
+
+function tutorialScreen() {
+  const bits = [
+    ["三界", "天界、人界、地獄各自從起點沿路翻開。海洋不能踏，跨界要站在門上。"],
+    ["叛徒", "開局身份不公開。預兆滿了才作祟，揭開叛徒。忠魂要擊倒叛徒；叛徒要清場，或站上天界起點。"],
+    ["卡牌", "道具是武器與防具，各只能裝備一件。事件同詛咒按精神擲骰。詛咒可以疊，沒有張數上限。"],
+  ];
+  return lobbyPanel("教學", "怎麼入局", "三界、叛徒、卡牌。", bits.map(([title, copy]) => h("div", { class: "rule-row lesson" }, [
+    h("strong", {}, [title]),
+    h("p", {}, [copy]),
+  ])));
+}
+
+function eventsScreen() {
+  return lobbyPanel("活動", "活動／公告", "公告同限時欄位。", [
+    h("ul", { class: "lobby-list" }, [
+      h("li", {}, [
+        h("strong", {}, ["公告 · 2026-11-09"]),
+        h("p", {}, ["畫面順序鎖定：登入直接進主畫面，再選模式同人物。"]),
+      ]),
+      h("li", {}, [
+        h("strong", {}, ["限時欄位"]),
+        h("p", {}, ["本週三界起點會亮。限時外觀仍在商店準備。"]),
+      ]),
+    ]),
+  ]);
+}
+
+function shopScreen() {
+  const goods = ["棋子外觀", "骰面", "牌背"];
+  return lobbyPanel("商店", "即將推出", "DLC 同外觀還沒開放。", [
+    h("p", { class: "shop-soon" }, ["即將推出"]),
+    h("ul", { class: "lobby-list" }, goods.map((name) => h("li", { class: "is-locked" }, [
+      h("strong", {}, [name]),
+      h("em", {}, ["未開放"]),
+    ]))),
   ]);
 }
 

@@ -4,7 +4,7 @@ import { RACES, RACE_LIST } from "./races.js";
 import { createTable } from "./table.js";
 
 export const SCREEN_ORDER = ["start", "hub", "mode", "select", "match", "play", "settle"];
-export const MENU_SCREENS = ["profile", "codex", "dice", "settings"];
+export const MENU_SCREENS = ["profile", "codex", "dice", "settings", "friends", "mail", "record", "tutorial", "events", "shop"];
 export const TURN_SECONDS_DEFAULT = 30;
 
 const FILL = ["heracles", "perseus", "zeus", "hades"];
@@ -288,6 +288,7 @@ export function openSettlement(session, outcome) {
       heroId: human?.heroId || session.heroId,
       heroName: human?.name || "",
       result,
+      traitors: session.table.seats.filter((seat) => seat.traitor).map((seat) => seat.name),
     });
     session.voyages = session.profile.played;
     session.wins = session.profile.wins;
