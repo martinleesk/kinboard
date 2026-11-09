@@ -56,7 +56,14 @@ export function loadDossier(store) {
       played: Number(data.played) || 0,
       wins: Number(data.wins) || 0,
       losses: Number(data.losses) || 0,
-      recent: Array.isArray(data.recent) ? data.recent.slice(0, 8) : [],
+      recent: Array.isArray(data.recent)
+        ? data.recent.slice(0, 8).map((row) => ({
+          ...row,
+          traitors: Array.isArray(row?.traitors)
+            ? row.traitors.filter((name) => typeof name === "string").slice(0, 4)
+            : [],
+        }))
+        : [],
     };
   } catch {
     return emptyDossier();
@@ -83,6 +90,7 @@ export function recordMatch(dossier, entry) {
     heroName: entry.heroName || "",
     result,
     label: RESULT_LABEL[result],
+    traitors: Array.isArray(entry.traitors) ? entry.traitors.filter((name) => typeof name === "string").slice(0, 4) : [],
   }, ...(dossier.recent || [])].slice(0, 8);
   return {
     ...dossier,

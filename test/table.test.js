@@ -10,6 +10,8 @@ import {
   applyStory,
   armWalkRoll,
   attackSeat,
+  adjustAxis,
+  attributeDiceCount,
   beginPlace,
   canCrossSea,
   cardDiceCount,
@@ -18,11 +20,15 @@ import {
   createTable,
   dismissRoll,
   endTurn,
+  eventThreshold,
   findCell,
+  giveItem,
   invokeGear,
   legalMoves,
   presentRoll,
   publicTraitor,
+  requestSurrender,
+  resolveGear,
   rollSpeed,
   rotatePlace,
   perform,
@@ -269,12 +275,16 @@ test("dice count comes from the card, and one walk die sets speed", () => {
   state.active = 0;
   state.phase = "roll";
   state.seats[0].raceId = "mortal";
+  const speedDice = attributeDiceCount(state.seats[0], "walk");
+  assert.equal(speedDice, state.seats[0].axes.speed);
+  assert.ok(speedDice >= 2 && speedDice <= 6);
   const rolled = rollSpeed(state, () => 0.5);
-  assert.equal(rolled.dice, 1);
-  assert.deepEqual(rolled.faces, [4]);
-  assert.equal(state.seats[0].speed, 4);
+  assert.equal(rolled.dice, speedDice);
+  assert.deepEqual(rolled.faces, Array(speedDice).fill(4));
+  assert.equal(rolled.total, 4 * speedDice);
+  assert.equal(state.seats[0].speed, 4 * speedDice);
   assert.equal(state.roll.name, "步行");
-  assert.equal(state.roll.dice, 1);
+  assert.equal(state.roll.dice, speedDice);
   assert.equal(dismissRoll(state).ok, true);
   assert.equal(state.roll, null);
 
@@ -282,7 +292,8 @@ test("dice count comes from the card, and one walk die sets speed", () => {
   state.seats[0].raceId = "demigod";
   const blessed = rollSpeed(state, () => 0);
   assert.equal(blessed.face, 1);
-  assert.equal(state.seats[0].speed, 2);
+  assert.equal(blessed.total, speedDice);
+  assert.equal(state.seats[0].speed, speedDice + 1);
   assert.equal(state.roll.name, "混血");
 });
 
@@ -297,9 +308,11 @@ test("the dice screen stays armed until the throw", () => {
   assert.equal(state.seats[0].speed, 0);
   assert.equal(dismissRoll(state).ok, false);
   const thrown = throwRoll(state, () => 0.5);
+  const dice = attributeDiceCount(state.seats[0], "walk");
   assert.equal(thrown.face, 4);
-  assert.equal(state.seats[0].speed, 4);
-  assert.deepEqual(state.roll.faces, [4]);
+  assert.equal(thrown.total, 4 * dice);
+  assert.equal(state.seats[0].speed, 4 * dice);
+  assert.deepEqual(state.roll.faces, Array(dice).fill(4));
 
   const curse = createTable({
     seats: seats(4),
@@ -314,14 +327,14 @@ test("the dice screen stays armed until the throw", () => {
   assert.equal(armed.armed, true);
   assert.equal(curse.roll.status, "armed");
   assert.equal(curse.roll.name, "鹽風");
-  assert.equal(curse.roll.dice, 1);
+  assert.equal(curse.roll.dice, attributeDiceCount(curse.seats[0], "curse"));
   assert.equal(curse.omen, 0);
   assert.equal(curse.seats[0].speed, 4);
   const cast = throwRoll(curse, () => 0.1);
   assert.equal(cast.ok, true);
   assert.equal(curse.omen, 1);
   assert.equal(curse.seats[0].speed, 0);
-  assert.equal(curse.roll.faces.length, 1);
+  assert.equal(curse.roll.faces.length, attributeDiceCount(curse.seats[0], "curse"));
   assert.match(curse.roll.effect, /餘下腳步作廢/);
 });
 
@@ -355,8 +368,9 @@ test("an item keeps the remaining walk, and an omen card clears it except a spee
   assert.equal(opened.stopped, true);
   assert.equal(TABLE_CARDS[event.lastCard].kind, "event");
   assert.equal(event.seats[0].speed, 1);
-  assert.equal(event.roll.dice, 1);
-  assert.equal(event.roll.faces.length, 1);
+  assert.equal(event.roll.dice, attributeDiceCount(event.seats[0], "event"));
+  assert.equal(event.roll.faces.length, attributeDiceCount(event.seats[0], "event"));
+  assert.equal(eventThreshold(TABLE_CARDS.drums, event.roll.dice), 6 * event.roll.dice);
   assert.equal(event.roll.name, TABLE_CARDS.drums.name);
   assert.match(event.roll.effect, /餘下腳步作廢/);
 
@@ -369,8 +383,8 @@ test("an item keeps the remaining walk, and an omen card clears it except a spee
   assert.equal(lay(curse, "mortal", 0, -1, 180, () => 0.1).stopped, true);
   assert.equal(TABLE_CARDS[curse.lastCard].kind, "curse");
   assert.equal(curse.seats[0].speed, 0);
-  assert.equal(curse.roll.dice, TABLE_CARDS.salt.dice);
-  assert.equal(curse.roll.faces.length, TABLE_CARDS.salt.dice);
+  assert.equal(curse.roll.dice, attributeDiceCount(curse.seats[0], "curse"));
+  assert.equal(curse.roll.faces.length, attributeDiceCount(curse.seats[0], "curse"));
   assert.equal(curse.roll.title, "詛咒");
 });
 
@@ -614,4 +628,45 @@ test("a skipped haunt pause does not freeze the next ai turn", () => {
   playAiTurn(state, () => 0.4);
   assert.equal(state.haunt.pause, false);
   assert.equal(state.phase === "roll" && state.active === 1, false);
+});
+
+test("one weapon and one armor, curses stack, surrender needs a majority", () => {
+  const state = createTable({ seats: seats(4), rng: () => 0 });
+  state.seats.forEach((item, index) => {
+    if (index > 0) item.control = "ai";
+  });
+  const seat = state.seats[0];
+  assert.equal(giveItem(state, seat, "spear").equipped, true);
+  assert.equal(seat.gear.weapon, "spear");
+  assert.equal(seat.atk, 4);
+  assert.equal(giveItem(state, seat, "aegis").equipped, true);
+  assert.equal(seat.gear.armor, "aegis");
+  assert.equal(seat.guard, 2);
+  assert.equal(giveItem(state, seat, "linen").pending, true);
+  assert.equal(seat.gear.armor, "aegis");
+  assert.equal(resolveGear(state, "replace").ok, true);
+  assert.equal(seat.gear.armor, "linen");
+  assert.equal(seat.guard, 1);
+  assert.equal(giveItem(state, seat, "spear").pending, true);
+  assert.equal(resolveGear(state, "discard").ok, true);
+  assert.equal(seat.gear.weapon, "spear");
+  assert.equal(seat.items.length, 2);
+
+  seat.curses = ["salt", "fog", "rust"];
+  assert.equal(seat.curses.length, 3);
+  seat.axes.mind = 1;
+  const dead = adjustAxis(state, seat, "mind", -1);
+  assert.equal(dead.dead, true);
+  assert.equal(seat.axes.mind, 0);
+  assert.equal(seat.hp, 0);
+  assert.equal(seat.defeated, true);
+
+  const early = requestSurrender(state);
+  assert.equal(early.passed, false);
+  assert.equal(early.need, 3);
+  state.surrender = null;
+  state.omen = 1;
+  const later = requestSurrender(state);
+  assert.equal(later.passed, true);
+  assert.equal(state.phase, "over");
 });

@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   beginMatch,
+  beginMode,
   beginSelect,
   buildMatchSeats,
+  chooseMode,
   closeScreen,
-  confirmMatch,
   confirmSelection,
   createSession,
   heroesForRace,
@@ -13,10 +14,12 @@ import {
   openScreen,
   openSettlement,
   praisePlayer,
+  readyStart,
   returnToSelect,
   selectHero,
   selectRace,
   setMatchCount,
+  setTurnSeconds,
   toggleSetting,
 } from "../js/flow.js";
 import { RACES } from "../js/races.js";
@@ -35,34 +38,37 @@ import {
 } from "../js/flow.js";
 import { addSteamFriend, inviteSteamFriend, loginSteam } from "../js/steam.js";
 
-test("start, race, hero, match, play, and settlement stay in order", async () => {
+test("login, hub, mode, character, then play stay in Martin's order", async () => {
   const session = createSession();
   assert.equal(session.screen, "start");
+  assert.equal(session.settings.turnSeconds, 30);
   assert.equal(beginSelect(session).ok, false);
 
   const login = await loginSteam();
   assert.equal(login.mock, true);
   assert.equal(loginSession(session, login.user).ok, true);
-  assert.equal(beginSelect(session).ok, true);
+  assert.equal(session.screen, "hub");
+  assert.equal(beginSelect(session).ok, false);
+  assert.equal(beginMode(session).ok, true);
+  assert.equal(session.screen, "mode");
+  assert.equal(chooseMode(session, "solo").ok, true);
   assert.equal(session.screen, "select");
+  assert.equal(session.mode, "solo");
 
   assert.equal(selectHero(session, "zeus").ok, false);
   assert.equal(selectRace(session, "deity").ok, true);
   assert.equal(selectHero(session, "hades").ok, false);
   assert.equal(selectHero(session, "zeus").ok, true);
-  assert.equal(beginMatch(session).ok, false);
+  assert.equal(readyStart(session).ok, false);
   assert.equal(confirmSelection(session).ok, true);
+  assert.equal(session.screen, "select");
   assert.deepEqual(heroesForRace("deity").map((hero) => hero.id), ["zeus"]);
 
-  assert.equal(beginMatch(session).ok, true);
-  assert.equal(session.screen, "match");
-  assert.equal(session.seats.filter((seat) => seat.control === "ai").length, 3);
   assert.equal(setMatchCount(session, 6).ok, true);
-  assert.equal(session.seats.length, 6);
-  assert.equal(session.seats[0].heroId, "zeus");
-
-  assert.equal(confirmMatch(session, () => 0).ok, true);
+  assert.equal(readyStart(session, () => 0).ok, true);
   assert.equal(session.screen, "play");
+  assert.equal(session.seats.filter((seat) => seat.control === "ai").length, 5);
+  assert.equal(session.seats[0].heroId, "zeus");
   assert.equal(session.table.seats.length, 6);
   assert.equal(session.table.cells.filter((cell) => cell.role === "start").length, 3);
 
@@ -82,7 +88,7 @@ test("codex filters, pentagon, and a saved player name", () => {
     for (const axis of STAT_AXES) {
       const value = hero.axes[axis.key];
       assert.equal(Number.isInteger(value), true);
-      assert.ok(value >= 1 && value <= 10);
+      assert.ok(value >= 2 && value <= 6);
     }
   }
   assert.ok(new Set(HEROES.map((hero) => hero.axes.might)).size > 1);
@@ -126,7 +132,10 @@ test("人類 rename, confirm gate, and menu screens", async () => {
   const session = createSession();
   const login = await loginSteam();
   assert.equal(loginSession(session, login.user).ok, true);
-  assert.equal(beginSelect(session).ok, true);
+  assert.equal(session.screen, "hub");
+  beginMode(session);
+  assert.equal(chooseMode(session, "online").ok, true);
+  assert.match(session.message, /邀請好友/);
   assert.equal(selectRace(session, "deity").ok, true);
   assert.equal(selectHero(session, "zeus").ok, true);
   assert.equal(session.heroConfirmed, false);
@@ -136,20 +145,29 @@ test("人類 rename, confirm gate, and menu screens", async () => {
   assert.equal(confirmSelection(session).ok, true);
   assert.equal(selectHero(session, "zeus").ok, true);
   assert.equal(session.heroConfirmed, false);
-  assert.equal(beginMatch(session).ok, false);
+  assert.equal(readyStart(session).ok, false);
   assert.equal(confirmSelection(session).ok, true);
-  assert.equal(beginMatch(session).ok, true);
-  assert.equal(session.screen, "match");
+  assert.equal(session.screen, "select");
 
   assert.equal(openScreen(session, "profile").ok, true);
   assert.equal(session.screen, "profile");
-  assert.equal(session.menuFrom, "match");
+  assert.equal(session.menuFrom, "select");
   assert.equal(openScreen(session, "codex").ok, true);
-  assert.equal(session.menuFrom, "match");
+  assert.equal(session.menuFrom, "select");
+  assert.equal(openScreen(session, "dice").ok, true);
+  assert.equal(openScreen(session, "friends").ok, true);
+  assert.equal(openScreen(session, "mail").ok, true);
+  assert.equal(openScreen(session, "record").ok, true);
+  assert.equal(openScreen(session, "tutorial").ok, true);
+  assert.equal(openScreen(session, "events").ok, true);
+  assert.equal(openScreen(session, "shop").ok, true);
+  assert.equal(session.screen, "shop");
   assert.equal(openScreen(session, "settings").ok, true);
   assert.equal(closeScreen(session).ok, true);
-  assert.equal(session.screen, "match");
+  assert.equal(session.screen, "select");
   assert.equal(openScreen(session, "play").ok, false);
+  assert.equal(setTurnSeconds(session, 45).value, 45);
+  assert.equal(setTurnSeconds(session, 5).ok, false);
 
   assert.equal(toggleSetting(session, "audio").value, false);
   assert.equal(toggleSetting(session, "language").value, "en");
@@ -194,12 +212,13 @@ test("lobby fill skips heroes already seated, and leaving the match clears the t
   const session = createSession();
   const login = await loginSteam();
   loginSession(session, login.user);
-  beginSelect(session);
+  assert.equal(session.screen, "hub");
+  beginMode(session);
+  chooseMode(session, "solo");
   selectRace(session, "mortal");
   selectHero(session, "heracles");
   confirmSelection(session);
-  beginMatch(session);
-  confirmMatch(session, () => 0);
+  readyStart(session, () => 0);
   assert.ok(session.table);
   const blocked = returnToSelect(session);
   assert.equal(blocked.ok, false);
