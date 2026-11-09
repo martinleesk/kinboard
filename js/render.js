@@ -570,7 +570,7 @@ function settleScreen(app) {
         "data-action": "praise",
         "data-seat": seat.id,
       }, [app.praises[seat.id] ? "已讚" : "讚"]),
-      h("button", { type: "button", class: "ctrl", "data-action": "friend", "data-steam": app.steam.steamid }, ["加好友"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "friend", "data-steam": app.steam?.steamid || null }, ["加好友"]),
     ]))),
     app.friendNote ? h("p", { class: "hint" }, [app.friendNote]) : null,
     h("button", { type: "button", class: "go", "data-action": "restart" }, ["返回碼頭"]),
@@ -681,13 +681,13 @@ function table(app) {
           type: "button",
           class: "ghost",
           "data-action": "end",
-          disabled: !(human && state.phase === "act"),
+          disabled: !(human && state.phase === "act" && !state.haunt.pause && !state.pendingStory),
         }, ["結束回合"]),
         h("p", { class: "speed" }, [state.dice ? `骰面 ${state.dice} · 速度 ${seat.speed}` : "尚未擲骰"]),
       ]),
     ]),
     state.pendingPlace && !state.roll ? placeModal(state) : null,
-    !state.roll && state.phase === "story" ? storyModal(state) : null,
+    state.phase === "story" || state.pendingStory ? storyModal(state) : null,
     !state.roll && state.haunt.pause && !state.winner ? hauntModal(state) : null,
     !state.roll && state.winner ? winModal(state) : null,
   ]);
@@ -853,18 +853,19 @@ function gearList(label, cards, empty, curse) {
 }
 
 function strikeButtons(state, seat) {
-  if (!state.haunt.revealed || state.phase !== "act") return [];
+  if (!state.haunt.revealed || state.phase !== "act" || state.haunt.pause) return [];
   const actor = state.seats[state.active];
   if (!actor || actor.control !== "human" || actor.id !== seat.id) return [];
-  return state.seats.filter((other) => {
-    if (other.id === actor.id || other.defeated || other.traitor === actor.traitor) return false;
-    return actor.realm === other.realm && Math.abs(actor.x - other.x) + Math.abs(actor.y - other.y) <= 1;
-  }).map((other) => h("button", {
-    type: "button",
-    class: "ghost tiny",
-    "data-action": "attack",
-    "data-seat": other.id,
-  }, [`攻擊 ${other.name}`]));
+  return legalMoves(state, actor).filter((move) => move.type === "attack").map((move) => {
+    const other = state.seats.find((item) => item.id === move.targetId);
+    if (!other) return null;
+    return h("button", {
+      type: "button",
+      class: "ghost tiny",
+      "data-action": "attack",
+      "data-seat": other.id,
+    }, [`攻擊 ${other.name}`]);
+  }).filter(Boolean);
 }
 
 function cardStage(state) {

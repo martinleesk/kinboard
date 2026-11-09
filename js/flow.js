@@ -129,9 +129,18 @@ export function confirmSelection(session) {
 
 export function buildMatchSeats(session) {
   const seats = [{ control: "human", heroId: session.heroId }];
+  const used = new Set(seats.map((seat) => seat.heroId));
+  for (const heroId of FILL) {
+    if (seats.length >= session.count) break;
+    if (used.has(heroId)) continue;
+    seats.push({ control: "ai", heroId });
+    used.add(heroId);
+  }
+  const overflow = FILL.filter((heroId) => heroId !== session.heroId);
+  const pool = overflow.length > 0 ? overflow : FILL;
   let cursor = 0;
   while (seats.length < session.count) {
-    seats.push({ control: "ai", heroId: FILL[cursor % FILL.length] });
+    seats.push({ control: "ai", heroId: pool[cursor % pool.length] });
     cursor += 1;
   }
   return seats;
@@ -170,8 +179,14 @@ export function confirmMatch(session, rng) {
 }
 
 export function returnToSelect(session) {
+  if (session.screen === "play") return { ok: false, reason: "對局進行中，先結束對局。" };
   session.screen = "select";
   session.heroConfirmed = false;
+  session.table = null;
+  session.outcome = null;
+  session.praises = {};
+  session.friendNote = "";
+  session.seats = [];
   session.message = "";
   return { ok: true };
 }
