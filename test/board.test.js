@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { axialToPixel, hexDisk, hexDistance } from "../js/hex-layout.js";
-import { dioramaHtml } from "../js/diorama.js";
 import { sceneryPlan } from "../js/scenery.js";
+import { dioramaHtml } from "../js/diorama.js";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { SCENERY_GLB } from "../js/scenery-stage.js";
 
 test("a glass disk is a hex and north sits above the origin", () => {
   assert.equal(hexDisk(0).length, 1);
@@ -42,4 +46,14 @@ test("diorama markup is a realm miniature with carved roads", () => {
   assert.match(hell, /p-void/);
   assert.match(hell, /data-seal="wall"/);
   assert.match(heaven, /marble-cut|gold-curb/);
+});
+
+test("realm scenery files are the downloaded glTF props", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  assert.deepEqual(Object.keys(SCENERY_GLB).sort(), ["heaven", "hell", "mortal"]);
+  for (const url of Object.values(SCENERY_GLB)) {
+    const buf = readFileSync(join(root, url.replace("./", "")));
+    assert.equal(buf.subarray(0, 4).toString(), "glTF");
+    assert.ok(buf.length > 1_000_000);
+  }
 });

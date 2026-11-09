@@ -1,7 +1,8 @@
 import { applyCamera, readCamera } from "./board-cam.js";
 import { dioramaHtml } from "./diorama.js";
 import { HEX_SIZE, axialToPixel, hexDisk } from "./hex-layout.js";
-import { HEX_DIRS, SHAPES } from "./paths.js";
+import { DIR_DEG, HEX_DIRS, SHAPES, worldSeals } from "./paths.js";
+import { mountScenery, refreshScenery } from "./scenery-stage.js";
 import { REALM_META } from "./table.js";
 
 const GLASS_RADIUS = 6;
@@ -30,6 +31,14 @@ function glowNodes(kind) {
 export function hexFace(cell, rotation = cell.rotation || 0) {
   const node = h("span", { class: `hex-top skin-${cell.terrain === "sea" ? "sea" : cell.realm}` });
   node.innerHTML = dioramaHtml(cell, rotation);
+  const seals = worldSeals({ seals: cell.seals || [] }, 0);
+  if (seals.length) {
+    node.append(h("span", { class: "seal-layer", style: `--spin:${rotation}deg` }, seals.map((seal) => h("i", {
+      class: `seal-pip kind-${seal.kind || "wall"}`,
+      style: `--g:${DIR_DEG[seal.dir]}deg`,
+      "data-seal": seal.kind || "wall",
+    }, [seal.kind === "skill" ? "技" : seal.kind === "curse" ? "咒" : "封"]))));
+  }
   return node;
 }
 
@@ -144,6 +153,11 @@ export function glassBoard(state, moves, mountTokens) {
       ]),
     ]),
   ]);
-  queueMicrotask(() => applyCamera(stage));
+  queueMicrotask(() => {
+    applyCamera(stage);
+    const props = revealed.filter((cell) => cell.terrain !== "sea" && (cell.realm === "heaven" || cell.realm === "mortal" || cell.realm === "hell"));
+    mountScenery(stage, props);
+    requestAnimationFrame(() => refreshScenery(stage));
+  });
   return stage;
 }

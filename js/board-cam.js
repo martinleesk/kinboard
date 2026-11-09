@@ -41,6 +41,7 @@ export function applyCamera(stage) {
   stage.style.setProperty("--zoom", String(cam.zoom));
   stage.style.setProperty("--yaw", `${cam.yaw}deg`);
   stage.style.setProperty("--pitch", `${cam.pitch}deg`);
+  stage.dispatchEvent(new CustomEvent("kinboard-camera"));
 }
 
 export function onBoardPointerDown(event) {

@@ -2040,7 +2040,43 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   background:
     radial-gradient(circle at 50% 46%, rgba(90, 120, 180, 0.16), transparent 58%);
 }
-.glass-stage.is-panning { cursor: grabbing; }
+.scenery-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cam-rig { z-index: 1; }
+.glass-stage.has-scenery .diorama,
+.glass-stage.has-scenery .hex-side { display: none; }
+.seal-layer {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--spin));
+  pointer-events: none;
+  z-index: 5;
+}
+.seal-pip {
+  position: absolute;
+  left: 50%;
+  top: 12%;
+  width: 18px;
+  height: 14px;
+  margin-left: -9px;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  font-style: normal;
+  font-size: 10px;
+  color: #fff8e8;
+  transform: translateX(-50%) rotate(calc(var(--g) + 90deg));
+  transform-origin: center 180%;
+}
+.seal-pip.kind-wall { background: rgba(20, 16, 12, 0.88); }
+.seal-pip.kind-skill { background: #0e7490; box-shadow: 0 0 8px #7ee0ff; }
+.seal-pip.kind-curse { background: #6d38a8; box-shadow: 0 0 8px #d7a6ff; }
 .cam-rig {
   position: absolute;
   inset: 0;
