@@ -643,6 +643,9 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   left: 50%;
   top: 46%;
   transform: translate(-50%, -50%);
+  transform-style: preserve-3d;
+  perspective: 540px;
+  perspective-origin: 50% 58%;
   display: grid;
   justify-items: center;
   gap: 6px;
@@ -741,66 +744,101 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   display: flex;
   gap: 18px;
   justify-content: center;
-  perspective: 800px;
+  transform-style: preserve-3d;
 }
 .die-scene {
-  width: calc(var(--size) + 28px);
-  height: calc(var(--size) + 36px);
+  width: calc(var(--size) * 1.55);
+  height: calc(var(--size) * 1.42);
   display: grid;
   place-items: center;
   position: relative;
+  transform-style: preserve-3d;
 }
-.die-scene::after {
-  content: "";
+.die-shadow {
   position: absolute;
-  left: 14%;
-  right: 14%;
-  bottom: 2px;
-  height: 18px;
+  left: 22%;
+  right: 22%;
+  bottom: 6%;
+  height: 22px;
   border-radius: 50%;
   background: radial-gradient(ellipse, rgba(0, 0, 0, 0.55), transparent 72%);
+  transform: translateZ(-78px);
   pointer-events: none;
 }
 .die3d {
+  --bevel: 9px;
   width: var(--size);
   height: var(--size);
   position: relative;
   z-index: 1;
   transform-style: preserve-3d;
 }
-.die3d.is-idle { transform: rotateX(-24deg) rotateY(36deg); }
+.die3d.is-idle,
+.die3d.is-settled {
+  transform: rotateX(-32deg) rotateY(40deg) rotateX(var(--land-x, 0deg)) rotateY(var(--land-y, 0deg));
+}
 .die3d.is-rolling {
-  animation: tumble3d 1.15s cubic-bezier(0.15, 0.7, 0.2, 1) forwards;
+  animation: tumble3d 1.15s cubic-bezier(0.14, 0.62, 0.2, 1) forwards;
   animation-delay: calc(var(--d, 0) * 90ms);
 }
-.die3d.is-settled { transform: rotateX(var(--land-x)) rotateY(var(--land-y)); }
+.face,
+.edge,
+.corner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+}
 .face {
   --nebula: 50% 42%;
-  position: absolute;
-  inset: 0;
+  width: calc(var(--size) + 6px);
+  height: calc(var(--size) + 6px);
+  margin-left: calc((var(--size) + 6px) / -2);
+  margin-top: calc((var(--size) + 6px) / -2);
   display: grid;
   place-items: center;
-  overflow: hidden;
-  border-radius: 16%;
-  border: 3px solid rgba(255, 250, 255, 0.92);
-  background-color: #140826;
+  border-radius: 10px;
+  background-color: #120824;
   background-image: url("../assets/dice/galaxy-resin.jpg");
-  background-size: 280% 280%;
+  background-size: 240% 240%;
   background-position: var(--nebula);
   box-shadow:
-    inset 0 0 0 2px rgba(255, 255, 255, 0.28),
-    inset 0 0 18px rgba(70, 20, 140, 0.42),
-    0 0 14px rgba(170, 120, 255, 0.28);
-  backface-visibility: hidden;
+    inset 0 0 0 2px rgba(255, 255, 255, 0.72),
+    inset 0 0 14px rgba(30, 6, 70, 0.4);
 }
 .face::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background:
-    linear-gradient(128deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.08) 24%, transparent 46%, rgba(8, 0, 24, 0.32) 100%);
+  background: linear-gradient(128deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.05) 28%, transparent 48%, rgba(4, 0, 16, 0.38) 100%);
   pointer-events: none;
+}
+.f3::before { background: linear-gradient(160deg, rgba(255, 255, 255, 0.5), transparent 42%, rgba(0, 0, 20, 0.18)); }
+.f2::before, .f5::before { background: linear-gradient(200deg, rgba(255, 255, 255, 0.16), transparent 36%, rgba(0, 0, 16, 0.42)); }
+.f4::before, .f6::before { background: linear-gradient(180deg, rgba(0, 0, 12, 0.2), rgba(0, 0, 12, 0.48)); }
+.lip {
+  position: absolute;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.92), rgba(186, 150, 255, 0.35) 55%, rgba(40, 16, 90, 0.2)),
+    url("../assets/dice/galaxy-resin.jpg") center / cover;
+  pointer-events: none;
+}
+.lip-t, .lip-b { left: 10px; right: 10px; height: 7px; }
+.lip-l, .lip-r { top: 10px; bottom: 10px; width: 7px; }
+.lip-t { top: 0; transform-origin: center top; transform: rotateX(48deg); }
+.lip-b { bottom: 0; transform-origin: center bottom; transform: rotateX(-48deg); }
+.lip-l { left: 0; transform-origin: left center; transform: rotateY(-48deg); }
+.lip-r { right: 0; transform-origin: right center; transform: rotateY(48deg); }
+.corner {
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  margin-top: -11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #fff 0%, #efe6ff 30%, #8a6ad8 70%, #2a1458 100%);
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.65);
 }
 .f1 { --nebula: 8% 16%; }
 .f2 { --nebula: 82% 10%; }
@@ -850,16 +888,18 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .pips-6 i:nth-child(4) { grid-area: 1 / 3; }
 .pips-6 i:nth-child(5) { grid-area: 2 / 3; }
 .pips-6 i:nth-child(6) { grid-area: 3 / 3; }
-.f1 { transform: rotateY(0deg) translateZ(calc(var(--size) / 2)); }
-.f6 { transform: rotateY(180deg) translateZ(calc(var(--size) / 2)); }
-.f2 { transform: rotateY(90deg) translateZ(calc(var(--size) / 2)); }
-.f5 { transform: rotateY(-90deg) translateZ(calc(var(--size) / 2)); }
-.f3 { transform: rotateX(90deg) translateZ(calc(var(--size) / 2)); }
-.f4 { transform: rotateX(-90deg) translateZ(calc(var(--size) / 2)); }
+.f1 { transform: rotateY(0deg) translateZ(calc(var(--size) / 2 + 1px)); }
+.f6 { transform: rotateY(180deg) translateZ(calc(var(--size) / 2 + 1px)); }
+.f2 { transform: rotateY(90deg) translateZ(calc(var(--size) / 2 + 1px)); }
+.f5 { transform: rotateY(-90deg) translateZ(calc(var(--size) / 2 + 1px)); }
+.f3 { transform: rotateX(90deg) translateZ(calc(var(--size) / 2 + 1px)); }
+.f4 { transform: rotateX(-90deg) translateZ(calc(var(--size) / 2 + 1px)); }
+.pips i { transform: translateZ(5px); }
 @keyframes tumble3d {
-  0% { transform: rotateX(-24deg) rotateY(36deg) scale(0.96); }
-  40% { transform: translateZ(48px) rotateX(640deg) rotateY(720deg) scale(1.08); }
-  100% { transform: rotateX(var(--land-x)) rotateY(var(--land-y)) scale(1); }
+  0% { transform: rotateX(-32deg) rotateY(40deg) scale(0.94); }
+  32% { transform: rotateX(-30deg) rotateY(46deg) translateY(-42px) rotateX(390deg) rotateY(520deg) scale(1.1); }
+  68% { transform: rotateX(-34deg) rotateY(34deg) translateY(8px) rotateX(760deg) rotateY(980deg) scale(1.03); }
+  100% { transform: rotateX(-32deg) rotateY(40deg) rotateX(var(--land-x)) rotateY(var(--land-y)) scale(1); }
 }
 
 .overlay {

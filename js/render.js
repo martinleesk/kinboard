@@ -1003,13 +1003,29 @@ function dieCube(face, index, status) {
   const [landX, landY] = DIE_LAND[face] || DIE_LAND[1];
   const mode = status === "rolling" ? "is-rolling" : status === "settled" ? "is-settled" : "is-idle";
   return h("span", { class: "die-scene" }, [
+    h("span", { class: "die-shadow" }),
     h("span", {
       class: `die3d ${mode}`,
       style: `--d:${index};--land-x:${landX};--land-y:${landY}`,
-    }, [1, 2, 3, 4, 5, 6].map((value) => h("b", { class: `face f${value}` }, [
-      h("span", { class: `pips pips-${value}` }, Array.from({ length: value }, () => h("i"))),
-    ]))),
+    }, [
+      ...[1, 2, 3, 4, 5, 6].map((value) => h("b", { class: `face f${value}` }, [
+        h("i", { class: "lip lip-t" }),
+        h("i", { class: "lip lip-r" }),
+        h("i", { class: "lip lip-b" }),
+        h("i", { class: "lip lip-l" }),
+        h("span", { class: `pips pips-${value}` }, Array.from({ length: value }, () => h("i"))),
+      ])),
+      ...dieCorners(),
+    ]),
   ]);
+}
+
+function dieCorners() {
+  const along = "var(--size) / 2 - 1px";
+  return [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => h("b", {
+    class: "corner",
+    style: `transform:translate3d(calc(${x} * (${along})), calc(${y} * (${along})), calc(${z} * (${along})))`,
+  }))));
 }
 
 function shapeLegend() {
