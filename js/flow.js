@@ -3,19 +3,21 @@ import { emptyDossier, recordMatch } from "./profile.js";
 import { RACES, RACE_LIST } from "./races.js";
 import { createTable } from "./table.js";
 
-export const SCREEN_ORDER = ["start", "select", "match", "play", "settle"];
-export const MENU_SCREENS = ["profile", "codex", "settings"];
+export const SCREEN_ORDER = ["start", "hub", "mode", "select", "match", "play", "settle"];
+export const MENU_SCREENS = ["profile", "codex", "dice", "settings"];
+export const TURN_SECONDS_DEFAULT = 30;
 
 const FILL = ["heracles", "perseus", "zeus", "hades"];
 
 export function defaultSettings() {
-  return { audio: true, language: "zh-Hant", fullscreen: false };
+  return { audio: true, language: "zh-Hant", fullscreen: false, turnSeconds: TURN_SECONDS_DEFAULT };
 }
 
 export function createSession() {
   return {
     screen: "start",
     steam: null,
+    mode: null,
     raceId: null,
     heroId: null,
     heroConfirmed: false,
@@ -95,8 +97,36 @@ export function loginSession(session, user) {
   return { ok: true };
 }
 
+export function enterHub(session) {
+  if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
+  session.screen = "hub";
+  session.message = "";
+  return { ok: true };
+}
+
+export function beginMode(session) {
+  if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
+  session.screen = "mode";
+  session.message = "";
+  return { ok: true };
+}
+
+export function chooseMode(session, mode) {
+  if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
+  if (mode !== "solo" && mode !== "online") return { ok: false, reason: "先選單一或多人連線。" };
+  session.mode = mode;
+  session.screen = "select";
+  session.heroConfirmed = false;
+  const message = mode === "solo"
+    ? "單人對局，空位由電腦補上。邀請好友只在多人連線開放。"
+    : "多人連線。可以邀請好友；未入席的位子仍由電腦補上。";
+  session.message = message;
+  return { ok: true, message };
+}
+
 export function beginSelect(session) {
   if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
+  if (session.mode !== "solo" && session.mode !== "online") return { ok: false, reason: "先選對局模式。" };
   session.screen = "select";
   session.message = "";
   return { ok: true };
@@ -151,7 +181,6 @@ export function beginMatch(session) {
   if (!session.heroId) return { ok: false, reason: "先選人物。" };
   if (heroById(session.heroId)?.raceId !== session.raceId) return { ok: false, reason: "人物與血脈不符。" };
   session.seats = buildMatchSeats(session);
-  session.screen = "match";
   session.message = "";
   return { ok: true };
 }
@@ -163,8 +192,17 @@ export function setMatchCount(session, count) {
   return { ok: true };
 }
 
+export function readyStart(session, rng) {
+  if (session.screen !== "select") return { ok: false, reason: "先選好人物。" };
+  if (!session.heroConfirmed) return { ok: false, reason: "先按確定。" };
+  return confirmMatch(session, rng);
+}
+
 export function confirmMatch(session, rng) {
-  if (session.screen !== "match") return { ok: false, reason: "還未到對局。" };
+  if (session.screen !== "match" && session.screen !== "select") return { ok: false, reason: "還未到對局。" };
+  if (!session.heroConfirmed) return { ok: false, reason: "先按確定。" };
+  if (!session.mode) session.mode = "solo";
+  session.seats = buildMatchSeats(session);
   if (session.seats.length < 4 || session.seats.length > 6) return { ok: false, reason: "人數要係 4 至 6。" };
   if (!session.seats.some((seat) => seat.control === "human")) return { ok: false, reason: "至少一位人手。" };
   session.table = createTable({
@@ -174,6 +212,15 @@ export function confirmMatch(session, rng) {
   session.voyages += 1;
   session.screen = "play";
   session.outcome = null;
+  session.message = "";
+  return { ok: true };
+}
+
+export function returnToMode(session) {
+  if (session.screen === "play") return { ok: false, reason: "對局進行中，先結束對局。" };
+  session.screen = "mode";
+  session.heroConfirmed = false;
+  session.table = null;
   session.message = "";
   return { ok: true };
 }
@@ -216,6 +263,16 @@ export function toggleSetting(session, key) {
     return { ok: true, key, value: session.settings.language };
   }
   return { ok: false, reason: "沒有這項設定。" };
+}
+
+export function setTurnSeconds(session, seconds) {
+  if (!session.settings) session.settings = defaultSettings();
+  const value = Math.round(Number(seconds));
+  if (!Number.isFinite(value) || value < 10 || value > 120) {
+    return { ok: false, reason: "回合時間要喺 10 至 120 秒。" };
+  }
+  session.settings.turnSeconds = value;
+  return { ok: true, value };
 }
 
 export function openSettlement(session, outcome) {

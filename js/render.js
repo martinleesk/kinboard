@@ -1,4 +1,4 @@
-import { CODEX_FILTERS, heroesForCodex, heroesForRace, playerWon } from "./flow.js";
+import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon } from "./flow.js";
 import { HEROES, STAT_AXES, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
 import { STORIES } from "./stories.js";
@@ -9,7 +9,9 @@ import { symbolSrc } from "./symbols.js";
 import {
   OMEN_THRESHOLD,
   REALM_META,
+  ROLL_ATTRIBUTES,
   TABLE_CARDS,
+  attributeDiceCount,
   exploreSlots,
   findCell,
   legalMoves,
@@ -53,7 +55,7 @@ function figurine(className, index, ring, title, src, active, count) {
 function heroStandee(seat, active, index) {
   const ring = RACES[seat.raceId]?.ring || "#e6c56a";
   const hero = HEROES.find((item) => item.id === seat.heroId);
-  return figurine(
+  const node = figurine(
     "piece-hero",
     index,
     ring,
@@ -61,6 +63,12 @@ function heroStandee(seat, active, index) {
     hero?.figure || seat.portrait,
     active,
   );
+  if (seat.travel && (seat.travel.dx || seat.travel.dy || seat.travel.cross)) {
+    node.classList.add(seat.travel.cross ? "is-crossing" : "is-moving");
+    node.style.setProperty("--mx", String(seat.travel.dx || 0));
+    node.style.setProperty("--my", String(seat.travel.dy || 0));
+  }
+  return node;
 }
 
 function npcStandee(npc, index) {
@@ -89,12 +97,15 @@ export function render(app) {
   if (!root) return;
   const screen = {
     start: startScreen,
+    hub: hubScreen,
+    mode: modeScreen,
     select: selectScreen,
     match: matchScreen,
     play: table,
     settle: settleScreen,
     profile: profileScreen,
     codex: codexScreen,
+    dice: diceScreen,
     settings: settingsScreen,
   }[app.screen] || startScreen;
   root.replaceChildren(screen(app));
@@ -104,27 +115,39 @@ function letterAvatar(name) {
   return h("span", { class: "avatar" }, [(name || "?").slice(0, 1)]);
 }
 
-function hallTop(app) {
-  const name = shownName(app);
+function gearIcon() {
+  return svgEl("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, [
+    svgEl("path", {
+      d: "M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zm9 3.1-1.7-.5a7.4 7.4 0 0 0-.8-1.8l.8-1.6-1.5-1.5-1.6.8a7.4 7.4 0 0 0-1.8-.8L13.9 3h-3.8l-.5 1.7a7.4 7.4 0 0 0-1.8.8l-1.6-.8L4.7 6.2l.8 1.6a7.4 7.4 0 0 0-.8 1.8L3 10.1v3.8l1.7.5c.2.6.4 1.2.8 1.8l-.8 1.6 1.5 1.5 1.6-.8c.6.4 1.2.6 1.8.8l.5 1.7h3.8l.5-1.7c.6-.2 1.2-.4 1.8-.8l1.6.8 1.5-1.5-.8-1.6c.4-.6.6-1.2.8-1.8l1.7-.5z",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "1.4",
+      "stroke-linejoin": "round",
+    }),
+  ]);
+}
+
+function settingsLauncher() {
+  return h("button", {
+    type: "button",
+    class: "settings-launcher",
+    "data-action": "menu",
+    "data-screen": "settings",
+  }, [
+    gearIcon(),
+    h("span", {}, ["系統設定"]),
+  ]);
+}
+
+function hallTop(app, options = {}) {
   return h("header", { class: "hall-top" }, [
     h("div", { class: "brand-stack" }, [
       h("div", { class: "brand" }, [
         h("p", { class: "eyebrow" }, ["Kinboard"]),
         h("h1", {}, ["神裔棋盤"]),
       ]),
-      app.steam ? h("button", {
-        type: "button",
-        class: "who-mini",
-        "data-action": "menu",
-        "data-screen": "profile",
-      }, [
-        app.steam.avatar ? h("img", { src: app.steam.avatar, alt: "" }) : letterAvatar(name),
-        h("span", {}, [
-          h("strong", {}, [name]),
-          h("small", {}, [shownTitle(app)]),
-        ]),
-      ]) : null,
     ]),
+    options.settings === false ? null : settingsLauncher(),
   ]);
 }
 
@@ -144,21 +167,22 @@ function dock(app) {
   ]);
 }
 
-function hall(app, className, children) {
-  return h("main", { class: `hall ${className}` }, [
-    hallTop(app),
-    h("div", { class: "hall-body" }, children),
-    dock(app),
+function hall(app, className, children, options = {}) {
+  return h("main", { class: `hall depth-hall ${className}` }, [
+    hallTop(app, options),
+    h("div", { class: "hall-body depth-stage" }, children),
   ]);
 }
 
+function backButton(label = "返回") {
+  return h("button", { type: "button", class: "ghost", "data-action": "menu-back" }, [label]);
+}
+
 function startScreen(app) {
-  const featured = heroOf(app.heroId || "zeus");
   return hall(app, "start-hall", [
     h("div", { class: "start-stage" }, [
-      h("img", { class: "start-figure", src: featured.portrait, alt: "" }),
       h("section", { class: "login-box" }, [
-        h("p", { class: "eyebrow" }, ["Login"]),
+        h("p", { class: "eyebrow" }, [app.steam ? "開局" : "Login"]),
         app.steam
           ? h("div", { class: "login-who" }, [
             app.steam.avatar ? h("img", { src: app.steam.avatar, alt: "" }) : letterAvatar(shownName(app)),
@@ -170,7 +194,10 @@ function startScreen(app) {
           ])
           : h("p", { class: "lede" }, ["用 Steam 登入。未開用戶端就用本機會話。"]),
         app.steam
-          ? h("button", { type: "button", class: "go", "data-action": "begin-select" }, ["開始遊戲"])
+          ? h("p", { class: "lede" }, ["登入之後進入主畫面。人物、圖鑑同骰仔都在那裡。"])
+          : null,
+        app.steam
+          ? h("button", { type: "button", class: "go", "data-action": "enter-hub" }, ["進入主畫面"])
           : h("button", { type: "button", class: "steam-login", "data-action": "steam-login" }, ["以 Steam 登入"]),
         app.message ? h("p", { class: "hint" }, [app.message]) : null,
       ]),
@@ -178,48 +205,162 @@ function startScreen(app) {
   ]);
 }
 
+function hubScreen(app) {
+  const entries = [
+    ["profile", "玩家", "名稱、稱號同對局紀錄。"],
+    ["codex", "人物圖鑑", "血脈、五角同被動。"],
+    ["dice", "骰仔設定", "銀河骰。速度、精神、力量各管一種擲骰。"],
+    ["settings", "系統設定", "音效、語言、全螢幕、回合秒數。"],
+  ];
+  return hall(app, "hub-hall", [
+    h("header", { class: "lobby-head" }, [
+      h("p", { class: "eyebrow" }, ["主畫面"]),
+      h("h2", {}, [shownName(app)]),
+      h("p", { class: "lede" }, ["先選要去的地方。開始遊戲會先問單一還是多人連線。"]),
+    ]),
+    h("div", { class: "hub-grid" }, [
+      ...entries.map(([screen, label, copy]) => h("button", {
+        type: "button",
+        class: "hub-card",
+        "data-action": "menu",
+        "data-screen": screen,
+      }, [
+        h("strong", {}, [label]),
+        h("span", {}, [copy]),
+      ])),
+      h("button", { type: "button", class: "hub-card go-card", "data-action": "begin-mode" }, [
+        h("strong", {}, ["開始遊戲"]),
+        h("span", {}, ["先選模式，再選血脈同人物。"]),
+      ]),
+    ]),
+    app.message ? h("p", { class: "hint" }, [app.message]) : null,
+  ]);
+}
+
+function modeScreen(app) {
+  return hall(app, "mode-hall", [
+    h("header", { class: "lobby-head" }, [
+      h("p", { class: "eyebrow" }, ["模式"]),
+      h("h2", {}, ["先選怎麼開局"]),
+      h("p", { class: "lede" }, ["單一由電腦補滿空位。多人連線可以邀請好友，未入席的位子同樣由電腦補上。"]),
+    ]),
+    h("div", { class: "mode-grid" }, [
+      h("button", {
+        type: "button",
+        class: `mode-card${app.mode === "solo" ? " is-on" : ""}`,
+        "data-action": "choose-mode",
+        "data-mode": "solo",
+      }, [
+        h("p", { class: "eyebrow" }, ["Solo"]),
+        h("strong", {}, ["單一"]),
+        h("span", {}, ["你對電腦。四至六席，空位自動補上。"]),
+      ]),
+      h("button", {
+        type: "button",
+        class: `mode-card${app.mode === "online" ? " is-on" : ""}`,
+        "data-action": "choose-mode",
+        "data-mode": "online",
+      }, [
+        h("p", { class: "eyebrow" }, ["Online"]),
+        h("strong", {}, ["多人連線"]),
+        h("span", {}, ["邀請好友。這版未連上的席位仍由電腦代打。"]),
+      ]),
+    ]),
+    h("div", { class: "mode-foot" }, [
+      h("div", { class: "count-row" }, [4, 5, 6].map((count) => h("button", {
+        type: "button",
+        class: `count${app.count === count ? " is-on" : ""}`,
+        "data-action": "count",
+        "data-count": count,
+      }, [`${count} 人`]))),
+      h("button", { type: "button", class: "ghost", "data-action": "enter-hub" }, ["返回主畫面"]),
+    ]),
+    app.message ? h("p", { class: "hint" }, [app.message]) : null,
+  ]);
+}
+
 function selectScreen(app) {
   const roster = app.raceId ? heroesForRace(app.raceId) : [];
   const picked = app.heroId ? heroOf(app.heroId) : null;
   const ready = Boolean(app.raceId && picked && picked.raceId === app.raceId);
+  const online = app.mode === "online";
   return hall(app, "select-hall", [
-    h("header", { class: "lobby-head" }, [
-      h("p", { class: "eyebrow" }, ["選擇血脈"]),
-      h("h2", {}, ["先選血脈，再選人"]),
-      h("p", { class: "lede" }, ["選定人物後先看五角同被動，再按確定先去對局。"]),
-    ]),
-    h("div", { class: "race-row" }, RACE_LIST.map((race) => h("button", {
-      type: "button",
-      class: `race-card${app.raceId === race.id ? " is-on" : ""}`,
-      "data-action": "race",
-      "data-race": race.id,
-    }, [
-      h("strong", {}, [race.name]),
-      h("em", {}, [race.passiveName]),
-    ]))),
-    h("div", { class: "roster" }, roster.map((hero) => h("button", {
-      type: "button",
-      class: `hero-pick${app.heroId === hero.id ? " is-on" : ""}`,
-      "data-action": "hero",
-      "data-hero": hero.id,
-    }, [
-      h("span", { class: "pick-frame" }, [
-        h("img", { src: hero.portrait, alt: "" }),
-        h("img", { class: "mini-piece", src: hero.figure, alt: "" }),
+    h("div", { class: "select-layout" }, [
+      h("section", { class: "select-main" }, [
+        h("header", { class: "lobby-head" }, [
+          h("p", { class: "eyebrow" }, [app.mode === "online" ? "多人連線" : "單一"]),
+          h("h2", {}, ["先選血脈，再選人"]),
+          h("p", { class: "lede" }, ["血脈在上，該血脈的人物在下面。選定後右側看肖像、能力同技能。"]),
+        ]),
+        h("div", { class: "race-row" }, RACE_LIST.map((race) => h("button", {
+          type: "button",
+          class: `race-card${app.raceId === race.id ? " is-on" : ""}`,
+          "data-action": "race",
+          "data-race": race.id,
+        }, [
+          h("strong", {}, [race.name]),
+          h("em", {}, [race.passiveName]),
+        ]))),
+        h("div", { class: "roster" }, roster.map((hero) => h("button", {
+          type: "button",
+          class: `hero-pick${app.heroId === hero.id ? " is-on" : ""}`,
+          "data-action": "hero",
+          "data-hero": hero.id,
+        }, [
+          h("span", { class: "pick-frame" }, [
+            h("img", { src: hero.portrait, alt: "" }),
+            h("img", { class: "mini-piece", src: hero.figure, alt: "" }),
+          ]),
+          h("strong", {}, [hero.name]),
+        ]))),
+        roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物先會出現。"]) : null,
       ]),
-      h("strong", {}, [hero.name]),
-    ]))),
-    roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物先會出現。"]) : null,
-    ready ? heroDossier(picked) : h("article", { class: "dossier is-empty" }, [
-      h("p", {}, ["選定人物後，這裡顯示力量、防禦、速度、精神、智力，同被動技能。"]),
+      ready ? selectDetail(picked) : h("aside", { class: "select-detail is-empty" }, [
+        h("p", {}, ["選定人物後，右側顯示大肖像、力量、防禦、速度、精神、智力、技能同被動。"]),
+      ]),
     ]),
     app.message ? h("p", { class: "hint" }, [app.message]) : null,
-    h("button", {
-      type: "button",
-      class: "go",
-      "data-action": "confirm-hero",
-      disabled: ready ? null : "disabled",
-    }, ["確定"]),
+    h("div", { class: "select-actions" }, [
+      h("button", {
+        type: "button",
+        class: "ghost",
+        "data-action": "invite-friend",
+        disabled: online ? null : "disabled",
+        title: online ? "經 Steam 邀請好友" : "單人對局由電腦補滿空位，不設邀請。",
+      }, ["邀請好友"]),
+      h("p", { class: "invite-note" }, [online
+        ? "多人連線可以邀請好友。未入席的位子由電腦補上。"
+        : "單人對局由電腦補滿空位，邀請好友先不開放。"]),
+      h("span", { class: "action-spacer" }),
+      h("button", { type: "button", class: "ghost", "data-action": "back-mode" }, ["返回模式"]),
+      app.heroConfirmed
+        ? h("button", { type: "button", class: "go", "data-action": "ready" }, ["準備並開始"])
+        : h("button", {
+          type: "button",
+          class: "go",
+          "data-action": "confirm-hero",
+          disabled: ready ? null : "disabled",
+        }, ["確定"]),
+    ]),
+  ]);
+}
+
+function selectDetail(hero) {
+  const passive = passiveForHero(hero);
+  return h("aside", { class: "select-detail" }, [
+    h("img", { class: "select-portrait", src: hero.portrait, alt: hero.name }),
+    h("div", { class: "select-copy" }, [
+      h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet}`]),
+      h("h2", {}, [hero.name]),
+      h("p", { class: "lede" }, [hero.blurb]),
+      h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
+      h("div", { class: "passive-block" }, [
+        h("p", { class: "eyebrow" }, ["技能"]),
+        h("strong", {}, [hero.skillName]),
+        h("p", {}, [hero.skill]),
+      ]),
+      passiveBlock(passive),
+    ]),
   ]);
 }
 
@@ -378,6 +519,7 @@ function profileScreen(app) {
           }),
         ]),
         h("button", { type: "button", class: "go", "data-action": "save-identity" }, ["儲存名稱同稱號"]),
+        backButton(),
         app.message ? h("p", { class: "hint" }, [app.message]) : null,
       ]),
       h("div", { class: "profile-main" }, [
@@ -445,7 +587,8 @@ function codexScreen(app) {
       }),
       h("em", { class: "size-read" }, [`${size}`]),
     ]),
-    h("div", { class: "codex-body", style: `--card-h:${size}px` }, [
+      backButton(),
+      h("div", { class: "codex-body", style: `--card-h:${size}px` }, [
       h("aside", { class: "codex-filters", "aria-label": "血脈" }, CODEX_FILTERS.map((filter) => h("button", {
         type: "button",
         class: app.codexFilter === filter.id ? "is-on" : "",
@@ -508,9 +651,36 @@ function codexDetail(hero, size) {
   ]);
 }
 
+function diceScreen(app) {
+  const rows = [
+    ["步行", ROLL_ATTRIBUTES.walk.label, "骰數等於速度。點數和就是本回合步數。半人神再 +1。"],
+    ["事件", ROLL_ATTRIBUTES.event.label, "骰數等於精神。總點對照原成功點 × 骰數。沒有成功點的事件看總點單雙。"],
+    ["詛咒", ROLL_ATTRIBUTES.curse.label, "骰數等於精神。總點單雙決定分支。詛咒可以疊，沒有張數上限。"],
+    ["戰鬥", ROLL_ATTRIBUTES.combat.label, "骰數等於力量。總點高過對方的防禦才命中。傷害仍用攻擊減護甲。"],
+  ];
+  return hall(app, "dice-hall", [
+    h("header", { class: "lobby-head" }, [
+      h("p", { class: "eyebrow" }, ["骰仔"]),
+      h("h2", {}, ["骰仔設定"]),
+      h("p", { class: "lede" }, ["對局用的是銀河樹脂骰，立體六面，不是貼圖平面。"]),
+    ]),
+    h("div", { class: "dice-preview" }, [
+      h("div", { class: "dice-row", style: "--size:120px" }, [dieCube(5, 0, "settled")]),
+    ]),
+    h("div", { class: "settings-card" }, rows.map(([name, axis, copy]) => h("div", { class: "rule-row" }, [
+      h("strong", {}, [name]),
+      h("em", {}, [axis]),
+      h("p", {}, [copy]),
+    ]))),
+    h("p", { class: "hint" }, ["武器同防具各只能裝備一件。再抽到同一欄，可以替換或棄置。"]),
+    backButton(),
+  ]);
+}
+
 function settingsScreen(app) {
   const settings = app.settings;
   const language = settings.language === "zh-Hant" ? "繁體中文" : "English";
+  const seconds = settings.turnSeconds || TURN_SECONDS_DEFAULT;
   return hall(app, "settings-hall", [
     h("header", { class: "lobby-head" }, [
       h("p", { class: "eyebrow" }, ["設定"]),
@@ -520,12 +690,22 @@ function settingsScreen(app) {
       settingRow(app, "音效", settings.audio ? "開" : "關", "audio"),
       settingRow(app, "語言", language, "language"),
       settingRow(app, "全螢幕", settings.fullscreen ? "開" : "關", "fullscreen"),
+      h("div", { class: "setting-row" }, [
+        h("span", {}, ["回合秒數"]),
+        h("div", { class: "count-row" }, [15, 30, 45, 60].map((value) => h("button", {
+          type: "button",
+          class: `count${seconds === value ? " is-on" : ""}`,
+          "data-action": "turn-seconds",
+          "data-seconds": value,
+        }, [`${value}`]))),
+      ]),
     ]),
     h("p", { class: "hint" }, [
       settings.language === "zh-Hant"
         ? "音效同語言先記在本機。全螢幕會呼叫瀏覽器全螢幕。介面是繁體中文。"
         : "語言偏好已記為 English。這一版介面仍是繁體中文。全螢幕會呼叫瀏覽器全螢幕。",
     ]),
+    backButton(),
   ]);
 }
 
@@ -572,7 +752,7 @@ function settleScreen(app) {
       h("button", { type: "button", class: "ctrl", "data-action": "friend", "data-steam": app.steam?.steamid || null }, ["加好友"]),
     ]))),
     app.friendNote ? h("p", { class: "hint" }, [app.friendNote]) : null,
-    h("button", { type: "button", class: "go", "data-action": "restart" }, ["返回碼頭"]),
+    h("button", { type: "button", class: "go", "data-action": "restart" }, ["返回主畫面"]),
   ]);
 }
 
@@ -643,29 +823,31 @@ function table(app) {
   const seat = state.seats[state.active];
   const human = seat?.control === "human";
   const moves = human ? legalMoves(state, seat) : [];
-  return h("main", { class: "table-screen" }, [
+  const seconds = Math.max(0, Math.ceil((app.clock?.left ?? ((app.settings?.turnSeconds || TURN_SECONDS_DEFAULT) * 1000)) / 1000));
+  const view = h("main", { class: "table-screen depth-table" }, [
     h("header", { class: "topbar" }, [
       h("div", {}, [
         h("p", { class: "eyebrow" }, ["Kinboard · 三界"]),
         h("h1", {}, ["神裔棋盤"]),
       ]),
+      turnBanner(state, seat, human, seconds),
       omen(state),
-      h("p", { class: "turn" }, [turnLabel(state, seat)]),
       shapeLegend(),
       h("div", { class: "top-actions" }, [
-        h("button", { type: "button", class: "ghost", "data-action": "menu", "data-screen": "profile" }, ["玩家"]),
-        h("button", { type: "button", class: "ghost", "data-action": "menu", "data-screen": "codex" }, ["圖鑑"]),
-        h("button", { type: "button", class: "ghost", "data-action": "menu", "data-screen": "settings" }, ["設定"]),
+        h("button", { type: "button", class: "ghost surrender", "data-action": "surrender" }, ["申請投降"]),
+        h("button", { type: "button", class: "ghost", "data-action": "menu", "data-screen": "settings" }, ["系統設定"]),
         h("button", { type: "button", class: "ghost", "data-action": "fullscreen" }, ["全螢幕"]),
-        h("button", { type: "button", class: "ghost", "data-action": "settle" }, ["結束對局"]),
-        h("button", { type: "button", class: "ghost", "data-action": "restart" }, ["返回碼頭"]),
+        h("button", { type: "button", class: "ghost", "data-action": "restart" }, ["返回主畫面"]),
       ]),
     ]),
     h("section", { class: "board" }, [
       ...["heaven", "mortal", "hell"].map((realm) => realmPanel(state, realm, moves)),
-      boardRoll(state, human),
+      boardRoll(state),
     ]),
-    h("p", { class: "hint" }, [app.message || hintFor(state, human)]),
+    h("div", { class: "hint spectate-line" }, [
+      h("p", {}, [app.message || hintFor(state, human)]),
+      h("ul", { class: "spectate" }, state.log.slice(-4).map((entry) => h("li", {}, [entry.text]))),
+    ]),
     h("section", { class: "dock" }, [
       playerSheet(state),
       cardStage(state),
@@ -674,22 +856,53 @@ function table(app) {
           type: "button",
           class: "go small",
           "data-action": "roll",
-          disabled: !(human && state.phase === "roll"),
+          disabled: !(human && state.phase === "roll" && !state.roll),
         }, ["擲骰"]),
         h("button", {
           type: "button",
           class: "ghost",
           "data-action": "end",
-          disabled: !(human && state.phase === "act" && !state.haunt.pause && !state.pendingStory),
+          disabled: !(human && state.phase === "act" && !state.haunt.pause && !state.pendingStory && !state.pendingGear),
         }, ["結束回合"]),
-        h("p", { class: "speed" }, [state.dice ? `骰面 ${state.dice} · 速度 ${seat.speed}` : "尚未擲骰"]),
+        h("p", { class: "speed" }, [speedRead(state, seat)]),
       ]),
+      cardTray(state),
     ]),
+    state.pendingGear ? gearModal(state) : null,
     state.pendingPlace && !state.roll ? placeModal(state) : null,
     state.phase === "story" || state.pendingStory ? storyModal(state) : null,
+    state.battle ? battleModal(state) : null,
+    state.surrender?.open ? surrenderModal(state) : null,
     !state.roll && state.haunt.pause && !state.winner ? hauntModal(state) : null,
     !state.roll && state.winner ? winModal(state) : null,
   ]);
+  consumeMotion(state);
+  return view;
+}
+
+function consumeMotion(state) {
+  for (const cell of state.cells) cell.fresh = false;
+  for (const seat of state.seats) seat.travel = null;
+}
+
+function turnBanner(state, seat, human, seconds) {
+  if (!seat) return null;
+  const you = human && !state.winner;
+  return h("div", { class: `turn-banner${you ? " is-you" : " is-other"}`, style: `--seat:${seat.color || "#e6c56a"}` }, [
+    h("span", { class: "turn-kicker" }, [state.winner ? "對局結束" : `第 ${state.turn} 回合`]),
+    h("strong", {}, [you ? `你的回合 · ${seat.name}` : `觀戰 · ${seat.name}`]),
+    state.winner ? null : h("b", { class: "turn-clock", "data-clock": "1" }, [String(seconds)]),
+  ]);
+}
+
+function speedRead(state, seat) {
+  if (!seat) return "尚未擲骰";
+  if (state.phase === "roll") {
+    const dice = attributeDiceCount(seat, "walk");
+    return `${seat.name} · 速度 ${dice} 顆骰`;
+  }
+  const total = state.roll?.total ?? state.dice;
+  return total ? `總點 ${total} · 剩餘 ${seat.speed} 步` : `剩餘 ${seat.speed} 步`;
 }
 
 function turnLabel(state, seat) {
@@ -700,15 +913,20 @@ function turnLabel(state, seat) {
 }
 
 function hintFor(state, human) {
+  const seat = state.seats[state.active];
   if (state.winner === "loyal") return "忠魂擊倒了所有叛徒。";
   if (state.winner === "traitor") return "叛徒達成了他們的目標。";
+  if (state.pendingGear) return "抽到的裝備和身上那件衝突。選替換，或棄置。";
   if (state.pendingPlace) return "新板塊未落地。自己轉方向，路對路先確認。";
   if (state.phase === "story") return "這則故事要你選一條路。";
-  if (!human) return "電腦正在沿陸地行動。";
-  if (state.phase === "roll") return "先擲骰。點數是本回合速度，亦即步行數目。";
+  if (!human) return `觀戰${seat?.name || "電腦"}。會看見擲骰、移動、翻板同交戰。`;
+  if (state.phase === "roll") {
+    const dice = attributeDiceCount(seat, "walk");
+    return `先擲骰。速度 ${dice} 顆，點數和就是本回合步數。`;
+  }
   if (state.haunt.revealed) return "作祟已現。攻擊相鄰的對立面，或走到目標。";
   if (seatSpeed(state) <= 0) return "速度用完了。結束這一回合。";
-  return "沿路走，步數等於本回合速度。揭開事件或詛咒會立刻停步。海洋踏不了。跨界只能從門上過去。拖動地圖可以平移。";
+  return "沿路走。揭開事件或詛咒會立刻停步。海洋踏不了。跨界只能從門上過去。拖動地圖可以平移。";
 }
 
 function seatSpeed(state) {
@@ -748,7 +966,7 @@ function realmPanel(state, realm, moves) {
     const figures = cellStandees(state, cell.realm, cell.x, cell.y);
     return h("button", {
       type: "button",
-      class: `cell realm-${realm}${cell.terrain === "sea" ? " is-sea" : ""}${cell.role === "gate" ? " is-gate" : ""}${cell.role === "start" ? " is-start" : ""}${legal ? " is-legal" : ""}${showArt ? "" : " is-hidden"}${pending ? " is-pending" : ""}`,
+      class: `cell realm-${realm}${cell.terrain === "sea" ? " is-sea" : ""}${cell.role === "gate" ? " is-gate" : ""}${cell.role === "start" ? " is-start" : ""}${legal ? " is-legal" : ""}${showArt ? "" : " is-hidden"}${pending ? " is-pending" : ""}${cell.fresh ? " is-fresh" : ""}`,
       style: `grid-column:${cell.x - minX + 1};grid-row:${cell.y - minY + 1}`,
       "data-anchor": cell.role === "start" ? "start" : null,
       "data-action": "step",
@@ -772,7 +990,8 @@ function realmPanel(state, realm, moves) {
       ]),
     ]);
   });
-  return h("article", { class: `realm realm-${realm}` }, [
+  const live = state.seats[state.active]?.realm === realm;
+  return h("article", { class: `realm realm-${realm}${live ? " is-turn" : ""}` }, [
     h("header", {}, [
       h("h2", {}, [REALM_META[realm].name]),
       h("p", {}, [realm === "heaven" ? "白石與雷" : realm === "hell" ? "灰燼與冥河" : "麥田與海"]),
@@ -797,7 +1016,7 @@ function playerSheet(state) {
   const ready = mine && !state.winner && !state.pendingPlace && (state.phase === "roll" || state.phase === "act");
   const items = (seat.items || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
   const curses = (seat.curses || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
-  return h("article", { class: `sheet${seat.defeated ? " is-down" : ""}` }, [
+  return h("article", { class: `sheet${seat.defeated ? " is-down" : ""}${mine ? " is-turn" : ""}` }, [
     h("span", { class: "sheet-portrait-wrap" }, [
       h("img", { class: "sheet-portrait", src: seat.portrait, alt: seat.name }),
       h("img", { class: "sheet-piece", src: hero.figure, alt: "" }),
@@ -929,28 +1148,150 @@ function hauntModal(state) {
   ]);
 }
 
-function boardRoll(state, human) {
-  const prompted = human && state.phase === "roll" && !state.winner && !state.pendingPlace;
-  const roll = state.roll || (prompted ? {
-    status: "armed",
-    title: "速度",
-    name: "步行",
-    summary: "擲一顆骰。點數是本回合速度，亦即步行數目。",
-    dice: 1,
-    faces: null,
-    effect: "",
-  } : null);
-  if (!roll || state.pendingPlace) return null;
-  const status = roll.status || "armed";
-  const count = roll.dice || 1;
-  const faces = status === "armed" ? Array.from({ length: count }, () => null) : (roll.faces || []);
-  const size = faces.length > 1 ? 96 : 132;
-  const shown = status === "settled" ? (faces[0] ?? "") : "";
-  const label = roll.title === "速度" ? "步行" : roll.name;
+function cardTray(state) {
+  const seat = state.seats[state.active];
+  if (!seat) return null;
+  const shown = [];
+  const gear = seat.gear || {};
+  if (gear.weapon && TABLE_CARDS[gear.weapon]) shown.push({ card: TABLE_CARDS[gear.weapon], tag: "武器" });
+  if (gear.armor && TABLE_CARDS[gear.armor]) shown.push({ card: TABLE_CARDS[gear.armor], tag: "防具" });
+  for (const id of seat.curses || []) {
+    if (TABLE_CARDS[id]) shown.push({ card: TABLE_CARDS[id], tag: "詛咒" });
+  }
+  if (state.lastCard && TABLE_CARDS[state.lastCard] && !shown.some((item) => item.card.id === state.lastCard && item.tag !== "詛咒")) {
+    const card = TABLE_CARDS[state.lastCard];
+    if (!shown.some((item) => item.card.id === card.id)) shown.push({ card, tag: "剛抽出" });
+  }
+  return h("div", { class: "card-tray" }, [
+    h("p", { class: "tray-label" }, [`${seat.name}的牌`]),
+    shown.length
+      ? h("div", { class: "tray-row" }, shown.map((item) => h("figure", { class: `tray-card kind-${item.card.kind}` }, [
+        h("img", { src: item.card.art, alt: "" }),
+        h("figcaption", {}, [`${item.tag} · ${item.card.name}`]),
+      ])))
+      : h("p", { class: "empty-slot" }, ["尚未抽出牌。武器、防具、詛咒會落在這條底欄。"]),
+  ]);
+}
+
+function gearModal(state) {
+  const pending = state.pendingGear;
+  const card = TABLE_CARDS[pending?.cardId];
+  const seat = state.seats.find((item) => item.id === pending?.seatId);
+  const current = TABLE_CARDS[seat?.gear?.[pending?.slot]];
+  if (!card) return null;
+  const slotName = pending.slot === "armor" ? "防具" : "武器";
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story gear-choice" }, [
+      h("p", { class: "eyebrow" }, [`${slotName}已滿`]),
+      h("h2", {}, ["替換或棄置"]),
+      h("p", { class: "story-text" }, [`${seat?.name || "你"}抽到「${card.name}」。身上的${slotName}是「${current?.name || "空"}」。同一欄只能留一件。`]),
+      h("div", { class: "tray-row" }, [
+        current ? h("figure", { class: "tray-card" }, [
+          h("img", { src: current.art, alt: "" }),
+          h("figcaption", {}, [`身上 · ${current.name}`]),
+        ]) : null,
+        h("figure", { class: "tray-card kind-item" }, [
+          h("img", { src: card.art, alt: "" }),
+          h("figcaption", {}, [`新抽 · ${card.name}`]),
+        ]),
+      ]),
+      h("div", { class: "spin-row" }, [
+        h("button", { type: "button", class: "go", "data-action": "gear-replace" }, ["替換"]),
+        h("button", { type: "button", class: "ghost", "data-action": "gear-discard" }, ["棄置"]),
+      ]),
+    ]),
+  ]);
+}
+
+function battleModal(state) {
+  const battle = state.battle;
+  if (!battle) return null;
+  const attacker = state.seats.find((seat) => seat.id === battle.attackerId);
+  const defender = state.seats.find((seat) => seat.id === battle.defenderId);
+  const faces = battle.faces || [];
+  const preview = faces.slice(0, 4);
+  const human = state.seats[state.active]?.control === "human";
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story battle-view" }, [
+      h("p", { class: "eyebrow" }, ["交戰"]),
+      h("h2", {}, [battle.hit ? "力量壓過防禦" : "這一擊被擋下"]),
+      h("div", { class: "battle-pair" }, [
+        battleFigure(attacker, battle.attackerName, "攻"),
+        h("div", { class: "battle-dice" }, [
+          h("div", { class: "dice-row", style: "--size:58px" }, preview.map((face, index) => dieCube(face, index, "settled"))),
+          faces.length > preview.length ? h("p", { class: "toss-label" }, [`共 ${faces.length} 顆`]) : null,
+          wingBadge(battle.total),
+          h("p", { class: "toss-effect" }, [`力量總點 ${battle.total}／防禦 ${battle.oppose}`]),
+        ]),
+        battleFigure(defender, battle.defenderName, "守"),
+      ]),
+      human ? h("button", { type: "button", class: "go", "data-action": "dismiss-battle" }, ["繼續"]) : h("p", { class: "hint" }, ["觀戰這一擊。"]),
+    ]),
+  ]);
+}
+
+function battleFigure(seat, name, role) {
+  const hero = seat ? heroOf(seat.heroId) : null;
+  return h("figure", { class: "battle-figure" }, [
+    hero ? h("img", { class: "battle-piece", src: hero.figure, alt: "" }) : null,
+    seat?.portrait ? h("img", { class: "battle-portrait", src: seat.portrait, alt: "" }) : null,
+    h("figcaption", {}, [`${role} · ${name || seat?.name || ""}`]),
+  ]);
+}
+
+function surrenderModal(state) {
+  const vote = state.surrender;
+  if (!vote?.open) return null;
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story surrender-view" }, [
+      h("p", { class: "eyebrow" }, ["投降"]),
+      h("h2", {}, [vote.passed ? "過半數同意" : "未過半數"]),
+      h("p", { class: "story-text" }, [vote.passed
+        ? `贊成 ${vote.yes}／需要 ${vote.need}。這一局到此結束。`
+        : `贊成 ${vote.yes}／需要 ${vote.need}。投降不成立，對局繼續。`]),
+      h("ul", { class: "vote-list" }, state.seats.map((seat) => h("li", {}, [
+        h("strong", {}, [seat.name]),
+        h("em", {}, [vote.votes[seat.id] ? "贊成" : "反對"]),
+      ]))),
+      h("button", {
+        type: "button",
+        class: "go",
+        "data-action": "surrender-close",
+      }, [vote.passed ? "結束並結算" : "繼續對局"]),
+    ]),
+  ]);
+}
+
+function boardRoll(state) {
+  const seat = state.seats[state.active];
+  const prompt = state.phase === "roll"
+    && !state.winner
+    && !state.pendingPlace
+    && !state.pendingGear
+    && !state.pendingStory
+    && seat
+    && !seat.defeated;
+  const roll = state.roll;
+  if (!roll && !(prompt && seat?.control === "human")) return null;
+  if (!roll || roll.status === "armed") {
+    if (seat?.control !== "human") return null;
+    const dice = roll?.dice || attributeDiceCount(seat, "walk");
+    return h("div", { class: "board-roll is-armed" }, [
+      h("p", { class: "roll-chip" }, [`速度 ${dice} 顆`]),
+      h("button", { type: "button", class: "roll-fab", "data-action": "throw-roll" }, ["擲骰"]),
+    ]);
+  }
+  if (state.pendingPlace && roll.status !== "rolling" && roll.status !== "settled") return null;
+  const status = roll.status || "settled";
+  const faces = roll.faces || [];
+  const count = Math.max(faces.length, 1);
+  const size = count >= 6 ? 62 : count >= 3 ? 78 : 120;
+  const total = roll.total ?? faces.reduce((sum, face) => sum + face, 0);
+  const label = roll.title === "速度" ? "速度總點" : roll.name;
   return h("div", { class: `board-roll is-${status}` }, [
     h("div", { class: "toss" }, [
       status === "rolling" ? h("span", { class: "motes" }, [0, 1, 2, 3, 4, 5].map((i) => h("i", { style: `--i:${i}` }))) : null,
-      status === "settled" ? wingBadge(shown) : null,
+      status === "settled" ? wingBadge(total) : null,
       h("div", { class: "dice-row", style: `--size:${size}px` }, faces.map((face, index) => dieCube(face, index, status))),
       status === "settled" ? h("p", { class: "toss-label" }, [label]) : null,
       status === "settled" ? h("p", { class: "toss-effect" }, [roll.effect]) : null,
@@ -962,7 +1303,7 @@ function boardRoll(state, human) {
         type: "button",
         class: "roll-fab",
         "data-action": "throw-roll",
-        disabled: status === "rolling",
+        disabled: "disabled",
       }, ["擲骰"]),
   ]);
 }

@@ -1,4 +1,4 @@
-import { applyStory, continueHaunt, endTurn, legalMoves, perform, rollSpeed } from "./table.js";
+import { TABLE_CARDS, applyStory, continueHaunt, endTurn, legalMoves, perform, resolveGear, rollSpeed } from "./table.js";
 
 const OMEN_SYMBOLS = ["column", "trident", "bolt"];
 
@@ -66,6 +66,15 @@ export function playAiTurn(state, rng = Math.random) {
   if (state.haunt.pause) continueHaunt(state);
   while (guard-- > 0) {
     if (state.phase === "over" || state.winner || state.haunt.pause) return;
+    if (state.pendingGear) {
+      const pending = state.pendingGear;
+      const holder = state.seats.find((item) => item.id === pending.seatId);
+      const incoming = TABLE_CARDS[pending.cardId];
+      const current = TABLE_CARDS[holder?.gear?.[pending.slot]];
+      const score = (card) => (card?.bonusAtk || 0) + (card?.guard || 0);
+      resolveGear(state, score(incoming) >= score(current) ? "replace" : "discard");
+      continue;
+    }
     const seat = state.seats[state.active];
     if (!seat || seat.control !== "ai") return;
     if (state.phase === "story") {

@@ -1,26 +1,29 @@
 import {
-  beginMatch,
-  beginSelect,
+  beginMode,
   browseHero,
+  chooseMode,
   closeCodexHero,
   closeScreen,
-  confirmMatch,
   confirmSelection,
   createSession,
+  enterHub,
   loginSession,
   openCodexHero,
   openScreen,
   openSettlement,
   praisePlayer,
+  readyStart,
+  returnToMode,
   returnToSelect,
   selectHero,
   selectRace,
   setCodexFilter,
   setCodexSize,
   setMatchCount,
+  setTurnSeconds,
   toggleSetting,
 } from "./flow.js";
-import { playAiTurn } from "./table-ai.js";
+import { pickAction } from "./table-ai.js";
 import { browserStore, loadDossier, saveDossier, updateIdentity } from "./profile.js";
 import {
   applyMapPans,
@@ -33,17 +36,23 @@ import {
 import { render } from "./render.js";
 import { addSteamFriend, inviteSteamFriend, loginSteam } from "./steam.js";
 import {
+  TABLE_CARDS,
   applyStory,
   attackSeat,
   cancelPlace,
+  closeSurrender,
   confirmPlace,
   armWalkRoll,
   continueHaunt,
+  dismissBattle,
   dismissRoll,
   endTurn,
   invokeGear,
   perform,
+  requestSurrender,
+  resolveGear,
   rotatePlace,
+  rollSpeed,
   throwRoll,
   step,
 } from "./table.js";
@@ -58,14 +67,121 @@ function paint() {
   requestAnimationFrame(() => applyMapPans(document.querySelector("#app")));
 }
 
-function runAi() {
-  let guard = 8;
-  while (guard-- > 0 && app.table && app.screen === "play" && !app.table.winner && !app.table.pendingPlace && !app.table.haunt.pause && app.table.phase !== "story") {
-    const seat = app.table.seats[app.table.active];
-    if (!seat || seat.control !== "ai") break;
-    playAiTurn(app.table);
+let aiLock = false;
+
+function syncClock(force) {
+  const table = app.table;
+  const seat = table?.seats?.[table.active];
+  const seconds = Number(app.settings?.turnSeconds) || 30;
+  if (!table || !seat || table.winner || table.phase === "over") return;
+  if (force || !app.clock || app.clock.seatId !== seat.id || app.clock.turn !== table.turn) {
+    app.clock = { seatId: seat.id, turn: table.turn, left: seconds * 1000 };
   }
-  if (app.table?.winner && app.screen === "play") settle();
+}
+
+function canAiAct() {
+  const table = app.table;
+  if (aiLock || !table || app.screen !== "play" || table.winner || table.phase === "over") return false;
+  if (table.pendingPlace || table.haunt?.pause || table.phase === "story" || table.pendingStory || table.surrender?.open || table.battle) return false;
+  if (table.roll?.status === "armed" || table.roll?.status === "rolling" || table.roll?.status === "settled") return false;
+  if (table.pendingGear) {
+    const owner = table.seats.find((seat) => seat.id === table.pendingGear.seatId);
+    return owner?.control === "ai";
+  }
+  const seat = table.seats[table.active];
+  return Boolean(seat && seat.control === "ai");
+}
+
+function gearScore(card) {
+  return (card?.bonusAtk || 0) + (card?.guard || 0);
+}
+
+function kickAi() {
+  if (!canAiAct()) {
+    if (app.table?.winner && app.screen === "play") settle();
+    return;
+  }
+  const table = app.table;
+  if (table.pendingGear) {
+    const pending = table.pendingGear;
+    const holder = table.seats.find((seat) => seat.id === pending.seatId);
+    const incoming = TABLE_CARDS[pending.cardId];
+    const current = TABLE_CARDS[holder?.gear?.[pending.slot]];
+    resolveGear(table, gearScore(incoming) >= gearScore(current) ? "replace" : "discard");
+    paint();
+    kickAi();
+    return;
+  }
+  const seat = table.seats[table.active];
+  if (table.phase === "roll") {
+    const result = rollSpeed(table);
+    if (!result?.ok) {
+      endTurn(table);
+      syncClock(true);
+      paint();
+      kickAi();
+      return;
+    }
+    presentRollAnimation(() => kickAi());
+    return;
+  }
+  if (!seat || seat.speed <= 0 || seat.defeated) {
+    endTurn(table);
+    syncClock(true);
+    paint();
+    kickAi();
+    return;
+  }
+  const action = pickAction(table, seat);
+  if (!action || action.type === "end") {
+    endTurn(table);
+    syncClock(true);
+    paint();
+    kickAi();
+    return;
+  }
+  const result = perform(table, action);
+  if (!result?.ok) {
+    endTurn(table);
+    syncClock(true);
+  }
+  paint();
+  if (table.battle) {
+    aiLock = true;
+    window.setTimeout(() => {
+      dismissBattle(app.table);
+      aiLock = false;
+      paint();
+      kickAi();
+    }, 900);
+    return;
+  }
+  aiLock = true;
+  window.setTimeout(() => {
+    aiLock = false;
+    kickAi();
+  }, 280);
+}
+
+function presentRollAnimation(done) {
+  const roll = app.table?.roll;
+  if (!roll) {
+    done();
+    return;
+  }
+  roll.status = "rolling";
+  aiLock = true;
+  paint();
+  window.setTimeout(() => {
+    if (app.table?.roll) app.table.roll.status = "settled";
+    paint();
+    window.setTimeout(() => {
+      if (app.table?.roll?.status === "settled") dismissRoll(app.table);
+      aiLock = false;
+      paint();
+      done();
+    }, 900);
+  }, 1200);
 }
 
 function settle(outcome) {
@@ -79,22 +195,40 @@ function apply(result) {
   if (result && result.ok === false) app.message = result.reason;
   else if (!result?.message) app.message = "";
   else app.message = result.message;
-  runAi();
+  syncClock(false);
   paint();
+  kickAi();
 }
 
 function beginThrow(result) {
   if (!result || result.ok === false) return apply(result);
   const roll = app.table?.roll;
   if (!roll) return apply(result);
-  roll.status = "rolling";
-  paint();
-  window.setTimeout(() => {
-    if (app.table?.roll?.status === "rolling") {
-      app.table.roll.status = "settled";
-      paint();
+  presentRollAnimation(() => kickAi());
+}
+
+function expireTurn() {
+  const table = app.table;
+  if (!table || table.winner || aiLock || app.screen !== "play") return;
+  app.message = "回合時間到。";
+  if (table.surrender?.open || table.phase === "story" || table.pendingStory || table.haunt?.pause) return;
+  if (table.roll?.status === "rolling") return;
+  if (table.pendingGear) resolveGear(table, "discard");
+  if (table.pendingPlace) cancelPlace(table);
+  if (table.battle) dismissBattle(table);
+  if (table.phase === "roll") {
+    const seat = table.seats[table.active];
+    if (seat?.control === "human") {
+      if (!table.roll) armWalkRoll(table);
+      if (table.roll?.status === "armed") throwRoll(table);
     }
-  }, 1200);
+  }
+  if (table.roll?.status === "settled") dismissRoll(table);
+  if (table.phase === "act") endTurn(table);
+  app.clock = null;
+  syncClock(true);
+  paint();
+  kickAi();
 }
 
 function onClick(event) {
@@ -114,14 +248,14 @@ function onClick(event) {
     });
     return;
   }
-  if (action === "begin-select") return apply(beginSelect(app));
+  if (action === "enter-hub") return apply(enterHub(app));
+  if (action === "begin-mode") return apply(beginMode(app));
+  if (action === "choose-mode") return apply(chooseMode(app, trigger.dataset.mode));
+  if (action === "back-mode") return apply(returnToMode(app));
   if (action === "race") return apply(selectRace(app, trigger.dataset.race));
   if (action === "hero") return apply(selectHero(app, trigger.dataset.hero));
-  if (action === "confirm-hero") {
-    const confirmed = confirmSelection(app);
-    if (!confirmed.ok) return apply(confirmed);
-    return apply(beginMatch(app));
-  }
+  if (action === "confirm-hero") return apply(confirmSelection(app));
+  if (action === "turn-seconds") return apply(setTurnSeconds(app, trigger.dataset.seconds));
   if (action === "menu") return apply(openScreen(app, trigger.dataset.screen));
   if (action === "menu-back") return apply(closeScreen(app));
   if (action === "codex-filter") return apply(setCodexFilter(app, trigger.dataset.filter));
@@ -158,7 +292,8 @@ function onClick(event) {
   }
   if (action === "ready") {
     resetMapPans();
-    apply(confirmMatch(app));
+    app.clock = null;
+    apply(readyStart(app));
     document.documentElement.requestFullscreen?.().catch(() => {});
     return;
   }
@@ -191,6 +326,8 @@ function onClick(event) {
     app.profile = profile;
     app.voyages = profile.played;
     app.wins = profile.wins;
+    if (steam) app.screen = "hub";
+    app.clock = null;
     resetMapPans();
     paint();
     return;
@@ -198,6 +335,22 @@ function onClick(event) {
   if (action === "back-select") return apply(returnToSelect(app));
 
   if (app.screen !== "play" || !app.table) return;
+  if (action === "surrender") {
+    const result = requestSurrender(app.table);
+    if (result?.ok === false) app.message = result.reason;
+    paint();
+    return;
+  }
+  if (action === "surrender-close") {
+    const result = closeSurrender(app.table);
+    if (result?.passed) return apply(settle("ended"));
+    paint();
+    return;
+  }
+  if (action === "dismiss-battle") {
+    apply(dismissBattle(app.table));
+    return;
+  }
   if (action === "continue") {
     apply(continueHaunt(app.table));
     return;
@@ -206,6 +359,8 @@ function onClick(event) {
     apply(dismissRoll(app.table));
     return;
   }
+  if (action === "gear-replace") return apply(resolveGear(app.table, "replace"));
+  if (action === "gear-discard") return apply(resolveGear(app.table, "discard"));
   const seat = app.table.seats[app.table.active];
   if (seat?.control !== "human") return;
   if (action === "rotate") apply(rotatePlace(app.table, Number(trigger.dataset.turns)));
@@ -267,4 +422,19 @@ document.addEventListener("change", (event) => {
   if (!slider) return;
   apply(setCodexSize(app, slider.value));
 });
+document.addEventListener("pointermove", (event) => {
+  const hall = document.querySelector(".depth-hall");
+  if (!hall) return;
+  const x = (event.clientX / window.innerWidth - 0.5) * 28;
+  hall.style.setProperty("--lx", `${x.toFixed(1)}px`);
+});
+window.setInterval(() => {
+  if (!app.clock || app.screen !== "play" || !app.table || app.table.winner || aiLock) return;
+  const table = app.table;
+  if (table.phase === "story" || table.pendingStory || table.haunt?.pause || table.roll?.status === "rolling" || table.surrender?.open) return;
+  app.clock.left -= 250;
+  const node = document.querySelector("[data-clock]");
+  if (node) node.textContent = String(Math.max(0, Math.ceil(app.clock.left / 1000)));
+  if (app.clock.left <= 0) expireTurn();
+}, 250);
 paint();
