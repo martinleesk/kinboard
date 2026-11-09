@@ -1815,12 +1815,40 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .hub-player {
   grid-row: 1;
   display: grid;
-  align-content: end;
+  grid-template-rows: minmax(160px, 1fr) auto;
+  align-content: stretch;
   justify-items: start;
-  gap: 6px;
-  padding: 22px;
+  gap: 8px;
+  padding: 16px;
   min-height: 0;
 }
+.hub-portrait {
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  display: grid;
+  place-items: end center;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 3px solid #e6c56a;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(255, 244, 214, 0.2), transparent 42%),
+    linear-gradient(180deg, #2a241c, #100e0c 70%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.7),
+    inset 0 0 0 2px rgba(90, 60, 16, 0.85),
+    inset 0 -18px 22px rgba(0, 0, 0, 0.35),
+    0 1px 0 #fff4c8,
+    0 8px 0 #3a2a10,
+    0 16px 20px rgba(0, 0, 0, 0.45);
+}
+.hub-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 12%;
+}
+.hub-portrait.is-photo img { object-position: center 20%; }
 .hub-mark {
   width: 58px;
   height: 58px;

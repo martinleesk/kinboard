@@ -213,6 +213,7 @@ function hubScreen(app) {
         "data-action": "menu",
         "data-screen": "profile",
       }, [
+        profilePortrait(app),
         h("span", { class: "hub-mark" }, [lobbyIcon("player")]),
         h("p", { class: "eyebrow" }, ["玩家"]),
         h("strong", {}, [shownName(app)]),
@@ -261,6 +262,16 @@ const HUB_ICONS = [
   { screen: "events", icon: "events", label: "活動" },
   { screen: "shop", icon: "shop", label: "商店" },
 ];
+
+function profilePortrait(app) {
+  const photo = app.steam?.avatar || "";
+  return h("span", { class: `hub-portrait${photo ? " is-photo" : ""}` }, [
+    h("img", {
+      src: photo || "./assets/pieces/zeus.png",
+      alt: shownName(app),
+    }),
+  ]);
+}
 
 function lobbyIcon(kind) {
   const paths = {
