@@ -1,0 +1,66 @@
+{
+  "format": "glb",
+  "generator": "kinboard-fal-import",
+  "clips": [
+    "idle",
+    "walk"
+  ],
+  "heroes": [
+    {
+      "id": "heracles",
+      "level": "showcase",
+      "bytes": 6587740,
+      "triangles": 89999,
+      "source": "https://v3b.fal.media/files/b/0ab1c664/PAVr0UT8zQsnHhJhxW473_model.glb"
+    },
+    {
+      "id": "heracles",
+      "level": "board",
+      "bytes": 1857304,
+      "triangles": 20000,
+      "source": "https://v3b.fal.media/files/b/0ab1c664/PAVr0UT8zQsnHhJhxW473_model.glb"
+    },
+    {
+      "id": "perseus",
+      "level": "showcase",
+      "bytes": 6429632,
+      "triangles": 89999,
+      "source": "https://v3b.fal.media/files/b/0ab1c67f/33ybCmKUYsnQp_HbD4cG4_model.glb"
+    },
+    {
+      "id": "perseus",
+      "level": "board",
+      "bytes": 1898988,
+      "triangles": 19999,
+      "source": "https://v3b.fal.media/files/b/0ab1c67f/33ybCmKUYsnQp_HbD4cG4_model.glb"
+    },
+    {
+      "id": "zeus",
+      "level": "showcase",
+      "bytes": 6360236,
+      "triangles": 90000,
+      "source": "https://v3b.fal.media/files/b/0ab1c684/zdCU7EBVdxFeePz_2LBHo_model.glb"
+    },
+    {
+      "id": "zeus",
+      "level": "board",
+      "bytes": 1900108,
+      "triangles": 20000,
+      "source": "https://v3b.fal.media/files/b/0ab1c684/zdCU7EBVdxFeePz_2LBHo_model.glb"
+    },
+    {
+      "id": "hades",
+      "level": "showcase",
+      "bytes": 5530768,
+      "triangles": 90000,
+      "source": "https://v3b.fal.media/files/b/0ab1c681/8ocjKB0o1LFw1iuuTMTe2_model.glb"
+    },
+    {
+      "id": "hades",
+      "level": "board",
+      "bytes": 1605316,
+      "triangles": 20000,
+      "source": "https://v3b.fal.media/files/b/0ab1c681/8ocjKB0o1LFw1iuuTMTe2_model.glb"
+    }
+  ]
+}
