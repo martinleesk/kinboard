@@ -2029,7 +2029,7 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 }
 .glass-stage {
   --size: 48px;
-  --thick: 22px;
+  --thick: 30px;
   position: relative;
   height: 100%;
   min-height: 280px;
@@ -2123,182 +2123,241 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .hex-top {
   position: absolute;
   inset: 0;
-  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
-  overflow: hidden;
+  overflow: visible;
+  background: transparent;
   transform-style: preserve-3d;
 }
-.skin-heaven { background: radial-gradient(circle at 32% 28%, #fff, #f3eee4 42%, #d5cfc3 78%); }
-.skin-mortal { background: linear-gradient(160deg, #f0e2c4, #cbb892 55%, #a89068); }
-.skin-hell { background: radial-gradient(circle at 40% 42%, #3a241e, #161012 62%, #070608); }
-.skin-sea { background: linear-gradient(#8adff2, #1f6f96); }
-.grooves {
+.floor-clip {
   position: absolute;
   inset: 0;
-  transform: rotate(var(--spin, 0deg));
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
 }
-.groove, .lip, .seal {
+.diorama {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform-origin: center top;
-  transform: translateX(-50%) rotate(calc(var(--g) + 90deg));
+  inset: 0;
+  transform: rotate(var(--spin));
+  transform-style: preserve-3d;
 }
-.groove {
-  width: 8px;
-  height: 46%;
-  margin-left: -4px;
-  background: rgba(36, 28, 16, 0.38);
-  border-radius: 0 0 6px 6px;
-}
-.skin-hell .groove { background: rgba(255, 120, 40, 0.55); box-shadow: 0 0 8px rgba(255, 90, 20, 0.7); }
-.lip {
-  width: 18%;
-  height: 7px;
-  margin-left: -9%;
-  background: rgba(20, 16, 12, 0.55);
-  border-radius: 4px;
-  top: 10%;
-  transform: translateX(-50%) rotate(calc(var(--g) + 90deg));
-  transform-origin: center center;
-}
-.seal {
-  width: 28px;
-  height: 18px;
-  margin-left: -14px;
-  top: 12%;
-  display: grid;
-  place-items: center;
-  border-radius: 4px;
-  font-style: normal;
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff8e8;
-  transform: translateX(-50%) rotate(calc(var(--g) + 90deg));
-  transform-origin: center center;
-}
-.seal.kind-wall { background: #2a241c; border: 1px solid #e6c56a; }
-.seal.kind-skill { background: #0e6e86; box-shadow: 0 0 8px #7ee0ff; }
-.seal.kind-curse { background: #5a2d86; box-shadow: 0 0 8px #c58bff; }
-.cloud {
+.floor-art {
   position: absolute;
-  width: 26px;
-  height: 12px;
-  left: calc(10% + var(--i) * 22%);
-  top: calc(14% + var(--i) * 8%);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 10px 1px 0 rgba(255, 255, 255, 0.75);
-}
-.sky-pool {
-  position: absolute;
-  left: 18%;
-  bottom: 16%;
-  width: 28px;
-  height: 16px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255,255,255,0.7), rgba(186, 214, 232, 0.45));
-}
-.temple {
-  position: absolute;
-  left: 50%;
-  bottom: 16%;
-  width: 62px;
-  transform: translateX(-50%);
-}
-.pediment {
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
-  width: 0;
-  height: 0;
-  margin: 0 auto;
-  border-left: 28px solid transparent;
-  border-right: 28px solid transparent;
-  border-bottom: 16px solid #f4e2a8;
 }
-.column {
-  width: 5px;
-  height: 22px;
-  background: linear-gradient(#fffaf0, #e6c56a);
-  box-shadow: inset 0 0 0 1px rgba(120, 90, 30, 0.35);
+.floor-art .gold-curb { stroke: rgba(214, 180, 96, 0.95); stroke-width: 9; stroke-linecap: square; }
+.floor-art .marble-cut { stroke: rgba(74, 64, 52, 0.62); stroke-width: 3.6; stroke-linecap: square; }
+.floor-art .stone-curb { stroke: rgba(120, 92, 58, 0.45); stroke-width: 9; stroke-linecap: square; }
+.floor-art .street-cut { stroke: rgba(58, 42, 28, 0.78); stroke-width: 3.5; stroke-linecap: square; }
+.floor-art .lava-curb { stroke: #4a160c; stroke-width: 9; stroke-linecap: square; }
+.floor-art .lava-cut { stroke: #ff6a24; stroke-width: 3.4; stroke-linecap: square; }
+.floor-art .rim-wall { stroke: rgba(28, 22, 16, 0.9); stroke-width: 8; stroke-linecap: round; }
+.floor-art .seal-wall { stroke-width: 7; stroke-linecap: square; }
+.floor-art .seal-wall.kind-wall { stroke: #14110e; }
+.floor-art .seal-wall.kind-skill { stroke: #1490b0; }
+.floor-art .seal-wall.kind-curse { stroke: #8a48c4; }
+.floor-art .seal-mark {
+  fill: #fff8e8;
+  font-size: 8px;
+  font-family: "Noto Serif TC", serif;
 }
-.colonnade { display: flex; justify-content: center; gap: 5px; }
-.harbor {
+.monument, .house {
   position: absolute;
-  right: 0;
-  bottom: 0;
+  transform-style: preserve-3d;
+}
+.heaven-temple, .hell-gate {
+  left: 50%;
+  top: 16%;
   width: 58%;
   height: 46%;
-  background: linear-gradient(#49d0ea, #176f98);
-  clip-path: polygon(28% 0, 100% 0, 100% 100%, 0 100%);
+  transform: translateX(-50%);
 }
-.pier {
+.hell-gate { top: 12%; width: 52%; height: 54%; }
+.pillar, .p-jamb, .wall, .stub, .cypress, .door, .cella, .p-void {
   position: absolute;
-  right: 18%;
-  bottom: 18%;
-  width: 22px;
-  height: 4px;
-  background: #efe6d2;
-  box-shadow: 0 6px 0 #8d7350;
+  transform-origin: center bottom;
+  transform: rotateX(-90deg);
 }
-.plaza {
-  position: absolute;
-  left: 16%;
-  top: 28%;
-  width: 36%;
-  height: 34%;
-  background: rgba(255, 250, 240, 0.45);
-  border: 1px solid rgba(120, 90, 40, 0.35);
+.pillar {
+  width: 8px;
+  height: 36px;
+  bottom: 8px;
+  transform-style: preserve-3d;
+  background: linear-gradient(90deg, #9a9082, #fffaf3 45%, #8d8476);
 }
-.roof {
+.pillar::before, .pillar::after {
+  content: "";
   position: absolute;
-  left: calc(12% + var(--i) * 16%);
-  top: calc(18% + var(--i) * 4%);
-  width: 16px;
-  height: 9px;
-  background: #c4543a;
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  left: 0;
+  width: 8px;
+  background: linear-gradient(#fff6d4, #c6a45a);
 }
-.tree {
-  position: absolute;
-  left: calc(20% + var(--i) * 18%);
-  bottom: calc(16% + var(--i) * 6%);
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #3e7a45;
-  box-shadow: 0 6px 0 1px #6b5434;
+.pillar::before { top: 0; height: 4px; right: 0; }
+.pillar::after {
+  top: 4px;
+  bottom: 4px;
+  height: auto;
+  background: linear-gradient(90deg, #b7ad9c, #fff 40%, #9a9082);
+  transform: rotateY(90deg);
+  transform-origin: left center;
 }
-.lava {
+.architrave, .p-lintel {
   position: absolute;
-  left: 18%;
-  top: calc(22% + var(--i) * 14%);
-  width: 62%;
-  height: 2px;
-  background: #ff5a1f;
-  box-shadow: 0 0 8px #ff7a30;
-  transform: rotate(calc(var(--i) * 18deg - 12deg));
+  left: 2%;
+  right: 2%;
+  bottom: 8px;
+  height: 5px;
+  transform: translateZ(34px);
+  background: linear-gradient(#fff6d0, #c9a24e);
 }
-.spire {
+.p-lintel {
+  left: 10%;
+  right: 10%;
+  height: 6px;
+  transform: translateZ(38px);
+  background: linear-gradient(#c4b4a4, #2a2420);
+}
+.pediment3 {
   position: absolute;
-  left: calc(14% + var(--i) * 22%);
-  bottom: 18%;
-  width: 6px;
+  left: -2%;
+  right: -2%;
+  bottom: 8px;
   height: 18px;
-  background: linear-gradient(#5a463c, #1a1210);
+  transform-origin: center bottom;
+  transform: translateZ(34px) rotateX(-68deg);
+  background: linear-gradient(#fff1c4, #d4a84a 70%, #8d6424);
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
-.portal {
+.p-arch {
   position: absolute;
-  left: 54%;
-  top: 16%;
-  width: 22px;
-  height: 34px;
-  border-radius: 12px 12px 4px 4px;
-  background: radial-gradient(circle at 50% 40%, #f7efff, #8a42e0 55%, #140428);
-  box-shadow: 0 0 16px #c48bff, inset 0 0 0 2px #f0e2ff;
+  left: 12%;
+  right: 12%;
+  bottom: 8px;
+  height: 16px;
+  transform-origin: center bottom;
+  transform: translateZ(36px) rotateX(-72deg);
+  background: transparent;
+  border: 4px solid #d9cbb8;
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
 }
-.sea-sheet, .sea-foam { position: absolute; inset: 18% 12%; border-radius: 40%; }
-.sea-sheet { background: rgba(255, 255, 255, 0.18); }
-.sea-foam { inset: 40% 20% 22%; background: rgba(255, 255, 255, 0.28); }
+.cella, .p-void {
+  left: 30%;
+  width: 40%;
+  bottom: 6px;
+  height: 16px;
+  background: radial-gradient(circle at 50% 30%, #fff6d2, #e6c56a 46%, #6d5018);
+  box-shadow: 0 0 10px rgba(255, 210, 120, 0.85);
+}
+.p-void {
+  left: 22%;
+  width: 56%;
+  bottom: 8px;
+  height: 26px;
+  background: radial-gradient(circle at 50% 24%, #fff, #d2a6ff 28%, #6a28c0 62%, #1a0638);
+  box-shadow: 0 0 18px #e4c6ff;
+}
+.p-jamb {
+  width: 9px;
+  height: 38px;
+  bottom: 8px;
+  background: linear-gradient(90deg, #1a1614, #8a7a68 42%, #241c18);
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 40, 0.35);
+}
+.p-jamb.left { left: 16%; }
+.p-jamb.right { right: 16%; }
+.stair {
+  position: absolute;
+  height: 4px;
+  background: linear-gradient(#f4efe6, #c9bfb2);
+  transform-style: preserve-3d;
+}
+.heaven-temple .s1 { left: 18%; right: 18%; bottom: 2px; transform: translateZ(4px); }
+.heaven-temple .s2 { left: 12%; right: 12%; bottom: -2px; transform: translateZ(2px); }
+.heaven-temple .s3 { left: 6%; right: 6%; bottom: -6px; transform: translateZ(1px); }
+.hell-gate .stair { background: linear-gradient(#4a4038, #221c18); }
+.hell-gate .s1 { left: 20%; right: 20%; bottom: 2px; transform: translateZ(5px); }
+.hell-gate .s2 { left: 14%; right: 14%; bottom: -2px; transform: translateZ(3px); }
+.hell-gate .s3 { left: 8%; right: 8%; bottom: -6px; transform: translateZ(1px); }
+.house { width: 28px; height: 20px; }
+.wall {
+  left: 2px;
+  bottom: 0;
+  width: 26px;
+  height: 16px;
+  transform-style: preserve-3d;
+  background: linear-gradient(#fff6ea, #d7c3a0);
+  box-shadow: inset 0 0 0 1px rgba(90, 60, 30, 0.35);
+}
+.wall::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 10px;
+  background: #cbb892;
+  transform: rotateY(90deg);
+  transform-origin: left center;
+}
+.roof3 {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 28px;
+  height: 11px;
+  transform-origin: center bottom;
+  transform: translateZ(12px) rotateX(-48deg);
+  background: linear-gradient(#e87448, #9d3418);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.door {
+  left: 12px;
+  bottom: 0;
+  width: 4px;
+  height: 7px;
+  background: #5a3824;
+}
+.cypress {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 16px solid #2d6a3c;
+  filter: drop-shadow(0 1px 0 #1d4024);
+}
+.banner, .banner.b2 {
+  position: absolute;
+  width: 3px;
+  height: 8px;
+  background: #b4332a;
+  transform-origin: center top;
+  transform: rotateX(-90deg);
+  left: 40%;
+  top: 62%;
+}
+.banner.b2 { left: 70%; top: 40%; background: #c9a24a; }
+.stub {
+  width: 5px;
+  height: 12px;
+  background: linear-gradient(#5a4c44, #1a1412);
+}
+.side-heaven {
+  background:
+    linear-gradient(90deg, rgba(255,255,255,0.35), transparent 18% 82%, rgba(120,100,70,0.25)),
+    linear-gradient(#fbf7f0, #cfc6b8);
+}
+.side-mortal {
+  background:
+    linear-gradient(90deg, rgba(255,255,255,0.2), transparent 20% 80%, rgba(80,50,20,0.25)),
+    linear-gradient(#f0e0c4, #a88862);
+}
+.side-hell {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 14px, rgba(255, 90, 20, 0.75) 14px 16px),
+    linear-gradient(#3a2824, #100c0e);
+}
+.side-sea { background: linear-gradient(#9fe8f8, #1a6e90); }
 .rays {
   position: absolute;
   inset: -30%;
@@ -2309,11 +2368,13 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 3px;
-  height: 78%;
+  width: 6px;
+  height: 92%;
   transform-origin: top center;
   transform: translateX(-50%) rotate(calc(var(--i) * 60deg));
-  background: linear-gradient(var(--ray), transparent 72%);
+  background: linear-gradient(var(--ray), transparent 70%);
+  filter: blur(0.6px);
+  opacity: 0.95;
   animation: ray-pulse 1.7s ease-in-out infinite;
   animation-delay: calc(var(--i) * 0.12s);
 }
@@ -2370,7 +2431,7 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 22%;
+  bottom: 16%;
   z-index: 6;
   display: flex;
   justify-content: center;
@@ -2379,13 +2440,13 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   pointer-events: none;
 }
 .glass-board .piece {
-  --piece-w: 26px;
-  --piece-h: 34px;
+  --piece-w: 18px;
+  --piece-h: 24px;
   transform: rotateX(-90deg);
   transform-origin: center bottom;
 }
 .glass-board .piece.is-active { transform: rotateX(-90deg) translateY(-2px); }
-.glass-board .token-stack > * { margin-left: -12px; }
+.glass-board .token-stack > * { margin-left: -8px; }
 .cam-hud {
   position: absolute;
   left: 10px;

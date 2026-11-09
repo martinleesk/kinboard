@@ -1,4 +1,4 @@
-const HOME = { x: 0, y: 8, zoom: 1.55, yaw: 28, pitch: 62 };
+const HOME = { x: 0, y: 18, zoom: 1.7, yaw: 16, pitch: 52 };
 
 let cam = { ...HOME };
 let drag = null;

@@ -1,7 +1,7 @@
 import { applyCamera, readCamera } from "./board-cam.js";
+import { dioramaHtml } from "./diorama.js";
 import { HEX_SIZE, axialToPixel, hexDisk } from "./hex-layout.js";
-import { DIR_DEG, HEX_DIRS, SHAPES, exitsAt, worldSeals } from "./paths.js";
-import { sceneryPlan } from "./scenery.js";
+import { HEX_DIRS, SHAPES } from "./paths.js";
 import { REALM_META } from "./table.js";
 
 const GLASS_RADIUS = 6;
@@ -20,76 +20,6 @@ function h(tag, attrs = {}, children = []) {
   return node;
 }
 
-function edgeNodes(dirs, className) {
-  return dirs.map((dir) => h("i", {
-    class: className,
-    style: `--g:${DIR_DEG[dir]}deg`,
-    "data-edge": dir,
-  }));
-}
-
-function heavenScenery(plan) {
-  const clouds = Array.from({ length: plan.clouds }, (_, index) => h("i", {
-    class: "cloud",
-    style: `--i:${index}`,
-  }));
-  const columns = Array.from({ length: plan.columns }, () => h("i", { class: "column" }));
-  return [
-    ...clouds,
-    plan.pool ? h("i", { class: "sky-pool" }) : null,
-    h("span", { class: "temple" }, [
-      h("i", { class: "pediment" }),
-      h("span", { class: "colonnade" }, columns),
-    ]),
-  ];
-}
-
-function mortalScenery(plan) {
-  const roofs = Array.from({ length: plan.roofs }, (_, index) => h("i", {
-    class: "roof",
-    style: `--i:${index}`,
-  }));
-  const trees = Array.from({ length: plan.trees }, (_, index) => h("i", {
-    class: "tree",
-    style: `--i:${index}`,
-  }));
-  return [
-    plan.water ? h("i", { class: "harbor" }) : null,
-    plan.pier ? h("i", { class: "pier" }) : null,
-    h("i", { class: "plaza" }),
-    ...roofs,
-    ...trees,
-  ];
-}
-
-function hellScenery(plan) {
-  const cracks = Array.from({ length: plan.cracks }, (_, index) => h("i", {
-    class: "lava",
-    style: `--i:${index}`,
-  }));
-  const spires = Array.from({ length: plan.spires }, (_, index) => h("i", {
-    class: "spire",
-    style: `--i:${index}`,
-  }));
-  return [
-    ...cracks,
-    ...spires,
-    plan.portal ? h("i", { class: "portal" }) : null,
-  ];
-}
-
-function seaScenery() {
-  return [h("i", { class: "sea-sheet" }), h("i", { class: "sea-foam" })];
-}
-
-function sceneryNodes(cell) {
-  if (cell.terrain === "sea") return seaScenery();
-  const plan = sceneryPlan(cell);
-  if (plan.realm === "heaven") return heavenScenery(plan);
-  if (plan.realm === "hell") return hellScenery(plan);
-  return mortalScenery(plan);
-}
-
 function glowNodes(kind) {
   if (kind !== "event" && kind !== "item" && kind !== "curse") return null;
   return h("span", { class: `rays kind-${kind}`, "data-glow": kind }, [0, 1, 2, 3, 4, 5].map((index) => h("i", {
@@ -98,22 +28,9 @@ function glowNodes(kind) {
 }
 
 export function hexFace(cell, rotation = cell.rotation || 0) {
-  const exits = cell.shape ? exitsAt(cell.shape, 0) : [];
-  const seals = worldSeals({ seals: cell.seals || [] }, 0);
-  const lips = HEX_DIRS.filter((dir) => !exits.includes(dir));
-  return h("span", { class: `hex-top skin-${cell.terrain === "sea" ? "sea" : cell.realm}` }, [
-    ...sceneryNodes(cell),
-    h("span", { class: "grooves", style: `--spin:${rotation}deg` }, [
-      ...edgeNodes(exits, "groove"),
-      ...edgeNodes(lips, "lip"),
-      ...seals.map((seal) => h("i", {
-        class: `seal kind-${seal.kind || "wall"}`,
-        style: `--g:${DIR_DEG[seal.dir]}deg`,
-        "data-seal": seal.kind || "wall",
-        title: seal.kind === "skill" ? "技能開路" : seal.kind === "curse" ? "詛咒開路" : "封邊",
-      }, [seal.kind === "skill" ? "技" : seal.kind === "curse" ? "咒" : "封"])),
-    ]),
-  ]);
+  const node = h("span", { class: `hex-top skin-${cell.terrain === "sea" ? "sea" : cell.realm}` });
+  node.innerHTML = dioramaHtml(cell, rotation);
+  return node;
 }
 
 function prism(cell, rotation, extraClass, tokens) {
