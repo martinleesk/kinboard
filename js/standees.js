@@ -5,7 +5,7 @@ export const SAMPLE_NPC = {
   name: "神諭",
   kind: "npc",
   realm: "mortal",
-  x: 0,
+  x: 1,
   y: 0,
   art: "./assets/pieces/oracle.png",
 };
@@ -18,7 +18,7 @@ export const SAMPLE_MOB = {
   count: 3,
   realm: "hell",
   x: 0,
-  y: 0,
+  y: 1,
 };
 
 export function showcaseStandees() {

@@ -27,12 +27,23 @@ import { pickAction } from "./table-ai.js";
 import { browserStore, loadDossier, saveDossier, updateIdentity } from "./profile.js";
 import {
   applyMapPans,
-  nudgeMapPan,
   onMapPointerDown,
   onMapPointerMove,
   onMapPointerUp,
   resetMapPans,
 } from "./map-pan.js";
+import {
+  applyCamera,
+  nudgePan,
+  nudgeYaw,
+  nudgeZoom,
+  onBoardContextMenu,
+  onBoardPointerDown,
+  onBoardPointerMove,
+  onBoardPointerUp,
+  onBoardWheel,
+  resetCamera,
+} from "./board-cam.js";
 import { render } from "./render.js";
 import { addSteamFriend, inviteSteamFriend, loginSteam } from "./steam.js";
 import {
@@ -53,6 +64,7 @@ import {
   resolveGear,
   rotatePlace,
   rollSpeed,
+  stageBoardReview,
   throwRoll,
   step,
 } from "./table.js";
@@ -329,12 +341,31 @@ function onClick(event) {
     if (steam) app.screen = "hub";
     app.clock = null;
     resetMapPans();
+    resetCamera();
     paint();
     return;
   }
   if (action === "back-select") return apply(returnToSelect(app));
 
   if (app.screen !== "play" || !app.table) return;
+  if (action === "cam-yaw") {
+    nudgeYaw(Number(trigger.dataset.turns) || 45);
+    applyCamera(document.querySelector(".glass-stage"));
+    paint();
+    return;
+  }
+  if (action === "cam-zoom") {
+    nudgeZoom(Number(trigger.dataset.factor) || 1.1);
+    applyCamera(document.querySelector(".glass-stage"));
+    paint();
+    return;
+  }
+  if (action === "cam-reset") {
+    resetCamera();
+    applyCamera(document.querySelector(".glass-stage"));
+    paint();
+    return;
+  }
   if (action === "surrender") {
     const result = requestSurrender(app.table);
     if (result?.ok === false) app.message = result.reason;
@@ -389,22 +420,36 @@ let swallowClick = false;
 
 document.addEventListener("click", onClick);
 document.addEventListener("pointerdown", onMapPointerDown);
+document.addEventListener("pointerdown", onBoardPointerDown);
 document.addEventListener("pointermove", onMapPointerMove);
+document.addEventListener("pointermove", onBoardPointerMove);
 document.addEventListener("pointerup", (event) => {
-  if (onMapPointerUp(event)) swallowClick = true;
+  if (onMapPointerUp(event) || onBoardPointerUp(event)) swallowClick = true;
 });
 document.addEventListener("pointercancel", (event) => {
   onMapPointerUp(event);
+  onBoardPointerUp(event);
 });
+document.addEventListener("wheel", onBoardWheel, { passive: false });
+document.addEventListener("contextmenu", onBoardContextMenu);
 document.addEventListener("keydown", (event) => {
   if (app.screen !== "play" || !app.table) return;
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-  const dx = event.key === "ArrowLeft" ? 56 : event.key === "ArrowRight" ? -56 : 0;
-  const dy = event.key === "ArrowUp" ? 56 : event.key === "ArrowDown" ? -56 : 0;
-  if (!dx && !dy) return;
-  const realm = app.table.seats[app.table.active]?.realm || "heaven";
-  nudgeMapPan(realm, dx, dy);
-  applyMapPans(document.querySelector("#app"));
+  if (event.key === "q" || event.key === "Q") {
+    nudgeYaw(-15);
+  } else if (event.key === "e" || event.key === "E") {
+    nudgeYaw(15);
+  } else if (event.key === "+" || event.key === "=") {
+    nudgeZoom(1.08);
+  } else if (event.key === "-" || event.key === "_") {
+    nudgeZoom(0.92);
+  } else {
+    const dx = event.key === "ArrowLeft" ? -48 : event.key === "ArrowRight" ? 48 : 0;
+    const dy = event.key === "ArrowUp" ? -48 : event.key === "ArrowDown" ? 48 : 0;
+    if (!dx && !dy) return;
+    nudgePan(dx, dy);
+  }
+  applyCamera(document.querySelector(".glass-stage"));
   event.preventDefault();
 });
 document.addEventListener("input", (event) => {
@@ -438,3 +483,15 @@ window.setInterval(() => {
   if (app.clock.left <= 0) expireTurn();
 }, 250);
 paint();
+
+if (location.hash === "#board-review") {
+  app.steam = { name: "審閱", steamid: "local" };
+  app.screen = "play";
+  app.mode = "solo";
+  app.heroId = "heracles";
+  app.heroConfirmed = true;
+  app.table = stageBoardReview();
+  app.settings.turnSeconds = 600;
+  app.clock = { seatId: app.table.seats[0].id, turn: app.table.turn, left: 600000 };
+  paint();
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HEROES } from "../js/heroes.js";
-import { SHAPES, exitsAt, hasExit, pathsConnect } from "../js/paths.js";
+import { HEX_STEP, OPPOSITE, SHAPES, exitsAt, hasExit, pathsConnect, rotationFacing, sealAllows } from "../js/paths.js";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -22,6 +22,7 @@ import {
   endTurn,
   eventThreshold,
   findCell,
+  grantPassage,
   giveItem,
   invokeGear,
   legalMoves,
@@ -32,6 +33,7 @@ import {
   rollSpeed,
   rotatePlace,
   perform,
+  stageBoardReview,
   step,
   throwRoll,
   traitorCount,
@@ -58,14 +60,32 @@ function supply(tiles) {
   };
 }
 
+function startOf(state, realm) {
+  return state.cells.find((cell) => cell.role === "start" && cell.realm === realm);
+}
+
+function frontOf(state, realm) {
+  const start = startOf(state, realm);
+  const seat = state.seats.find((item) => item.realm === realm) || state.seats[0];
+  const dir = exitsAt(start.shape, start.rotation || 0).find((edge) => sealAllows(start, edge, seat));
+  const [dx, dy] = HEX_STEP[dir];
+  return { x: start.x + dx, y: start.y + dy, dir, back: OPPOSITE[dir], start };
+}
+
 function lay(state, realm, x, y, rotation, rng = () => 0.2) {
   const begun = step(state, realm, x, y);
   assert.equal(begun.pending, true);
   assert.equal(state.pendingPlace.rotation, 0);
   assert.equal(findCell(state, realm, x, y), null);
-  const turns = (((rotation % 360) + 360) % 360) / 90;
+  const turns = (((rotation % 360) + 360) % 360) / 60;
   for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
   return confirmPlace(state, rng);
+}
+
+function layFront(state, realm, shape, rng = () => 0.2) {
+  const slot = frontOf(state, realm);
+  const rotation = rotationFacing(shape, slot.back);
+  return { ...lay(state, realm, slot.x, slot.y, rotation, rng), slot, rotation };
 }
 
 test("four to six seats can share a realm, and traitors stay hidden", () => {
@@ -106,6 +126,7 @@ test("the board starts with three realm starts, and gates are drawn", () => {
   assert.ok(state.seats.every((seat) => seat.pawn));
   acting(state, 0, 4);
   assert.equal(step(state, "mortal", 0, 1).ok, false);
+  assert.ok(state.cells.every((cell) => cell.locked));
 
   const drawnFrom = createTable({
     seats: seats(4),
@@ -113,9 +134,9 @@ test("the board starts with three realm starts, and gates are drawn", () => {
     supply: supply({ mortal: [{ role: "gate", gateId: "sky", shape: "straight", symbol: "column" }] }),
   });
   acting(drawnFrom, 0, 4);
-  const drawn = lay(drawnFrom, "mortal", 1, 0, 90, () => 0.2);
+  const drawn = layFront(drawnFrom, "mortal", "straight", () => 0.2);
   assert.equal(drawn.role, "gate");
-  assert.equal(findCell(drawnFrom, "mortal", 1, 0).role, "gate");
+  assert.equal(findCell(drawnFrom, "mortal", drawn.slot.x, drawn.slot.y).role, "gate");
   assert.equal(drawnFrom.cells.filter((cell) => cell.revealed).length, 4);
 });
 
@@ -133,23 +154,25 @@ test("only a placed gate crosses realms, and the sea hook stays shut", () => {
   assert.equal(canCrossSea(state.seats[0]), false);
   assert.equal(canCrossSea({ ship: true }), true);
   assert.equal(step(state, "mortal", 0, 1).ok, false);
-  const opened = lay(state, "mortal", 1, 0, 90, () => 0.2);
+  const opened = layFront(state, "mortal", "straight", () => 0.2);
   assert.equal(opened.ok, true);
-  assert.equal(findCell(state, "mortal", 1, 0).role, "gate");
-  assert.equal(step(state, "heaven", 1, 0).ok, false);
+  assert.equal(findCell(state, "mortal", opened.slot.x, opened.slot.y).role, "gate");
+  const heavenFront = frontOf(state, "heaven");
+  assert.equal(step(state, "heaven", heavenFront.x, heavenFront.y).ok, false);
 
   acting(state, 2, 3);
-  assert.equal(lay(state, "heaven", 1, 0, 90, () => 0.2).ok, true);
+  const heavenGate = layFront(state, "heaven", "straight", () => 0.2);
+  assert.equal(heavenGate.ok, true);
   acting(state, 0, 3);
-  const crossed = step(state, "heaven", 1, 0);
+  const crossed = step(state, "heaven", heavenGate.slot.x, heavenGate.slot.y);
   assert.equal(crossed.ok, true);
   assert.equal(state.seats[0].realm, "heaven");
-  assert.equal(state.seats[0].x, 1);
+  assert.equal(state.seats[0].x, heavenGate.slot.x);
 
   state.seats[0].x = 0;
   state.seats[0].y = 0;
   state.seats[0].speed = 2;
-  assert.equal(step(state, "mortal", 0, 0).ok, false);
+  assert.equal(step(state, "mortal", opened.slot.x, opened.slot.y).ok, false);
   assert.equal(state.seats[0].realm, "heaven");
 
   const blocked = createTable({
@@ -158,10 +181,11 @@ test("only a placed gate crosses realms, and the sea hook stays shut", () => {
     supply: supply({ mortal: [{ terrain: "sea" }] }),
   });
   acting(blocked, 0, 2);
-  assert.equal(step(blocked, "mortal", 1, 0).sea, true);
-  assert.equal(blocked.seats[0].x, 0);
-  assert.equal(findCell(blocked, "mortal", 1, 0).terrain, "sea");
-  assert.equal(step(blocked, "mortal", 1, 0).ok, false);
+  const seaFront = frontOf(blocked, "mortal");
+  assert.equal(step(blocked, "mortal", seaFront.x, seaFront.y).sea, true);
+  assert.equal(blocked.seats[0].x, seaFront.start.x);
+  assert.equal(findCell(blocked, "mortal", seaFront.x, seaFront.y).terrain, "sea");
+  assert.equal(step(blocked, "mortal", seaFront.x, seaFront.y).ok, false);
 });
 
 test("three curses reveal every traitor and open the fight", () => {
@@ -179,7 +203,7 @@ test("three curses reveal every traitor and open the fight", () => {
   assert.equal(state.haunt.revealed, false);
 
   acting(state, 2, 3);
-  assert.equal(lay(state, "heaven", -1, 0, 90, () => 0.1).ok, true);
+  assert.equal(layFront(state, "heaven", "dead", () => 0.1).ok, true);
   assert.equal(TABLE_CARDS[state.lastCard].kind, "curse");
   assert.equal(state.seats[2].curses.length, 1);
   assert.equal(state.seats[2].curses[0], state.lastCard);
@@ -187,12 +211,12 @@ test("three curses reveal every traitor and open the fight", () => {
   assert.equal(state.haunt.revealed, false);
 
   acting(state, 3, 3);
-  assert.equal(lay(state, "hell", 1, 0, 90, () => 0.1).ok, true);
+  assert.equal(layFront(state, "hell", "straight", () => 0.1).ok, true);
   assert.equal(state.omen, 2);
   assert.equal(publicTraitor(state, state.seats[3]), null);
 
   acting(state, 0, 3);
-  assert.equal(lay(state, "mortal", 1, 0, 90, () => 0.1).ok, true);
+  assert.equal(layFront(state, "mortal", "straight", () => 0.1).ok, true);
   assert.equal(state.omen, OMEN_THRESHOLD);
   assert.equal(state.haunt.revealed, true);
   assert.equal(state.phase === "act" || state.phase === "over", true);
@@ -205,7 +229,7 @@ test("an event roll can open the homecoming, and a miss does not", () => {
   const eventSupply = () => supply({ mortal: [{ shape: "dead", symbol: "flame" }] });
   const opened = createTable({ seats: seats(4), rng: () => 0.2, supply: eventSupply() });
   acting(opened, 0, 3);
-  assert.equal(lay(opened, "mortal", 0, -1, 180, () => 0.9).ok, true);
+  assert.equal(layFront(opened, "mortal", "dead", () => 0.9).ok, true);
   assert.equal(opened.phase, "story");
   assert.equal(opened.pendingStory, "odyssey");
   assert.equal(dismissRoll(opened).ok, false);
@@ -220,13 +244,13 @@ test("an event roll can open the homecoming, and a miss does not", () => {
 
   const missed = createTable({ seats: seats(4), rng: () => 0.2, supply: eventSupply() });
   acting(missed, 0, 3);
-  assert.equal(lay(missed, "mortal", 0, -1, 180, () => 0).ok, true);
+  assert.equal(layFront(missed, "mortal", "dead", () => 0).ok, true);
   assert.equal(missed.phase, "act");
   assert.equal(missed.pendingStory, null);
 
   const fight = createTable({ seats: seats(4), rng: () => 0.2, supply: eventSupply() });
   acting(fight, 0, 4);
-  lay(fight, "mortal", 0, -1, 180, () => 0.5);
+  layFront(fight, "mortal", "dead", () => 0.5);
   applyStory(fight, "strait");
   assert.equal(fight.foes[0].name, "海峽巨影");
   fight.seats[0].speed = 1;
@@ -320,9 +344,11 @@ test("the dice screen stays armed until the throw", () => {
     supply: supply({ mortal: [{ shape: "dead", symbol: "column" }] }),
   });
   acting(curse, 0, 5);
-  const begun = step(curse, "mortal", 0, -1);
+  const slot = frontOf(curse, "mortal");
+  const begun = step(curse, "mortal", slot.x, slot.y);
   assert.equal(begun.pending, true);
-  rotatePlace(curse, 2);
+  const turns = rotationFacing("dead", slot.back) / 60;
+  for (let i = 0; i < turns; i += 1) rotatePlace(curse, 1);
   const armed = confirmPlace(curse, () => 0.1, { arm: true });
   assert.equal(armed.armed, true);
   assert.equal(curse.roll.status, "armed");
@@ -345,7 +371,7 @@ test("an item keeps the remaining walk, and an omen card clears it except a spee
     supply: supply({ mortal: [{ shape: "dead", symbol: "olive" }] }),
   });
   acting(item, 0, 4);
-  assert.equal(lay(item, "mortal", 0, -1, 180, () => 0.2).stopped, false);
+  assert.equal(layFront(item, "mortal", "dead", () => 0.2).stopped, false);
   assert.equal(TABLE_CARDS[item.lastCard].kind, "item");
   assert.equal(item.seats[0].speed, 3);
 
@@ -355,8 +381,10 @@ test("an item keeps the remaining walk, and an omen card clears it except a spee
     supply: supply({ mortal: [{ terrain: "sea" }] }),
   });
   acting(sea, 0, 4);
-  assert.equal(step(sea, "mortal", 0, -1).sea, true);
+  const seaFront = frontOf(sea, "mortal");
+  assert.equal(step(sea, "mortal", seaFront.x, seaFront.y).sea, true);
   assert.equal(sea.seats[0].speed, 3);
+  assert.equal(sea.seats[0].x, seaFront.start.x);
 
   const event = createTable({
     seats: seats(4),
@@ -364,7 +392,7 @@ test("an item keeps the remaining walk, and an omen card clears it except a spee
     supply: supply({ mortal: [{ shape: "dead", symbol: "helm" }] }),
   });
   acting(event, 0, 6);
-  const opened = lay(event, "mortal", 0, -1, 180, () => 0.99);
+  const opened = layFront(event, "mortal", "dead", () => 0.99);
   assert.equal(opened.stopped, true);
   assert.equal(TABLE_CARDS[event.lastCard].kind, "event");
   assert.equal(event.seats[0].speed, 1);
@@ -380,7 +408,7 @@ test("an item keeps the remaining walk, and an omen card clears it except a spee
     supply: supply({ mortal: [{ shape: "dead", symbol: "column" }] }),
   });
   acting(curse, 0, 5);
-  assert.equal(lay(curse, "mortal", 0, -1, 180, () => 0.1).stopped, true);
+  assert.equal(layFront(curse, "mortal", "dead", () => 0.1).stopped, true);
   assert.equal(TABLE_CARDS[curse.lastCard].kind, "curse");
   assert.equal(curse.seats[0].speed, 0);
   assert.equal(curse.roll.dice, attributeDiceCount(curse.seats[0], "curse"));
@@ -388,11 +416,11 @@ test("an item keeps the remaining walk, and an omen card clears it except a spee
   assert.equal(curse.roll.title, "詛咒");
 });
 
-test("road shapes rotate in quarter turns and only join path to path", () => {
+test("road shapes rotate in 60 degree steps and only join path to path", () => {
   assert.deepEqual([...exitsAt("straight", 0)].sort(), ["n", "s"]);
-  assert.deepEqual([...exitsAt("straight", 90)].sort(), ["e", "w"]);
-  assert.deepEqual([...exitsAt("corner", 0)].sort(), ["e", "n"]);
-  assert.deepEqual([...exitsAt("fork", 0)].sort(), ["e", "n", "w"]);
+  assert.deepEqual([...exitsAt("straight", 60)].sort(), ["ne", "sw"]);
+  assert.deepEqual([...exitsAt("corner", 0)].sort(), ["n", "ne"]);
+  assert.deepEqual([...exitsAt("fork", 0)].sort(), ["n", "ne", "nw"]);
   assert.deepEqual(exitsAt("dead", 0), ["n"]);
   assert.deepEqual(exitsAt("dead", 180), ["s"]);
   assert.equal(exitsAt("cross", 0).length, 4);
@@ -404,24 +432,30 @@ test("road shapes rotate in quarter turns and only join path to path", () => {
     rng: () => 0.3,
     supply: supply({ mortal: [{ shape: "dead", symbol: "olive" }] }),
   });
-  const start = findCell(state, "mortal", 0, 0);
+  const start = startOf(state, "mortal");
   assert.equal(start.shape, "fork");
-  assert.equal(hasExit(start, "n"), true);
-  assert.equal(hasExit(start, "s"), false);
+  assert.equal(start.locked, true);
+  assert.equal(hasExit(start, "s"), true);
+  assert.equal(hasExit(start, "n"), false);
   acting(state, 0, 4);
-  assert.equal(step(state, "mortal", 0, -1).pending, true);
+  const slot = frontOf(state, "mortal");
+  assert.equal(step(state, "mortal", slot.x, slot.y).pending, true);
+  const need = rotationFacing("dead", slot.back);
+  if (state.pendingPlace.rotation === need) rotatePlace(state, 1);
   assert.equal(confirmPlace(state, () => 0).ok, false);
-  assert.equal(findCell(state, "mortal", 0, -1), null);
-  assert.equal(state.seats[0].y, 0);
-  rotatePlace(state, 2);
+  assert.equal(findCell(state, "mortal", slot.x, slot.y), null);
+  assert.equal(state.seats[0].x, start.x);
+  const turns = ((need - state.pendingPlace.rotation + 360) % 360) / 60;
+  for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
   assert.equal(confirmPlace(state, () => 0).ok, true);
-  const tile = findCell(state, "mortal", 0, -1);
+  const tile = findCell(state, "mortal", slot.x, slot.y);
   assert.equal(tile.shape, "dead");
-  assert.equal(tile.rotation, 180);
-  assert.equal(pathsConnect(start, tile), true);
-  assert.equal(hasExit(tile, "n"), false);
-  assert.equal(step(state, "mortal", 0, 0).ok, true);
-  assert.equal(state.seats[0].y, 0);
+  assert.equal(tile.rotation, need);
+  assert.equal(pathsConnect(start, tile, state.seats[0]), true);
+  assert.equal(hasExit(tile, slot.dir), false);
+  assert.equal(step(state, "mortal", start.x, start.y).ok, true);
+  assert.equal(state.seats[0].x, start.x);
+  assert.equal(state.seats[0].y, start.y);
 });
 
 test("a traitor already on heaven start does not win when haunt begins", () => {
@@ -437,7 +471,7 @@ test("a traitor already on heaven start does not win when haunt begins", () => {
   assert.equal(zeus.realm, "heaven");
   state.omen = OMEN_THRESHOLD - 1;
   acting(state, 0, 3);
-  assert.equal(lay(state, "mortal", 1, 0, 90, () => 0.1).ok, true);
+  assert.equal(layFront(state, "mortal", "straight", () => 0.1).ok, true);
   assert.equal(state.haunt.revealed, true);
   assert.equal(state.winner, null);
   assert.equal(state.haunt.pause, true);
@@ -449,19 +483,20 @@ test("a traitor already on heaven start does not win when haunt begins", () => {
   assert.equal(continueHaunt(state).ok, true);
   assert.equal(state.haunt.pause, false);
 
+  const slot = frontOf(state, "heaven");
   state.cells.push({
     realm: "heaven",
-    x: 1,
-    y: 0,
+    x: slot.x,
+    y: slot.y,
     role: "explore",
     terrain: "land",
     symbol: "laurel",
     shape: "straight",
-    rotation: 90,
+    rotation: rotationFacing("straight", slot.back),
     revealed: true,
   });
   acting(state, state.seats.indexOf(zeus), 2);
-  assert.equal(step(state, "heaven", 1, 0).ok, true);
+  assert.equal(step(state, "heaven", slot.x, slot.y).ok, true);
   assert.equal(state.winner, null);
   assert.equal(step(state, "heaven", 0, 0).ok, true);
   assert.equal(state.winner, "traitor");
@@ -471,9 +506,10 @@ test("a traitor already on heaven start does not win when haunt begins", () => {
 test("armor soaks a hit before divine aegis is spent", () => {
   const state = createTable({ seats: seats(4), rng: () => 0 });
   const zeus = state.seats.find((seat) => seat.heroId === "zeus");
+  const home = startOf(state, "mortal");
   zeus.realm = "mortal";
-  zeus.x = 0;
-  zeus.y = 0;
+  zeus.x = home.x;
+  zeus.y = home.y;
   zeus.guard = 2;
   zeus.aegis = true;
   zeus.hp = 6;
@@ -495,29 +531,19 @@ test("armor soaks a hit before divine aegis is spent", () => {
 
 test("attack targets follow roads and remaining speed", () => {
   const state = createTable({ seats: seats(4), rng: () => 0 });
-  state.cells.push({
-    realm: "mortal",
-    x: 1,
-    y: 0,
-    role: "explore",
-    terrain: "land",
-    symbol: "olive",
-    shape: "dead",
-    rotation: 90,
-    revealed: true,
-  });
+  const home = startOf(state, "mortal");
   const foe = state.seats[1];
   foe.realm = "mortal";
-  foe.x = 1;
-  foe.y = 0;
+  foe.x = 4;
+  foe.y = 4;
   foe.traitor = true;
   state.seats[0].traitor = false;
   state.haunt.revealed = true;
   state.haunt.pause = false;
   acting(state, 0, 2);
   assert.equal(legalMoves(state).some((move) => move.type === "attack"), false);
-  foe.x = 0;
-  foe.y = 0;
+  foe.x = home.x;
+  foe.y = home.y;
   assert.equal(legalMoves(state).some((move) => move.type === "attack" && move.targetId === foe.id), true);
   state.seats[0].speed = 0;
   assert.equal(legalMoves(state).some((move) => move.type === "attack"), false);
@@ -530,14 +556,15 @@ test("a defeated seat cannot confirm a pending tile", () => {
     supply: supply({ mortal: [{ shape: "dead", symbol: "olive" }] }),
   });
   acting(state, 0, 4);
-  assert.equal(beginPlace(state, "mortal", 0, -1).ok, true);
+  const slot = frontOf(state, "mortal");
+  assert.equal(beginPlace(state, "mortal", slot.x, slot.y).ok, true);
   state.seats[0].defeated = true;
   state.seats[0].hp = 0;
-  rotatePlace(state, 2);
+  rotatePlace(state, 1);
   const placed = confirmPlace(state, () => 0.2);
   assert.equal(placed.ok, false);
-  assert.equal(state.seats[0].y, 0);
-  assert.equal(findCell(state, "mortal", 0, -1), null);
+  assert.equal(state.seats[0].y, slot.start.y);
+  assert.equal(findCell(state, "mortal", slot.x, slot.y), null);
   assert.equal(endTurn(state).ok, true);
   assert.equal(state.pendingPlace, null);
 });
@@ -549,7 +576,7 @@ test("fog's speed bonus is a real step after the walk is cleared", () => {
     supply: supply({ mortal: [{ shape: "dead", symbol: "trident" }] }),
   });
   acting(state, 0, 4);
-  const opened = lay(state, "mortal", 0, -1, 180, () => 0.99);
+  const opened = layFront(state, "mortal", "dead", () => 0.99);
   assert.equal(opened.stopped, true);
   assert.equal(TABLE_CARDS[state.lastCard].id, "fog");
   assert.equal(state.seats[0].speed, 1);
@@ -562,11 +589,11 @@ test("ai crosses a linked gate once, then stops bouncing", () => {
     rng: () => 0,
     supply: supply({ heaven: [], mortal: [], hell: [] }),
   });
-  for (const realm of ["mortal", "heaven"]) {
+  for (const [realm, x, y] of [["mortal", 3, 2], ["heaven", 4, -1]]) {
     state.cells.push({
       realm,
-      x: 1,
-      y: 0,
+      x,
+      y,
       role: "gate",
       gateId: "sky",
       terrain: "land",
@@ -580,8 +607,8 @@ test("ai crosses a linked gate once, then stops bouncing", () => {
   for (const other of state.seats) other.traitor = false;
   state.seats.find((other) => other.heroId === "zeus").traitor = true;
   seat.realm = "mortal";
-  seat.x = 1;
-  seat.y = 0;
+  seat.x = 3;
+  seat.y = 2;
   state.haunt.revealed = true;
   state.haunt.pause = false;
   acting(state, 0, 4);
@@ -596,8 +623,8 @@ test("ai crosses a linked gate once, then stops bouncing", () => {
   const traitor = state.seats[3];
   traitor.traitor = true;
   traitor.realm = "mortal";
-  traitor.x = 1;
-  traitor.y = 0;
+  traitor.x = 3;
+  traitor.y = 2;
   traitor.cameFromRealm = null;
   traitor.gateCrosses = 0;
   acting(state, 3, 3);
@@ -618,7 +645,7 @@ test("a skipped haunt pause does not freeze the next ai turn", () => {
   });
   state.omen = OMEN_THRESHOLD - 1;
   acting(state, 0, 4);
-  assert.equal(lay(state, "mortal", 1, 0, 90, () => 0.1).ok, true);
+  assert.equal(layFront(state, "mortal", "straight", () => 0.1).ok, true);
   dismissRoll(state);
   assert.equal(state.haunt.pause, true);
   assert.equal(endTurn(state).ok, false);
@@ -669,4 +696,54 @@ test("one weapon and one armor, curses stack, surrender needs a majority", () =>
   const later = requestSurrender(state);
   assert.equal(later.passed, true);
   assert.equal(state.phase, "over");
+});
+
+test("seated realms lock one start each, and seals block interleaved roads", () => {
+  const state = createTable({ seats: seats(4), rng: () => 0 });
+  assert.equal(state.cells.length, 3);
+  const heaven = startOf(state, "heaven");
+  const hell = startOf(state, "hell");
+  const mortal = startOf(state, "mortal");
+  assert.equal(pathsConnect(heaven, hell, state.seats[2]), false);
+  assert.equal(pathsConnect(heaven, mortal, state.seats[2]), false);
+  acting(state, 2, 3);
+  assert.equal(legalMoves(state).some((move) => move.x === hell.x && move.y === hell.y), false);
+  assert.equal(grantPassage(state.seats[2], "break-wall").ok, true);
+  assert.equal(pathsConnect(heaven, hell, state.seats[2]), true);
+  assert.equal(step(state, "hell", hell.x, hell.y).ok, true);
+  assert.equal(state.seats[2].realm, "hell");
+
+  const onlyMortal = createTable({
+    seats: [0, 1, 2, 3].map(() => ({ control: "human", heroId: "heracles" })),
+    rng: () => 0,
+  });
+  assert.equal(onlyMortal.cells.length, 1);
+  assert.equal(onlyMortal.cells[0].realm, "mortal");
+  assert.equal(onlyMortal.cells[0].locked, true);
+});
+
+test("ai does not spend steps on a sealed neighbor", () => {
+  const state = createTable({
+    seats: seats(4, "ai"),
+    rng: () => 0,
+    supply: supply({ heaven: [], mortal: [], hell: [] }),
+  });
+  const zeus = state.seats.find((seat) => seat.heroId === "zeus");
+  acting(state, state.seats.indexOf(zeus), 4);
+  assert.equal(legalMoves(state, zeus).length, 0);
+  assert.equal(pickAction(state, zeus).type, "end");
+  grantPassage(zeus, "unseal");
+  const opened = legalMoves(state, zeus);
+  const mortal = startOf(state, "mortal");
+  assert.equal(opened.some((move) => move.x === mortal.x && move.y === mortal.y && move.type === "move"), true);
+});
+
+test("a review board shows item and curse glow, a dead end, and a 60 degree rotate", () => {
+  const state = stageBoardReview();
+  assert.equal(state.cells.some((cell) => cell.glow === "item"), true);
+  assert.equal(state.cells.some((cell) => cell.glow === "curse"), true);
+  const dead = state.cells.find((cell) => cell.shape === "dead");
+  assert.equal(exitsAt(dead.shape, dead.rotation).length, 1);
+  assert.equal(state.pendingPlace.rotation, 60);
+  assert.equal(state.cells.filter((cell) => cell.role === "start" && cell.locked).length, 3);
 });
