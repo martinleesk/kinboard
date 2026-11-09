@@ -1029,6 +1029,8 @@ def triangle_count(mesh) -> int:
 
 def main():
     import sys
+    print("Procedural hero meshes are retired. Runtime meshes come from tools/import-fal-heroes.py.", file=sys.stderr)
+    sys.exit(0)
     OUT.mkdir(parents=True, exist_ok=True)
     debug = Path("/tmp/hero-debug")
     debug.mkdir(parents=True, exist_ok=True)

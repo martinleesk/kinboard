@@ -26,51 +26,19 @@ function triangles(json) {
   return count;
 }
 
-function accessorFloats(file, json, accessorIndex) {
-  const buf = fs.readFileSync(file);
-  const jsonLength = buf.readUInt32LE(12);
-  const accessor = json.accessors[accessorIndex];
-  const view = json.bufferViews[accessor.bufferView];
-  const start = (view.byteOffset || 0) + (accessor.byteOffset || 0);
-  const stride = view.byteStride || { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[accessor.type] * 4;
-  const width = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[accessor.type];
-  const out = [];
-  for (let i = 0; i < accessor.count; i += 1) {
-    const row = [];
-    for (let c = 0; c < width; c += 1) row.push(buf.readFloatLE(20 + jsonLength + 8 + start + i * stride + c * 4));
-    out.push(row);
-  }
-  return out;
-}
-
-test("showcase texture is upright: the head samples the top of the key art", () => {
+test("fal heroes stand upright with their feet on the ground", () => {
   for (const hero of HEROES) {
-    const file = path.join(root, hero.mesh.replace(/^\.\//, "").split("?")[0]);
     const json = readGlb(hero.mesh);
-    const prim = json.meshes[0].primitives[0];
-    const position = accessorFloats(file, json, prim.attributes.POSITION);
-    const uv = accessorFloats(file, json, prim.attributes.TEXCOORD_0);
-    const ys = position.map((row) => row[1]).sort((a, b) => a - b);
-    const low = ys[Math.floor(ys.length * 0.08)];
-    const high = ys[Math.floor(ys.length * 0.92)];
-    const mean = (pick) => {
-      let total = 0;
-      let count = 0;
-      for (let i = 0; i < position.length; i += 1) {
-        if (!pick(position[i][1])) continue;
-        total += uv[i][1];
-        count += 1;
-      }
-      return total / count;
-    };
-    const headV = mean((y) => y >= high);
-    const footV = mean((y) => y <= low);
-    // glTF v = 0 is the top of the image, where the head is painted.
-    // Hades' cloak does not reach the last row of the plate, so the feet sit
-    // nearer 0.76 than 1. A flipped plate would put the head near 1.
-    assert.ok(headV < 0.2, `${hero.id} head v ${headV} should sit on the top of the texture`);
-    assert.ok(footV > 0.65, `${hero.id} feet v ${footV} should sit on the lower texture`);
-    assert.ok(footV - headV > 0.55, `${hero.id} texture runs head-to-feet, not inverted`);
+    const position = json.accessors[json.meshes[0].primitives[0].attributes.POSITION];
+    const [minX, minY, minZ] = position.min;
+    const [maxX, maxY, maxZ] = position.max;
+    const height = maxY - minY;
+    assert.ok(minY > -0.05 && minY < 0.08, `${hero.id} feet at ${minY}`);
+    assert.ok(height > 1.6, `${hero.id} height ${height}`);
+    assert.ok(maxY > minY && height > (maxZ - minZ) * 0.5, `${hero.id} long axis is up`);
+    assert.ok(json.materials?.[0]?.pbrMetallicRoughness?.baseColorTexture, `${hero.id} keeps the painted texture`);
+    const source = json.asset?.extras?.source || "";
+    assert.match(source, /fal\.media/, `${hero.id} source`);
   }
 });
 
@@ -81,8 +49,9 @@ test("four heroes ship showcase and board glTF meshes with idle and walk", () =>
       const url = heroMeshUrl(hero, mode);
       assert.match(url, mode === "board" ? /\.board\.glb(\?.*)?$/ : /\/[a-z]+\.glb(\?.*)?$/);
       const json = readGlb(url);
-      assert.equal(json.meshes?.length, 1, `${hero.id} ${mode} one enclosed mesh`);
-      assert.ok(json.meshes[0].primitives.length >= 2, `${hero.id} ${mode} front and back`);
+      assert.equal(json.meshes?.length, 1, `${hero.id} ${mode} one fal mesh`);
+      const prim = json.meshes[0].primitives[0];
+      assert.ok(prim.attributes.POSITION !== undefined && prim.attributes.JOINTS_0 !== undefined && prim.attributes.WEIGHTS_0 !== undefined, `${hero.id} ${mode} skinned`);
       assert.ok(json.skins?.length === 1, `${hero.id} ${mode} skin`);
       const position = json.accessors[json.meshes[0].primitives[0].attributes.POSITION];
       const depth = position.max[2] - position.min[2];

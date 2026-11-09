@@ -13,9 +13,9 @@ export const STAT_AXES = [
 
 /**
  * One illustrated hero for each bloodline. Passives stay on the race.
- * `mesh` / `meshBoard` are glTF binaries from `python3 tools/build-heroes.py`
- * (showcase, then the coarser board LOD). `boardYaw` is a slight 3/4 turn so
- * the statue's thickness reads on a 112px tile without hiding the likeness.
+ * `mesh` / `meshBoard` are the fal Hunyuan GLBs from `assets/heroes/fal/`,
+ * rigged with idle and walk by `python3 tools/import-fal-heroes.py`.
+ * `boardYaw` is a slight 3/4 turn so the stride reads on a 112px tile.
  */
 export const HEROES = [
   {
@@ -116,7 +116,6 @@ export function passiveForHero(hero) {
 export function heroMeshUrl(hero, mode = "showcase") {
   if (!hero) return "";
   const url = mode === "board" ? (hero.meshBoard || hero.mesh || "") : (hero.mesh || "");
-  // The painted plate was rewritten in place. A query keeps a cached glb from
-  // painting the old, upside-down key art.
-  return url ? `${url}?v=upright` : "";
+  // Bust the browser cache whenever the painted mesh is replaced in place.
+  return url ? `${url}?v=fal` : "";
 }

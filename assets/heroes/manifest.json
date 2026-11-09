@@ -1,5 +1,6 @@
 {
   "format": "glb",
+  "generator": "kinboard-fal-import",
   "clips": [
     "idle",
     "walk"
@@ -8,58 +9,58 @@
     {
       "id": "heracles",
       "level": "showcase",
-      "bytes": 3171740,
-      "triangles": 62028,
-      "height": 1.894
+      "bytes": 6587740,
+      "triangles": 89999,
+      "source": "https://v3b.fal.media/files/b/0ab1c664/PAVr0UT8zQsnHhJhxW473_model.glb"
     },
     {
       "id": "heracles",
       "level": "board",
-      "bytes": 878188,
-      "triangles": 15020,
-      "height": 1.916
+      "bytes": 1857304,
+      "triangles": 20000,
+      "source": "https://v3b.fal.media/files/b/0ab1c664/PAVr0UT8zQsnHhJhxW473_model.glb"
     },
     {
       "id": "perseus",
       "level": "showcase",
-      "bytes": 2757276,
-      "triangles": 53182,
-      "height": 1.962
+      "bytes": 6429632,
+      "triangles": 89999,
+      "source": "https://v3b.fal.media/files/b/0ab1c67f/33ybCmKUYsnQp_HbD4cG4_model.glb"
     },
     {
       "id": "perseus",
       "level": "board",
-      "bytes": 763684,
-      "triangles": 12668,
-      "height": 1.983
+      "bytes": 1898988,
+      "triangles": 19999,
+      "source": "https://v3b.fal.media/files/b/0ab1c67f/33ybCmKUYsnQp_HbD4cG4_model.glb"
     },
     {
       "id": "zeus",
       "level": "showcase",
-      "bytes": 3309056,
-      "triangles": 62416,
-      "height": 1.907
+      "bytes": 6360236,
+      "triangles": 90000,
+      "source": "https://v3b.fal.media/files/b/0ab1c684/zdCU7EBVdxFeePz_2LBHo_model.glb"
     },
     {
       "id": "zeus",
       "level": "board",
-      "bytes": 928596,
-      "triangles": 14784,
-      "height": 1.915
+      "bytes": 1900108,
+      "triangles": 20000,
+      "source": "https://v3b.fal.media/files/b/0ab1c684/zdCU7EBVdxFeePz_2LBHo_model.glb"
     },
     {
       "id": "hades",
       "level": "showcase",
-      "bytes": 3026416,
-      "triangles": 61216,
-      "height": 1.963
+      "bytes": 5530768,
+      "triangles": 90000,
+      "source": "https://v3b.fal.media/files/b/0ab1c681/8ocjKB0o1LFw1iuuTMTe2_model.glb"
     },
     {
       "id": "hades",
       "level": "board",
-      "bytes": 848052,
-      "triangles": 15508,
-      "height": 2.02
+      "bytes": 1605316,
+      "triangles": 20000,
+      "source": "https://v3b.fal.media/files/b/0ab1c681/8ocjKB0o1LFw1iuuTMTe2_model.glb"
     }
   ]
 }
