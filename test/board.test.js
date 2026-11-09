@@ -8,15 +8,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SCENERY_GLB } from "../js/scenery-stage.js";
 
-test("a glass disk is a hex and north sits above the origin", () => {
+test("a wire net is a square grid and north sits above the origin", () => {
   assert.equal(hexDisk(0).length, 1);
-  assert.equal(hexDisk(1).length, 7);
-  assert.equal(hexDisk(2).length, 19);
+  assert.equal(hexDisk(1).length, 9);
+  assert.equal(hexDisk(2).length, 25);
   const north = axialToPixel(0, -1);
   const origin = axialToPixel(0, 0);
   assert.ok(north.y < origin.y);
-  assert.equal(hexDistance({ x: 0, y: 0 }, { x: 1, y: -1 }), 1);
+  assert.equal(hexDistance({ x: 0, y: 0 }, { x: 1, y: 0 }), 1);
   assert.equal(hexDistance({ x: 0, y: 0 }, { x: 2, y: 0 }), 2);
+  assert.equal(hexDistance({ x: 0, y: 0 }, { x: 1, y: -1 }), 2);
 });
 
 test("mini scenery follows the realm and varies by hex", () => {

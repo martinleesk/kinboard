@@ -1,29 +1,27 @@
-/** Hex road mouths. Rotation is clockwise in 60° steps. North is the flat top before spinning. */
-export const HEX_TURN = 60;
+/** Square road mouths. Rotation is clockwise in 90° steps so a slab stays square. */
+export const HEX_TURN = 90;
 
-export const HEX_DIRS = ["n", "ne", "se", "s", "sw", "nw"];
+export const HEX_DIRS = ["n", "e", "s", "w"];
 
 export const HEX_STEP = {
   n: [0, -1],
-  ne: [1, -1],
-  se: [1, 0],
+  e: [1, 0],
   s: [0, 1],
-  sw: [-1, 1],
-  nw: [-1, 0],
+  w: [-1, 0],
 };
 
-/** Screen angle of each flat edge, 0° pointing screen-right, clockwise positive in CSS. */
-export const DIR_DEG = { n: -90, ne: -30, se: 30, s: 90, sw: 150, nw: 210 };
+/** Screen angle of each edge, 0° pointing screen-right, clockwise positive in CSS. */
+export const DIR_DEG = { n: -90, e: 0, s: 90, w: 180 };
 
 export const SHAPES = {
   straight: { id: "straight", name: "直行", exits: ["n", "s"] },
-  corner: { id: "corner", name: "轉彎", exits: ["n", "ne"] },
-  fork: { id: "fork", name: "分叉", exits: ["nw", "n", "ne"] },
+  corner: { id: "corner", name: "轉彎", exits: ["n", "e"] },
+  fork: { id: "fork", name: "分叉", exits: ["w", "n", "e"] },
   dead: { id: "dead", name: "掘頭", exits: ["n"] },
-  cross: { id: "cross", name: "十字", exits: ["n", "ne", "s", "sw"] },
+  cross: { id: "cross", name: "十字", exits: ["n", "e", "s", "w"] },
 };
 
-export const OPPOSITE = { n: "s", s: "n", ne: "sw", sw: "ne", se: "nw", nw: "se" };
+export const OPPOSITE = { n: "s", s: "n", e: "w", w: "e" };
 
 export function normalizeRotation(rotation) {
   return ((rotation % 360) + 360) % 360;

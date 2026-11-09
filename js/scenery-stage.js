@@ -155,37 +155,6 @@ function stripCenterFigure(root) {
   });
 }
 
-function bindHexMask(material) {
-  const pivotInverse = new THREE.Matrix4();
-  const spinInverse = new THREE.Matrix4();
-  material.userData.pivotInverse = pivotInverse;
-  material.userData.spinInverse = spinInverse;
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.pivotInverse = { value: pivotInverse };
-    shader.uniforms.spinInverse = { value: spinInverse };
-    shader.uniforms.hexApothem = { value: (HEX_SIZE * Math.sqrt(3)) / 2 };
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform mat4 pivotInverse;\nuniform mat4 spinInverse;\nvarying vec2 vPivot;")
-      .replace(
-        "#include <project_vertex>",
-        `#include <project_vertex>
-         vPivot = (spinInverse * pivotInverse * modelMatrix * vec4(transformed, 1.0)).xy;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vPivot;\nuniform float hexApothem;")
-      .replace(
-        "#include <clipping_planes_fragment>",
-        `#include <clipping_planes_fragment>
-         {
-           vec2 q = abs(vPivot);
-           float dist = max(q.y, q.x * 0.8660254 + q.y * 0.5);
-           if (dist > hexApothem + 0.4) discard;
-         }`,
-      );
-  };
-  material.needsUpdate = true;
-}
-
 function fitTemplate(root) {
   stripCenterFigure(root);
   root.rotation.x = Math.PI / 2;
@@ -200,15 +169,14 @@ function fitTemplate(root) {
   const spanY = Math.max(size.y, 0.001);
   const fitted = new THREE.Group();
   fitted.add(root);
-  const cover = Math.max((HEX_SIZE * 2) / spanX, (HEX_SIZE * Math.sqrt(3)) / spanY) * 1.08;
-  fitted.scale.setScalar(cover);
+  const span = Math.max(spanX, spanY);
+  fitted.scale.setScalar((HEX_SIZE * 0.92) / span);
   root.traverse((obj) => {
     if (!obj.isMesh) return;
     const src = Array.isArray(obj.material) ? obj.material[0] : obj.material;
     const material = src.clone();
     material.roughness = Math.min(src.roughness ?? 0.55, 0.62);
     material.envMapIntensity = 0.4;
-    bindHexMask(material);
     obj.material = material;
     obj.frustumCulled = false;
   });
@@ -296,19 +264,6 @@ function placeBoard(stage) {
   board.matrixWorldNeedsUpdate = true;
 }
 
-function hexPrism(realm) {
-  const color = realm === "hell" ? 0x2a1612 : realm === "heaven" ? 0xd9d3c6 : 0x8d7356;
-  const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(HEX_SIZE * 0.98, HEX_SIZE * 0.98, 28, 6),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.02 }),
-  );
-  mesh.rotation.x = Math.PI / 2;
-  mesh.rotation.y = Math.PI / 2;
-  mesh.position.z = -18;
-  mesh.frustumCulled = false;
-  return mesh;
-}
-
 function syncCells(cells) {
   board.clear();
   for (const cell of cells) {
@@ -316,30 +271,9 @@ function syncCells(cells) {
     if (!template || cell.terrain === "sea") continue;
     const { x, y } = axialToPixel(cell.x, cell.y, HEX_SIZE);
     const pivot = new THREE.Group();
-    pivot.userData.hexPivot = true;
-    pivot.position.set(x, -y, 10);
-    pivot.add(hexPrism(cell.realm));
-    const spinner = new THREE.Group();
-    spinner.userData.hexSpin = true;
-    spinner.rotation.z = -THREE.MathUtils.degToRad(cell.rotation || 0);
-    const model = template.clone(true);
-    spinner.add(model);
-    pivot.add(spinner);
-    model.traverse((obj) => {
-      if (!obj.isMesh) return;
-      obj.onBeforeRender = () => {
-        let node = obj.parent;
-        while (node && !node.userData.hexPivot) node = node.parent;
-        const inverse = obj.material?.userData?.pivotInverse;
-        const spin = obj.material?.userData?.spinInverse;
-        if (!node || !inverse || !spin) return;
-        node.updateWorldMatrix(true, false);
-        inverse.copy(node.matrixWorld).invert();
-        let rotor = obj.parent;
-        while (rotor && !rotor.userData.hexSpin) rotor = rotor.parent;
-        if (rotor) spin.copy(rotor.matrix).invert();
-      };
-    });
+    pivot.position.set(x, -y, 8);
+    pivot.rotation.z = -THREE.MathUtils.degToRad(cell.rotation || 0);
+    pivot.add(template.clone(true));
     board.add(pivot);
   }
 }

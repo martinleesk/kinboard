@@ -1,29 +1,18 @@
-/** Flat-top axial layout. North is the top flat; size is center-to-vertex. */
-export const HEX_SIZE = 62;
+/** Square grid. North is -y. `size` is the pitch from cell center to cell center. */
+export const HEX_SIZE = 128;
 
 export function axialToPixel(q, r, size = HEX_SIZE) {
-  const dist = Math.sqrt(3) * size;
-  const seX = dist * Math.sqrt(3) / 2;
-  const seY = dist / 2;
-  return {
-    x: q * seX,
-    y: q * seY + r * dist,
-  };
+  return { x: q * size, y: r * size };
 }
 
 export function hexDisk(radius) {
   const cells = [];
-  for (let q = -radius; q <= radius; q += 1) {
-    for (let r = -radius; r <= radius; r += 1) {
-      const s = -q - r;
-      if (Math.max(Math.abs(q), Math.abs(r), Math.abs(s)) <= radius) cells.push({ x: q, y: r });
-    }
+  for (let y = -radius; y <= radius; y += 1) {
+    for (let x = -radius; x <= radius; x += 1) cells.push({ x, y });
   }
   return cells;
 }
 
 export function hexDistance(a, b) {
-  const dq = a.x - b.x;
-  const dr = a.y - b.y;
-  return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }

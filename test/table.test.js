@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HEROES } from "../js/heroes.js";
-import { HEX_STEP, OPPOSITE, SHAPES, exitsAt, hasExit, pathsConnect, rotationFacing, sealAllows } from "../js/paths.js";
+import { HEX_STEP, HEX_TURN, OPPOSITE, SHAPES, exitsAt, hasExit, pathsConnect, rotationFacing, sealAllows } from "../js/paths.js";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -77,7 +77,7 @@ function lay(state, realm, x, y, rotation, rng = () => 0.2) {
   assert.equal(begun.pending, true);
   assert.equal(state.pendingPlace.rotation, 0);
   assert.equal(findCell(state, realm, x, y), null);
-  const turns = (((rotation % 360) + 360) % 360) / 60;
+  const turns = (((rotation % 360) + 360) % 360) / HEX_TURN;
   for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
   return confirmPlace(state, rng);
 }
@@ -347,7 +347,7 @@ test("the dice screen stays armed until the throw", () => {
   const slot = frontOf(curse, "mortal");
   const begun = step(curse, "mortal", slot.x, slot.y);
   assert.equal(begun.pending, true);
-  const turns = rotationFacing("dead", slot.back) / 60;
+  const turns = rotationFacing("dead", slot.back) / HEX_TURN;
   for (let i = 0; i < turns; i += 1) rotatePlace(curse, 1);
   const armed = confirmPlace(curse, () => 0.1, { arm: true });
   assert.equal(armed.armed, true);
@@ -416,11 +416,11 @@ test("an item keeps the remaining walk, and an omen card clears it except a spee
   assert.equal(curse.roll.title, "詛咒");
 });
 
-test("road shapes rotate in 60 degree steps and only join path to path", () => {
+test("road shapes rotate in 90 degree steps and only join path to path", () => {
   assert.deepEqual([...exitsAt("straight", 0)].sort(), ["n", "s"]);
-  assert.deepEqual([...exitsAt("straight", 60)].sort(), ["ne", "sw"]);
-  assert.deepEqual([...exitsAt("corner", 0)].sort(), ["n", "ne"]);
-  assert.deepEqual([...exitsAt("fork", 0)].sort(), ["n", "ne", "nw"]);
+  assert.deepEqual([...exitsAt("straight", 90)].sort(), ["e", "w"]);
+  assert.deepEqual([...exitsAt("corner", 0)].sort(), ["e", "n"]);
+  assert.deepEqual([...exitsAt("fork", 0)].sort(), ["e", "n", "w"]);
   assert.deepEqual(exitsAt("dead", 0), ["n"]);
   assert.deepEqual(exitsAt("dead", 180), ["s"]);
   assert.equal(exitsAt("cross", 0).length, 4);
@@ -445,7 +445,7 @@ test("road shapes rotate in 60 degree steps and only join path to path", () => {
   assert.equal(confirmPlace(state, () => 0).ok, false);
   assert.equal(findCell(state, "mortal", slot.x, slot.y), null);
   assert.equal(state.seats[0].x, start.x);
-  const turns = ((need - state.pendingPlace.rotation + 360) % 360) / 60;
+  const turns = ((need - state.pendingPlace.rotation + 360) % 360) / HEX_TURN;
   for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
   assert.equal(confirmPlace(state, () => 0).ok, true);
   const tile = findCell(state, "mortal", slot.x, slot.y);
@@ -738,12 +738,12 @@ test("ai does not spend steps on a sealed neighbor", () => {
   assert.equal(opened.some((move) => move.x === mortal.x && move.y === mortal.y && move.type === "move"), true);
 });
 
-test("a review board shows item and curse glow, a dead end, and a 60 degree rotate", () => {
+test("a review board shows item and curse glow, a dead end, and a 90 degree rotate", () => {
   const state = stageBoardReview();
   assert.equal(state.cells.some((cell) => cell.glow === "item"), true);
   assert.equal(state.cells.some((cell) => cell.glow === "curse"), true);
   const dead = state.cells.find((cell) => cell.shape === "dead");
   assert.equal(exitsAt(dead.shape, dead.rotation).length, 1);
-  assert.equal(state.pendingPlace.rotation, 60);
+  assert.equal(state.pendingPlace.rotation, 90);
   assert.equal(state.cells.filter((cell) => cell.role === "start" && cell.locked).length, 3);
 });

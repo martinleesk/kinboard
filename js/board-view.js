@@ -1,7 +1,7 @@
 import { applyCamera, readCamera } from "./board-cam.js";
 import { dioramaHtml } from "./diorama.js";
 import { HEX_SIZE, axialToPixel, hexDisk } from "./hex-layout.js";
-import { DIR_DEG, HEX_DIRS, SHAPES, worldSeals } from "./paths.js";
+import { DIR_DEG, SHAPES, worldSeals } from "./paths.js";
 import { mountScenery, refreshScenery } from "./scenery-stage.js";
 import { REALM_META } from "./table.js";
 
@@ -43,12 +43,8 @@ export function hexFace(cell, rotation = cell.rotation || 0) {
 }
 
 function prism(cell, rotation, extraClass, tokens) {
-  const skin = cell.terrain === "sea" ? "sea" : cell.realm;
-  const sides = HEX_DIRS.map((dir, index) => h("span", { class: "side-slot", style: `--i:${index}` }, [
-    h("i", { class: `hex-side side-${skin}`, "data-edge": dir }),
-  ]));
   return h("span", { class: `prism ${extraClass}` }, [
-    ...sides,
+    h("span", { class: "net-wire" }),
     h("span", { class: "prism-cap" }, [
       hexFace(cell, rotation),
       glowNodes(cell.glow),
@@ -59,9 +55,9 @@ function prism(cell, rotation, extraClass, tokens) {
 
 function spinUi(rotation) {
   return h("span", { class: "spin-ui" }, [
-    h("button", { type: "button", class: "spin-btn", "data-action": "rotate", "data-turns": -1 }, ["↺ 60°"]),
+    h("button", { type: "button", class: "spin-btn", "data-action": "rotate", "data-turns": -1 }, ["↺ 90°"]),
     h("b", {}, [`${rotation}°`]),
-    h("button", { type: "button", class: "spin-btn", "data-action": "rotate", "data-turns": 1 }, ["↻ 60°"]),
+    h("button", { type: "button", class: "spin-btn", "data-action": "rotate", "data-turns": 1 }, ["↻ 90°"]),
   ]);
 }
 
@@ -93,9 +89,9 @@ export function glassBoard(state, moves, mountTokens) {
         "data-realm": move?.realm || null,
         "data-x": slot.x,
         "data-y": slot.y,
-        "aria-label": legal ? "揭開相鄰玻璃格" : "玻璃格",
+        "aria-label": legal ? "揭開相鄰網格" : "網格",
       }, [
-        h("span", { class: "hex-glass" }),
+        h("span", { class: "net-wire" }),
       ]),
     ]);
   });

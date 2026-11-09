@@ -45,7 +45,7 @@ export function freshSupply() {
       supplyTile("heaven", { shape: "corner", symbol: "laurel" }),
       supplyTile("heaven", { terrain: "sea" }),
       supplyTile("heaven", { shape: "cross", symbol: "shield" }),
-      supplyTile("heaven", { shape: "fork", symbol: "bolt", seals: [{ dir: "ne", kind: "curse", flag: "open-road" }] }),
+      supplyTile("heaven", { shape: "fork", symbol: "bolt", seals: [{ dir: "e", kind: "curse", flag: "open-road" }] }),
     ],
     mortal: [
       supplyTile("mortal", { role: "gate", gateId: "sky", shape: "straight", symbol: "column" }),
@@ -194,31 +194,31 @@ const DECK_IDS = [
 ];
 
 /**
- * One shared hex. Starts for realms that actually sit this match.
- * Local seals spin with rotation: heaven faces mortal (se, skill) and hell (s, wall);
- * mortal faces heaven (nw, skill) and hell (sw, curse); hell faces both back.
+ * Square cells. Heaven sits between mortal (east) and hell (south).
+ * Local seals spin with rotation: heaven's east is a skill gate toward mortal,
+ * heaven's south is a wall toward hell, and hell's north answers that wall.
  */
 const START_SPEC = {
   heaven: {
     x: 0,
     y: 0,
     shape: "fork",
-    rotation: 120,
+    rotation: 90,
     symbol: "laurel",
     seals: [
       { dir: "n", kind: "skill", flag: "unseal" },
-      { dir: "ne", kind: "wall", flag: "break-wall" },
+      { dir: "e", kind: "wall", flag: "break-wall" },
     ],
   },
   mortal: {
     x: 1,
     y: 0,
     shape: "fork",
-    rotation: 240,
+    rotation: 180,
     symbol: "shield",
     seals: [
       { dir: "n", kind: "curse", flag: "open-road" },
-      { dir: "ne", kind: "skill", flag: "unseal" },
+      { dir: "e", kind: "skill", flag: "unseal" },
     ],
   },
   hell: {
@@ -229,7 +229,7 @@ const START_SPEC = {
     symbol: "trident",
     seals: [
       { dir: "n", kind: "wall", flag: "break-wall" },
-      { dir: "ne", kind: "curse", flag: "open-road" },
+      { dir: "e", kind: "curse", flag: "open-road" },
     ],
   },
 };
@@ -1049,7 +1049,7 @@ function settleDevelop(state, move, rng) {
   const begun = beginPlace(state, move.realm, move.x, move.y);
   if (!begun.ok || begun.sea) return begun;
   let chosen = null;
-  for (const rotation of [0, 60, 120, 180, 240, 300]) {
+  for (const rotation of [0, 90, 180, 270]) {
     if (!entryFits(state, rotation)) continue;
     chosen = rotation;
     break;
@@ -1263,7 +1263,7 @@ export function createTable(options = {}) {
     log: [],
     pendingPlace: null,
   };
-  log(state, "開局按在席的界揭開並鎖住起點。起點可以交錯封路，之後靠技能或詛咒再開。沿相連的玻璃格翻板。身份未明。");
+  log(state, "開局按在席的界揭開並鎖住起點。起點可以交錯封路，之後靠技能或詛咒再開。沿相連的網格翻板。身份未明。");
   log(state, `輪到${seats[0].name}。`);
   return state;
 }
@@ -1275,7 +1275,7 @@ function openFacing(cell, seat) {
   return { dir, x: cell.x + dx, y: cell.y + dy, back: OPPOSITE[dir] };
 }
 
-/** Fixed diorama for the glass-floor review: locked starts, item + curse glow, a dead end, and a 60° rotate. */
+/** Fixed board for review: locked starts, item + curse glow, a dead end, and a 90° rotate. */
 export function stageBoardReview() {
   const state = createTable({
     seats: [
@@ -1324,7 +1324,7 @@ export function stageBoardReview() {
     symbol: "column",
     shape: "dead",
     rotation: rotationFacing("dead", deadSlot.back),
-    seals: [{ dir: "ne", kind: "wall", flag: "break-wall" }],
+    seals: [{ dir: "e", kind: "wall", flag: "break-wall" }],
     revealed: true,
     glow: "curse",
   });

@@ -991,7 +991,7 @@ function table(app) {
   const view = h("main", { class: "table-screen depth-table" }, [
     h("header", { class: "topbar" }, [
       h("div", {}, [
-        h("p", { class: "eyebrow" }, ["Kinboard · 玻璃棋盤"]),
+        h("p", { class: "eyebrow" }, ["Kinboard · 網格棋盤"]),
         h("h1", {}, ["神裔棋盤"]),
       ]),
       turnBanner(state, seat, human, seconds),
@@ -1092,7 +1092,7 @@ function hintFor(state, human) {
   if (state.winner === "loyal") return "忠魂擊倒了所有叛徒。";
   if (state.winner === "traitor") return "叛徒達成了他們的目標。";
   if (state.pendingGear) return "抽到的裝備和身上那件衝突。選替換，或棄置。";
-  if (state.pendingPlace) return "新板塊未落地。先以 60° 轉好方向，路對路再確認。";
+  if (state.pendingPlace) return "新板塊未落地。先以 90° 轉好方向，路對路再確認。";
   if (state.phase === "story") return "這則故事要你選一條路。";
   if (!human) return `觀戰${seat?.name || "電腦"}。會看見擲骰、移動、翻板同交戰。`;
   if (state.phase === "roll") {
@@ -1101,7 +1101,7 @@ function hintFor(state, human) {
   }
   if (state.haunt.revealed) return "作祟已現。攻擊相鄰的對立面，或走到目標。";
   if (seatSpeed(state) <= 0) return "速度用完了。結束這一回合。";
-  return "沿相連的玻璃格走。揭開時先轉 60°。封邊、掘頭要技能或詛咒才開。拖曳平移，滾輪縮放，右鍵旋轉。";
+  return "沿相連的網格走。揭開時先轉 90°。封邊、掘頭要技能或詛咒才開。拖曳平移，滾輪縮放，右鍵旋轉。";
 }
 
 function seatSpeed(state) {
@@ -1496,12 +1496,12 @@ function placeModal(state) {
       h("p", { class: "eyebrow" }, ["放置方向"]),
       h("h2", {}, [shape?.name || "板塊"]),
       h("p", { class: "story-text" }, [tile.role === "gate"
-        ? "翻到一道門。每次轉 60°，路對住你嚟嗰一邊先確認。"
-        : "每次轉 60°。路對住你嚟嗰一邊，先確認落地。遊戲不會幫你轉。"]),
+        ? "翻到一道門。每次轉 90°，路對住你嚟嗰一邊先確認。"
+        : "每次轉 90°。路對住你嚟嗰一邊，先確認落地。遊戲不會幫你轉。"]),
       h("p", { class: "spin-read" }, [`${pending.rotation}° · ${shape?.name || ""}`]),
       h("div", { class: "spin-row" }, [
-        h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": -1 }, ["左轉 60°"]),
-        h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": 1 }, ["右轉 60°"]),
+        h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": -1 }, ["左轉 90°"]),
+        h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": 1 }, ["右轉 90°"]),
       ]),
       h("p", { class: connects ? "fit ok" : "fit bad" }, [connects ? "呢個方向接得上。" : "呢個方向入口冇路。"]),
       h("div", { class: "spin-row" }, [

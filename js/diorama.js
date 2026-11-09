@@ -2,12 +2,10 @@ import { HEX_DIRS, exitsAt, worldSeals } from "./paths.js";
 import { sceneryPlan } from "./scenery.js";
 
 const EDGE = {
-  n: [100, 7],
-  ne: [170, 47],
-  se: [170, 127],
-  s: [100, 167],
-  sw: [30, 127],
-  nw: [30, 47],
+  n: [100, 8],
+  e: [192, 87],
+  s: [100, 168],
+  w: [8, 87],
 };
 
 function hash(x, y, salt) {

@@ -2028,8 +2028,8 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   min-height: 0;
 }
 .glass-stage {
-  --size: 48px;
-  --thick: 30px;
+  --size: 128px;
+  --thick: 18px;
   position: relative;
   height: 100%;
   min-height: 280px;
@@ -2106,26 +2106,26 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 }
 .hex-hit {
   position: relative;
-  width: calc(var(--size) * 2);
-  height: calc(var(--size) * 1.732);
-  margin-left: calc(var(--size) * -1);
-  margin-top: calc(var(--size) * -0.866);
+  width: var(--size);
+  height: var(--size);
+  margin-left: calc(var(--size) / -2);
+  margin-top: calc(var(--size) / -2);
   padding: 0;
   border: 0;
   background: none;
   transform-style: preserve-3d;
 }
-.hex-glass {
+.net-wire {
   position: absolute;
-  inset: 0;
-  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
-  background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 42%, rgba(140, 180, 255, 0.04));
-  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.9));
+  inset: 1px;
+  border: 1.5px solid rgba(214, 228, 246, 0.78);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(8, 14, 28, 0.35);
+  pointer-events: none;
 }
-.hex-anchor.is-legal .hex-glass {
-  background: linear-gradient(165deg, rgba(255, 220, 140, 0.22), rgba(230, 197, 106, 0.05));
-  filter: drop-shadow(0 0 7px rgba(230, 197, 106, 0.95));
+.hex-anchor.is-legal .net-wire {
+  border-color: #e6c56a;
+  box-shadow: 0 0 8px rgba(230, 197, 106, 0.9);
 }
 .prism, .prism-cap {
   position: absolute;
