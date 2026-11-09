@@ -9,7 +9,6 @@ import {
   closeScreen,
   confirmSelection,
   createSession,
-  enterHub,
   heroesForRace,
   loginSession,
   openScreen,
@@ -48,10 +47,8 @@ test("login, hub, mode, character, then play stay in Martin's order", async () =
   const login = await loginSteam();
   assert.equal(login.mock, true);
   assert.equal(loginSession(session, login.user).ok, true);
-  assert.equal(session.screen, "start");
-  assert.equal(beginSelect(session).ok, false);
-  assert.equal(enterHub(session).ok, true);
   assert.equal(session.screen, "hub");
+  assert.equal(beginSelect(session).ok, false);
   assert.equal(beginMode(session).ok, true);
   assert.equal(session.screen, "mode");
   assert.equal(chooseMode(session, "solo").ok, true);
@@ -135,7 +132,7 @@ test("人類 rename, confirm gate, and menu screens", async () => {
   const session = createSession();
   const login = await loginSteam();
   assert.equal(loginSession(session, login.user).ok, true);
-  enterHub(session);
+  assert.equal(session.screen, "hub");
   beginMode(session);
   assert.equal(chooseMode(session, "online").ok, true);
   assert.match(session.message, /邀請好友/);
@@ -208,7 +205,7 @@ test("lobby fill skips heroes already seated, and leaving the match clears the t
   const session = createSession();
   const login = await loginSteam();
   loginSession(session, login.user);
-  enterHub(session);
+  assert.equal(session.screen, "hub");
   beginMode(session);
   chooseMode(session, "solo");
   selectRace(session, "mortal");

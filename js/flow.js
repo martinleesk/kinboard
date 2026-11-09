@@ -93,7 +93,8 @@ export function browseHero(session, heroId) {
 export function loginSession(session, user) {
   if (!user?.name) return { ok: false, reason: "沒有 Steam 名稱。" };
   session.steam = user;
-  session.screen = "start";
+  session.screen = "hub";
+  session.message = "";
   return { ok: true };
 }
 

@@ -182,23 +182,9 @@ function startScreen(app) {
   return hall(app, "start-hall", [
     h("div", { class: "start-stage" }, [
       h("section", { class: "login-box" }, [
-        h("p", { class: "eyebrow" }, [app.steam ? "開局" : "Login"]),
-        app.steam
-          ? h("div", { class: "login-who" }, [
-            app.steam.avatar ? h("img", { src: app.steam.avatar, alt: "" }) : letterAvatar(shownName(app)),
-            h("span", {}, [
-              h("strong", {}, [shownName(app)]),
-              h("small", {}, [shownTitle(app)]),
-              h("em", {}, [app.steam.source === "steam" ? "Steam" : "本機登入"]),
-            ]),
-          ])
-          : h("p", { class: "lede" }, ["用 Steam 登入。未開用戶端就用本機會話。"]),
-        app.steam
-          ? h("p", { class: "lede" }, ["登入之後進入主畫面。人物、圖鑑同骰仔都在那裡。"])
-          : null,
-        app.steam
-          ? h("button", { type: "button", class: "go", "data-action": "enter-hub" }, ["進入主畫面"])
-          : h("button", { type: "button", class: "steam-login", "data-action": "steam-login" }, ["以 Steam 登入"]),
+        h("p", { class: "eyebrow" }, ["Login"]),
+        h("p", { class: "lede" }, ["用 Steam 登入。未開用戶端就用本機會話。登入成功後直接到主畫面。"]),
+        h("button", { type: "button", class: "steam-login", "data-action": "steam-login" }, ["以 Steam 登入"]),
         app.message ? h("p", { class: "hint" }, [app.message]) : null,
       ]),
     ]),
