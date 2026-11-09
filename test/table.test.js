@@ -10,6 +10,7 @@ import {
   applyStory,
   armWalkRoll,
   attackSeat,
+  adjustAxis,
   attributeDiceCount,
   beginPlace,
   canCrossSea,
@@ -275,12 +276,13 @@ test("dice count comes from the card, and one walk die sets speed", () => {
   state.phase = "roll";
   state.seats[0].raceId = "mortal";
   const speedDice = attributeDiceCount(state.seats[0], "walk");
-  assert.equal(speedDice, 5);
+  assert.equal(speedDice, state.seats[0].axes.speed);
+  assert.ok(speedDice >= 2 && speedDice <= 6);
   const rolled = rollSpeed(state, () => 0.5);
   assert.equal(rolled.dice, speedDice);
-  assert.deepEqual(rolled.faces, [4, 4, 4, 4, 4]);
-  assert.equal(rolled.total, 20);
-  assert.equal(state.seats[0].speed, 20);
+  assert.deepEqual(rolled.faces, Array(speedDice).fill(4));
+  assert.equal(rolled.total, 4 * speedDice);
+  assert.equal(state.seats[0].speed, 4 * speedDice);
   assert.equal(state.roll.name, "步行");
   assert.equal(state.roll.dice, speedDice);
   assert.equal(dismissRoll(state).ok, true);
@@ -290,8 +292,8 @@ test("dice count comes from the card, and one walk die sets speed", () => {
   state.seats[0].raceId = "demigod";
   const blessed = rollSpeed(state, () => 0);
   assert.equal(blessed.face, 1);
-  assert.equal(blessed.total, 5);
-  assert.equal(state.seats[0].speed, 6);
+  assert.equal(blessed.total, speedDice);
+  assert.equal(state.seats[0].speed, speedDice + 1);
   assert.equal(state.roll.name, "混血");
 });
 
@@ -306,10 +308,11 @@ test("the dice screen stays armed until the throw", () => {
   assert.equal(state.seats[0].speed, 0);
   assert.equal(dismissRoll(state).ok, false);
   const thrown = throwRoll(state, () => 0.5);
+  const dice = attributeDiceCount(state.seats[0], "walk");
   assert.equal(thrown.face, 4);
-  assert.equal(thrown.total, 20);
-  assert.equal(state.seats[0].speed, 20);
-  assert.deepEqual(state.roll.faces, [4, 4, 4, 4, 4]);
+  assert.equal(thrown.total, 4 * dice);
+  assert.equal(state.seats[0].speed, 4 * dice);
+  assert.deepEqual(state.roll.faces, Array(dice).fill(4));
 
   const curse = createTable({
     seats: seats(4),
@@ -651,6 +654,12 @@ test("one weapon and one armor, curses stack, surrender needs a majority", () =>
 
   seat.curses = ["salt", "fog", "rust"];
   assert.equal(seat.curses.length, 3);
+  seat.axes.mind = 1;
+  const dead = adjustAxis(state, seat, "mind", -1);
+  assert.equal(dead.dead, true);
+  assert.equal(seat.axes.mind, 0);
+  assert.equal(seat.hp, 0);
+  assert.equal(seat.defeated, true);
 
   const early = requestSurrender(state);
   assert.equal(early.passed, false);

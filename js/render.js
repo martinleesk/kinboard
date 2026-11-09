@@ -1,5 +1,5 @@
 import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon } from "./flow.js";
-import { HEROES, STAT_AXES, passiveForHero } from "./heroes.js";
+import { AXIS_MAX, HEROES, STAT_AXES, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
 import { STORIES } from "./stories.js";
 import { SHAPES, pathArt } from "./paths.js";
@@ -179,10 +179,12 @@ function backButton(label = "返回") {
 }
 
 function startScreen(app) {
-  return hall(app, "start-hall", [
+  return h("main", { class: "hall depth-hall start-hall" }, [
+    settingsLauncher(),
     h("div", { class: "start-stage" }, [
       h("section", { class: "login-box" }, [
-        h("p", { class: "eyebrow" }, ["Login"]),
+        h("p", { class: "eyebrow" }, ["Kinboard"]),
+        h("h1", {}, ["神裔棋盤"]),
         h("p", { class: "lede" }, ["用 Steam 登入。未開用戶端就用本機會話。登入成功後直接到主畫面。"]),
         h("button", { type: "button", class: "steam-login", "data-action": "steam-login" }, ["以 Steam 登入"]),
         app.message ? h("p", { class: "hint" }, [app.message]) : null,
@@ -192,34 +194,41 @@ function startScreen(app) {
 }
 
 function hubScreen(app) {
-  const entries = [
-    ["profile", "玩家", "名稱、稱號同對局紀錄。"],
+  const side = [
     ["codex", "人物圖鑑", "血脈、五角同被動。"],
     ["dice", "骰仔設定", "銀河骰。速度、精神、力量各管一種擲骰。"],
     ["settings", "系統設定", "音效、語言、全螢幕、回合秒數。"],
   ];
-  return hall(app, "hub-hall", [
-    h("header", { class: "lobby-head" }, [
-      h("p", { class: "eyebrow" }, ["主畫面"]),
-      h("h2", {}, [shownName(app)]),
-      h("p", { class: "lede" }, ["先選要去的地方。開始遊戲會先問單一還是多人連線。"]),
-    ]),
-    h("div", { class: "hub-grid" }, [
-      ...entries.map(([screen, label, copy]) => h("button", {
+  return h("main", { class: "hall depth-hall hub-hall" }, [
+    h("div", { class: "hub-lobby" }, [
+      h("button", {
         type: "button",
-        class: "hub-card",
+        class: "hub-player",
+        "data-action": "menu",
+        "data-screen": "profile",
+      }, [
+        h("p", { class: "eyebrow" }, ["玩家"]),
+        letterAvatar(shownName(app)),
+        h("strong", {}, [shownName(app)]),
+        h("em", {}, [shownTitle(app)]),
+        h("span", {}, [`${app.profile?.played || 0} 場 · ${app.profile?.wins || 0} 勝`]),
+        app.message ? h("span", { class: "hub-note" }, [app.message]) : null,
+      ]),
+      h("div", { class: "hub-side" }, side.map(([screen, label, copy]) => h("button", {
+        type: "button",
+        class: "hub-slab",
         "data-action": "menu",
         "data-screen": screen,
       }, [
         h("strong", {}, [label]),
         h("span", {}, [copy]),
-      ])),
-      h("button", { type: "button", class: "hub-card go-card", "data-action": "begin-mode" }, [
+      ]))),
+      h("button", { type: "button", class: "hub-play", "data-action": "begin-mode" }, [
+        h("small", {}, ["開始對局"]),
         h("strong", {}, ["開始遊戲"]),
-        h("span", {}, ["先選模式，再選血脈同人物。"]),
+        h("span", {}, ["先選單一或多人連線，再選血脈同人物。"]),
       ]),
     ]),
-    app.message ? h("p", { class: "hint" }, [app.message]) : null,
   ]);
 }
 
@@ -379,7 +388,7 @@ function gauges(hero) {
     const value = hero.axes[axis.key];
     return h("li", {}, [
       h("span", {}, [axis.label]),
-      h("i", {}, [h("b", { style: `width:${value * 10}%` })]),
+      h("i", {}, [h("b", { style: `width:${(value / AXIS_MAX) * 100}%` })]),
       h("em", {}, [String(value)]),
     ]);
   }));
@@ -432,7 +441,7 @@ function radarChart(hero, labeled = false) {
     ring(0.33),
     spokes,
     svgEl("polygon", {
-      points: STAT_AXES.map((axis, index) => point(index, (hero.axes[axis.key] || 0) / 10)).join(" "),
+      points: STAT_AXES.map((axis, index) => point(index, (hero.axes[axis.key] || 0) / AXIS_MAX)).join(" "),
       fill: "rgba(230,197,106,0.38)",
       stroke: "#e6c56a",
       "stroke-width": "2",

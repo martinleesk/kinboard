@@ -88,7 +88,7 @@ test("codex filters, pentagon, and a saved player name", () => {
     for (const axis of STAT_AXES) {
       const value = hero.axes[axis.key];
       assert.equal(Number.isInteger(value), true);
-      assert.ok(value >= 1 && value <= 10);
+      assert.ok(value >= 2 && value <= 6);
     }
   }
   assert.ok(new Set(HEROES.map((hero) => hero.axes.might)).size > 1);

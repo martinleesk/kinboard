@@ -333,6 +333,24 @@ function heal(seat, amount) {
   return seat.hp - before;
 }
 
+const AXIS_LABEL = { might: "力量", guard: "防禦", speed: "速度", spirit: "精神", mind: "智力" };
+
+/** Live pentagon values can fall below the base of 2. Zero on any axis is death. */
+export function adjustAxis(state, seat, key, delta) {
+  if (!seat?.axes || !AXIS_LABEL[key]) return { ok: false, reason: "沒有這項屬性。" };
+  const next = Math.max(0, (Number(seat.axes[key]) || 0) + delta);
+  seat.axes[key] = next;
+  if (next > 0) return { ok: true, dead: false, value: next };
+  if (!seat.defeated) {
+    seat.hp = 0;
+    seat.defeated = true;
+    seat.speed = 0;
+    log(state, `${seat.name}的${AXIS_LABEL[key]}歸零，倒下了。`);
+    checkWin(state);
+  }
+  return { ok: true, dead: true, value: 0 };
+}
+
 function hurt(state, seat, amount, sourceName) {
   if (seat.defeated || amount <= 0) return 0;
   const damage = Math.max(0, amount - (seat.guard || 0));
@@ -537,7 +555,8 @@ function resolveCard(state, seat, cardId, rng) {
     log(state, effect);
   } else if (branch === "hurt") {
     hurt(state, seat, 1, card.name);
-    effect = "失去 1 點生命。";
+    const drained = adjustAxis(state, seat, "spirit", -1);
+    effect = drained.dead ? "精神歸零，倒下了。" : "失去 1 點生命，精神 -1。";
   } else if (branch === "atk") {
     seat.atk += 1;
     effect = `${card.name}讓攻擊 +1。`;
@@ -548,7 +567,8 @@ function resolveCard(state, seat, cardId, rng) {
     log(state, effect);
   } else if (branch === "slow") {
     seat.speed = Math.max(0, seat.speed - 1);
-    effect = `${card.name}散掉 1 點速度。`;
+    const drained = adjustAxis(state, seat, "speed", -1);
+    effect = drained.dead ? `${card.name}把速度歸零。` : `${card.name}散掉 1 點速度。`;
     log(state, effect);
   }
   endWalk(state, seat);
@@ -645,6 +665,7 @@ export function legalMoves(state, seat = currentSeat(state)) {
 
 function strike(state, attacker, damage, target) {
   const dealt = hurt(state, target, damage, attacker.name);
+  if (dealt > 0 && target.axes) adjustAxis(state, target, "guard", -1);
   if (dealt > 0 && attacker.raceId === "demon") {
     const healed = heal(attacker, RACES.demon.lifesteal);
     if (healed > 0) log(state, `${attacker.name}的飢噬回復了 ${healed} 點生命。`);
