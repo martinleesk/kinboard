@@ -17,10 +17,10 @@
 
 本地可玩的垂直切片，四人到六人，缺席由電腦補上。聯機留到之後。
 
-- 碼頭選人數同角色。同一界可以坐在一起。赫拉克勒斯、珀爾修斯在人界，宙斯在天界，哈迪斯在地獄。血脈被動仍在。
-- 開局只露出三界起點。門、路形同海洋都要翻開先出現。跨界要等門翻出來，再站在門上走過去。
+- 海圖是一塊全螢幕的透明玻璃六角格，不再用三界盒子。在席的天界、凡人、冥界各鎖一個起點，起點可以交錯封路。只可沿相連的邊翻開；翻開後先以 60° 轉好方向再落地。封邊或技能／詛咒閘要有對應旗標才過得去。
+- 門、路形同海洋都要翻開先出現。跨界可以站在已翻開的門上走過去。封住的邊不會當步數。
 - 海洋擋路。`canCrossSea` 是之後船或技能的入口，這一版不會發船。
-- 板塊不標地名。陸地有直行、轉彎、分叉、掘頭（另有十字）。開發之後要自己轉 0/90/180/270，路對路先確認落地。左下角印記抽出同一印記的牌。
+- 板塊不標地名。翻開的是厚六角柱，上面是程序生成的小景（天界雲石神殿、凡人港城、冥界熔岩與紫門）。有事件、道具或詛咒的格子會發出不同色的光。開發之後要自己轉 60° 的倍數，路對路先確認落地。
 - 牌分三類：道具（武器、防具）、事件（擲骰，有機會打開歸航）、詛咒（預兆。擲骰有賞有罰，累積到 3 觸發作祟）。
 - 開局身份保密。作祟時揭開至少一名叛徒；六人時兩名。忠魂要擊倒叛徒。叛徒要擊倒忠魂，或站上天界起點。
 
@@ -133,10 +133,10 @@ A warm, static Mediterranean-flavored tactics-and-cards game. Single-player and 
 
 A local vertical slice for four to six seats. Empty seats are filled by the computer. Online play is later.
 
-- Pick a count and a hero per seat. Two heroes may share a realm. Heracles and Perseus start in the mortal world, Zeus in heaven, Hades in hell.
-- Each realm has a start and at least one gate. Crossing realms happens only while standing on a gate.
+- The chart is one fullscreen glass hex grid. Each realm seated in the match locks a start hex (heaven, mortal, underworld). Starts can sit against each other and seal the shared edges. Only a connected neighbor can be flipped, and the player turns it in 60° steps before it lands. A sealed edge or a skill/curse gate stays shut until that flag is granted.
+- Gates, roads, and sea appear only when flipped. Crossing realms still means standing on a revealed gate. Sealed neighbors are not legal steps, so the AI does not spend movement on them.
 - Sea blocks movement. `canCrossSea` is the later hook for a ship or skill. This slice never grants one.
-- Tiles have no place names. Developing land draws the card with the same bottom-left mark.
+- Tiles have no place names. A revealed cell is a thick hex prism with procedural mini-scenery: marble and cloud for heaven, harbour and plaza for the mortal world, lava and a violet portal for the underworld. Event, item, and curse tiles cast different rays. The player rotates in 60° steps and confirms only when the roads meet.
 - Cards are items, events, and curses. An event may open the homecoming story. Curses are omens; at three, the haunt reveals at least one traitor.
 - Loyal seats win by defeating every traitor. Traitors win by defeating the loyal seats or by standing on heaven's start.
 - Stories open from event cards, not from a tile id. In this slice the first exploration card is the homecoming event, with two choices. The monster, siege, and underworld events are stubs and do not open a choice.

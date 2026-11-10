@@ -2,18 +2,16 @@ import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, pla
 import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
 import { STORIES } from "./stories.js";
-import { SHAPES, pathArt } from "./paths.js";
+import { glassBoard } from "./board-view.js";
+import { SHAPES } from "./paths.js";
 import { RACE_LIST, RACES } from "./races.js";
 import { cellStandees } from "./standees.js";
-import { symbolSrc } from "./symbols.js";
 import {
   OMEN_THRESHOLD,
   REALM_META,
   ROLL_ATTRIBUTES,
   TABLE_CARDS,
   attributeDiceCount,
-  exploreSlots,
-  findCell,
   legalMoves,
   placementConnects,
   publicTraitor,
@@ -380,7 +378,7 @@ function recordScreen(app) {
 
 function tutorialScreen() {
   const bits = [
-    ["三界", "天界、人界、地獄各自從起點沿路翻開。海洋不能踏，跨界要站在門上。"],
+    ["三界", "在席的天界、凡人、冥界各鎖一個起點六角。只可沿相連的路翻開，封邊要技能或詛咒才過。"],
     ["叛徒", "開局身份不公開。預兆滿了才作祟，揭開叛徒。忠魂要擊倒叛徒；叛徒要清場，或站上天界起點。"],
     ["卡牌", "道具是武器與防具，各只能裝備一件。事件同詛咒按精神擲骰。詛咒可以疊，沒有張數上限。"],
   ];
@@ -995,12 +993,11 @@ function table(app) {
   const view = h("main", { class: "table-screen depth-table" }, [
     h("header", { class: "topbar" }, [
       h("div", {}, [
-        h("p", { class: "eyebrow" }, ["Kinboard · 三界"]),
+        h("p", { class: "eyebrow" }, ["Kinboard · 網格棋盤"]),
         h("h1", {}, ["神裔棋盤"]),
       ]),
       turnBanner(state, seat, human, seconds),
       omen(state),
-      shapeLegend(),
       h("div", { class: "top-actions" }, [
         h("button", { type: "button", class: "ghost surrender", "data-action": "surrender" }, ["申請投降"]),
         h("button", { type: "button", class: "ghost", "data-action": "menu", "data-screen": "settings" }, ["系統設定"]),
@@ -1008,8 +1005,20 @@ function table(app) {
         h("button", { type: "button", class: "ghost", "data-action": "restart" }, ["返回主畫面"]),
       ]),
     ]),
-    h("section", { class: "board" }, [
-      ...["heaven", "mortal", "hell"].map((realm) => realmPanel(state, realm, moves)),
+    h("section", { class: "board glass-board" }, [
+      glassBoard(state, moves, (cell) => {
+        const figures = cellStandees(state, cell.realm, cell.x, cell.y);
+        return [
+          ...figures.mobs.map((mob, index) => mobStack(mob, index)),
+          ...figures.foes.map((foe, index) => h("span", { "data-action": "attack-foe", "data-foe": foe.id }, [foeMob(foe, figures.mobs.length + index)])),
+          ...figures.npcs.map((npc, index) => npcStandee(npc, figures.mobs.length + figures.foes.length + index)),
+          ...figures.heroes.map((seat, index) => heroStandee(
+            seat,
+            state.seats[state.active]?.id === seat.id,
+            figures.mobs.length + figures.foes.length + figures.npcs.length + index,
+          )),
+        ];
+      }),
       boardRoll(state),
     ]),
     h("div", { class: "hint spectate-line" }, [
@@ -1085,7 +1094,7 @@ function hintFor(state, human) {
   if (state.winner === "loyal") return "忠魂擊倒了所有叛徒。";
   if (state.winner === "traitor") return "叛徒達成了他們的目標。";
   if (state.pendingGear) return "抽到的裝備和身上那件衝突。選替換，或棄置。";
-  if (state.pendingPlace) return "新板塊未落地。自己轉方向，路對路先確認。";
+  if (state.pendingPlace) return "新板塊未落地。先以 90° 轉好方向，路對路再確認。";
   if (state.phase === "story") return "這則故事要你選一條路。";
   if (!human) return `觀戰${seat?.name || "電腦"}。會看見擲骰、移動、翻板同交戰。`;
   if (state.phase === "roll") {
@@ -1094,7 +1103,7 @@ function hintFor(state, human) {
   }
   if (state.haunt.revealed) return "作祟已現。攻擊相鄰的對立面，或走到目標。";
   if (seatSpeed(state) <= 0) return "速度用完了。結束這一回合。";
-  return "沿路走。揭開事件或詛咒會立刻停步。海洋踏不了。跨界只能從門上過去。拖動地圖可以平移。";
+  return "沿相連的網格走。揭開時先轉 90°。封邊、掘頭要技能或詛咒才開。拖曳平移，滾輪縮放，右鍵旋轉。";
 }
 
 function seatSpeed(state) {
@@ -1109,64 +1118,6 @@ function omen(state) {
   return h("div", { class: `omen${state.haunt.revealed ? " is-haunt" : ""}` }, [
     h("span", {}, [state.haunt.revealed ? "作祟" : "預兆"]),
     h("span", { class: "pips" }, pips),
-  ]);
-}
-
-function realmPanel(state, realm, moves) {
-  const placed = state.cells.filter((cell) => cell.realm === realm && cell.revealed);
-  const pending = state.pendingPlace?.realm === realm ? state.pendingPlace : null;
-  const slots = exploreSlots(state, realm).filter((slot) => !(pending && pending.x === slot.x && pending.y === slot.y));
-  const cells = [
-    ...placed,
-    ...slots.map((slot) => ({ ...slot, frontier: true })),
-    ...(pending ? [{ ...pending, ...pending.tile, frontier: false, pending: true, revealed: false }] : []),
-  ];
-  const xs = cells.map((cell) => cell.x);
-  const ys = cells.map((cell) => cell.y);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
-  const cols = Math.max(...xs) - minX + 1;
-  const buttons = cells.map((cell) => {
-    const pending = state.pendingPlace?.realm === cell.realm && state.pendingPlace?.x === cell.x && state.pendingPlace?.y === cell.y;
-    const spin = pending ? state.pendingPlace.rotation : (cell.rotation || 0);
-    const showArt = cell.revealed || pending;
-    const legal = moves.some((move) => move.realm === cell.realm && move.x === cell.x && move.y === cell.y);
-    const figures = cellStandees(state, cell.realm, cell.x, cell.y);
-    return h("button", {
-      type: "button",
-      class: `cell realm-${realm}${cell.terrain === "sea" ? " is-sea" : ""}${cell.role === "gate" ? " is-gate" : ""}${cell.role === "start" ? " is-start" : ""}${legal ? " is-legal" : ""}${showArt ? "" : " is-hidden"}${pending ? " is-pending" : ""}${cell.fresh ? " is-fresh" : ""}`,
-      style: `grid-column:${cell.x - minX + 1};grid-row:${cell.y - minY + 1}`,
-      "data-anchor": cell.role === "start" ? "start" : null,
-      "data-action": "step",
-      "data-realm": cell.realm,
-      "data-x": cell.x,
-      "data-y": cell.y,
-      "aria-label": `${REALM_META[realm].name}${cell.terrain === "sea" ? "海洋" : cell.shape ? SHAPES[cell.shape].name : "陸地"}${cell.role === "gate" ? "，門" : ""}`,
-    }, [
-      showArt ? h("img", { class: "art", src: cell.art, alt: "", style: `--spin:${spin}deg` }) : h("span", { class: "veil" }, [cell.role === "gate" ? "門" : ""]),
-      cell.revealed ? h("img", { class: "sigil", src: symbolSrc(cell.symbol, realm === "hell" ? "#e7b2a4" : "#e6c56a"), alt: "" }) : null,
-      cell.revealed && cell.role === "gate" ? h("span", { class: "gate-badge" }, ["門"]) : null,
-      h("span", { class: "token-stack" }, [
-        ...figures.mobs.map((mob, index) => mobStack(mob, index)),
-        ...figures.foes.map((foe, index) => h("span", { "data-action": "attack-foe", "data-foe": foe.id }, [foeMob(foe, figures.mobs.length + index)])),
-        ...figures.npcs.map((npc, index) => npcStandee(npc, figures.mobs.length + figures.foes.length + index)),
-        ...figures.heroes.map((seat, index) => heroStandee(
-          seat,
-          state.seats[state.active]?.id === seat.id,
-          figures.mobs.length + figures.foes.length + figures.npcs.length + index,
-        )),
-      ]),
-    ]);
-  });
-  const live = state.seats[state.active]?.realm === realm;
-  return h("article", { class: `realm realm-${realm}${live ? " is-turn" : ""}` }, [
-    h("header", {}, [
-      h("h2", {}, [REALM_META[realm].name]),
-      h("p", {}, [realm === "heaven" ? "白石與雷" : realm === "hell" ? "灰燼與冥河" : "麥田與海"]),
-    ]),
-    h("div", { class: "map-view", "data-realm": realm }, [
-      h("div", { class: "chart", style: `--cols:${cols}` }, buttons),
-    ]),
   ]);
 }
 
@@ -1534,32 +1485,19 @@ function dieCorners() {
   }))));
 }
 
-function shapeLegend() {
-  return h("div", { class: "shape-legend", "aria-label": "路形" }, ["straight", "corner", "fork", "dead", "cross"].map((id) => h("figure", {}, [
-    h("img", { src: pathArt("mortal", id), alt: "" }),
-    h("figcaption", {}, [SHAPES[id].name]),
-  ])));
-}
-
 function placeModal(state) {
   const pending = state.pendingPlace;
   const tile = pending.tile;
   const shape = SHAPES[tile.shape];
   const connects = placementConnects(state);
-  return h("div", { class: "overlay" }, [
+  return h("div", { class: "overlay is-dock" }, [
     h("article", { class: "story placer" }, [
       h("p", { class: "eyebrow" }, ["放置方向"]),
-      h("h2", {}, [shape.name]),
+      h("h2", {}, [shape?.name || "板塊"]),
       h("p", { class: "story-text" }, [tile.role === "gate"
-        ? "翻到一道門。轉到路對住你嚟嗰一邊，先確認落地。"
-        : "轉到路對住你嚟嗰一邊，先確認落地。遊戲不會幫你轉。"]),
-      h("img", {
-        class: "place-art",
-        src: tile.art,
-        alt: "",
-        style: `--spin:${pending.rotation}deg`,
-      }),
-      h("p", { class: "spin-read" }, [`${pending.rotation}°`]),
+        ? "翻到一道門。每次轉 90°，路對住你嚟嗰一邊先確認。"
+        : "每次轉 90°。路對住你嚟嗰一邊，先確認落地。遊戲不會幫你轉。"]),
+      h("p", { class: "spin-read" }, [`${pending.rotation}° · ${shape?.name || ""}`]),
       h("div", { class: "spin-row" }, [
         h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": -1 }, ["左轉 90°"]),
         h("button", { type: "button", class: "choice", "data-action": "rotate", "data-turns": 1 }, ["右轉 90°"]),

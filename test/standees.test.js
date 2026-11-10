@@ -26,16 +26,18 @@ test("opening starts show heroes, the oracle, and a mob stack", () => {
   assert.equal(heaven.heroes.some((seat) => seat.heroId === "zeus"), true);
   assert.equal(state.cells.find((cell) => cell.realm === "heaven" && cell.role === "start").revealed, true);
 
-  const mortal = cellStandees(state, "mortal", 0, 0);
+  const mortalStart = state.cells.find((cell) => cell.realm === "mortal" && cell.role === "start");
+  const mortal = cellStandees(state, "mortal", mortalStart.x, mortalStart.y);
   assert.equal(mortal.npcs.length, 1);
   assert.equal(mortal.npcs[0].name, "神諭");
-  assert.equal(state.cells.find((cell) => cell.realm === "mortal").revealed, true);
+  assert.equal(mortalStart.revealed, true);
 
-  const hell = cellStandees(state, "hell", 0, 0);
+  const hellStart = state.cells.find((cell) => cell.realm === "hell" && cell.role === "start");
+  const hell = cellStandees(state, "hell", hellStart.x, hellStart.y);
   assert.ok(hell.mobs[0].count >= 2);
   assert.equal(hell.mobs[0].count, 3);
 
   state.active = state.seats.findIndex((seat) => seat.realm === "mortal");
-  const ordered = cellStandees(state, "mortal", 0, 0);
+  const ordered = cellStandees(state, "mortal", mortalStart.x, mortalStart.y);
   assert.equal(ordered.heroes.at(-1).id, state.seats[state.active].id);
 });

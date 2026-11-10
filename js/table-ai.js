@@ -13,16 +13,20 @@ function goalScore(state, seat, move) {
   const realm = move?.realm || seat.realm;
   const x = move && Number.isInteger(move.x) ? move.x : seat.x;
   const y = move && Number.isInteger(move.y) ? move.y : seat.y;
+  const here = { x, y };
   if (seat.traitor) {
     if (realm !== "heaven") return move?.type === "cross" && move.realm === "heaven" ? 30 : 0;
-    return 200 - (Math.abs(x) + Math.abs(y));
+    return 200 - (Math.abs(x) + Math.abs(y) + Math.abs(x + y)) / 2;
   }
   const foes = state.seats.filter((other) => !other.defeated && other.traitor !== seat.traitor);
   if (foes.length === 0) return 0;
   let distance = 40;
   for (const foe of foes) {
-    if (foe.realm === realm) distance = Math.min(distance, Math.abs(foe.x - x) + Math.abs(foe.y - y));
-    else if (move?.type === "cross" && move.realm === foe.realm) distance = Math.min(distance, 2);
+    if (foe.realm === realm) {
+      const dq = foe.x - here.x;
+      const dr = foe.y - here.y;
+      distance = Math.min(distance, (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2);
+    } else if (move?.type === "cross" && move.realm === foe.realm) distance = Math.min(distance, 2);
   }
   return 100 - distance;
 }

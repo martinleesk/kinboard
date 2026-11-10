@@ -2,9 +2,22 @@ import { heroById } from "./heroes.js";
 import { RACES } from "./races.js";
 import { showcaseStandees } from "./standees.js";
 import { shuffle } from "./cards.js";
-import { OPPOSITE, edgeDir, exitsAt, hasExit, normalizeRotation, pathArt, pathsConnect } from "./paths.js";
+import {
+  HEX_STEP,
+  HEX_TURN,
+  OPPOSITE,
+  edgeDir,
+  exitsAt,
+  hasExit,
+  normalizeRotation,
+  pathArt,
+  pathsConnect,
+  rotationFacing,
+  sealAllows,
+  turnDir,
+} from "./paths.js";
 
-const STEP = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+const STEP = HEX_STEP;
 const SEA_ART = {
   heaven: "./assets/tiles/aether.jpg",
   mortal: "./assets/tiles/ocean.jpg",
@@ -32,6 +45,7 @@ export function freshSupply() {
       supplyTile("heaven", { shape: "corner", symbol: "laurel" }),
       supplyTile("heaven", { terrain: "sea" }),
       supplyTile("heaven", { shape: "cross", symbol: "shield" }),
+      supplyTile("heaven", { shape: "fork", symbol: "bolt", seals: [{ dir: "e", kind: "curse", flag: "open-road" }] }),
     ],
     mortal: [
       supplyTile("mortal", { role: "gate", gateId: "sky", shape: "straight", symbol: "column" }),
@@ -179,17 +193,69 @@ const DECK_IDS = [
   "salt", "salt", "salt", "rust", "rust", "fog", "fog", "fog",
 ];
 
-/** Only the three realm starts are on the board. Everything else is drawn. */
-const STARTS = [
-  { realm: "heaven", x: 0, y: 0, role: "start", terrain: "land", symbol: "laurel", shape: "straight", rotation: 90, art: pathArt("heaven", "straight"), revealed: true },
-  { realm: "mortal", x: 0, y: 0, role: "start", terrain: "land", symbol: "shield", shape: "fork", rotation: 0, art: pathArt("mortal", "fork"), revealed: true },
-  { realm: "hell", x: 0, y: 0, role: "start", terrain: "land", symbol: "trident", shape: "fork", rotation: 180, art: pathArt("hell", "fork"), revealed: true },
-];
+/**
+ * Square cells. Heaven sits between mortal (east) and hell (south).
+ * Local seals spin with rotation: heaven's east is a skill gate toward mortal,
+ * heaven's south is a wall toward hell, and hell's north answers that wall.
+ */
+const START_SPEC = {
+  heaven: {
+    x: 0,
+    y: 0,
+    shape: "fork",
+    rotation: 90,
+    symbol: "laurel",
+    seals: [
+      { dir: "n", kind: "skill", flag: "unseal" },
+      { dir: "e", kind: "wall", flag: "break-wall" },
+    ],
+  },
+  mortal: {
+    x: 1,
+    y: 0,
+    shape: "fork",
+    rotation: 180,
+    symbol: "shield",
+    seals: [
+      { dir: "n", kind: "curse", flag: "open-road" },
+      { dir: "e", kind: "skill", flag: "unseal" },
+    ],
+  },
+  hell: {
+    x: 0,
+    y: 1,
+    shape: "fork",
+    rotation: 0,
+    symbol: "trident",
+    seals: [
+      { dir: "n", kind: "wall", flag: "break-wall" },
+      { dir: "e", kind: "curse", flag: "open-road" },
+    ],
+  },
+};
+
+function startCell(realm) {
+  const spec = START_SPEC[realm];
+  return {
+    realm,
+    x: spec.x,
+    y: spec.y,
+    role: "start",
+    terrain: "land",
+    symbol: spec.symbol,
+    shape: spec.shape,
+    rotation: spec.rotation,
+    seals: spec.seals.map((seal) => ({ ...seal })),
+    art: pathArt(realm, spec.shape),
+    revealed: true,
+    locked: true,
+  };
+}
 
 export const REALM_META = {
-  heaven: { id: "heaven", name: "天界" },
-  mortal: { id: "mortal", name: "人界" },
-  hell: { id: "hell", name: "地獄" },
+  heaven: { id: "heaven", name: "天界", boardName: "天界" },
+  mortal: { id: "mortal", name: "人界", boardName: "凡人" },
+  hell: { id: "hell", name: "地獄", boardName: "冥界" },
 };
 
 function log(state, text) {
@@ -200,8 +266,28 @@ export function cellKey(realm, x, y) {
   return `${realm}:${x},${y}`;
 }
 
+export function findAt(state, x, y) {
+  return state.cells.find((cell) => cell.x === x && cell.y === y) || null;
+}
+
 export function findCell(state, realm, x, y) {
   return state.cells.find((cell) => cell.realm === realm && cell.x === x && cell.y === y) || null;
+}
+
+/** Skill / curse / wall hook. Full skill cards stay stubbed; this flag opens the edge. */
+export function grantPassage(seat, flag) {
+  if (!seat || !flag) return { ok: false, reason: "沒有可開的路。" };
+  if (!seat.passage) seat.passage = [];
+  if (!seat.passage.includes(flag)) seat.passage.push(flag);
+  return { ok: true, flag };
+}
+
+export function clearSeal(state, x, y, dir) {
+  const cell = findAt(state, x, y);
+  if (!cell) return { ok: false, reason: "那裡沒有板塊。" };
+  const before = cell.seals?.length || 0;
+  cell.seals = (cell.seals || []).filter((seal) => turnDir(seal.dir, cell.rotation || 0) !== dir);
+  return { ok: true, cleared: before - cell.seals.length };
 }
 
 function currentSeat(state) {
@@ -614,9 +700,8 @@ function linkedGate(state, cell) {
 }
 
 function linkedByPath(state, seat, realm, x, y) {
-  if (seat.realm !== realm) return false;
-  if (seat.x === x && seat.y === y) return true;
-  return pathsConnect(findCell(state, seat.realm, seat.x, seat.y), findCell(state, realm, x, y));
+  if (seat.x === x && seat.y === y && seat.realm === realm) return true;
+  return pathsConnect(findAt(state, seat.x, seat.y), findAt(state, x, y), seat);
 }
 
 export function legalMoves(state, seat = currentSeat(state)) {
@@ -628,10 +713,11 @@ export function legalMoves(state, seat = currentSeat(state)) {
   if (!here) return [];
   const moves = [];
   for (const dir of exitsAt(here.shape, here.rotation || 0)) {
+    if (!sealAllows(here, dir, seat)) continue;
     const [dx, dy] = STEP[dir];
     const x = here.x + dx;
     const y = here.y + dy;
-    const next = findCell(state, here.realm, x, y);
+    const next = findAt(state, x, y);
     if (!next) {
       if ((state.supply?.[here.realm] || []).length > 0) moves.push({ type: "develop", realm: here.realm, x, y });
       continue;
@@ -640,7 +726,7 @@ export function legalMoves(state, seat = currentSeat(state)) {
       if (canCrossSea(seat)) moves.push({ type: "move", realm: next.realm, x: next.x, y: next.y });
       continue;
     }
-    if (pathsConnect(here, next)) moves.push({ type: "move", realm: next.realm, x: next.x, y: next.y });
+    if (pathsConnect(here, next, seat)) moves.push({ type: "move", realm: next.realm, x: next.x, y: next.y });
   }
   if (here.role === "gate" && here.revealed && (seat.gateCrosses || 0) < 1) {
     const other = linkedGate(state, here);
@@ -809,23 +895,26 @@ function entryFits(state, rotation) {
   const tile = pending?.tile;
   if (!pending || !tile || tile.terrain === "sea") return false;
   const seat = currentSeat(state);
-  const from = findCell(state, seat.realm, seat.x, seat.y);
-  const dir = edgeDir(from, { realm: pending.realm, x: pending.x, y: pending.y });
-  if (!dir || !hasExit(from, dir)) return false;
-  return exitsAt(tile.shape, rotation).includes(OPPOSITE[dir]);
+  const from = findAt(state, seat.x, seat.y);
+  const dir = edgeDir(from, { x: pending.x, y: pending.y });
+  if (!dir || !hasExit(from, dir) || !sealAllows(from, dir, seat)) return false;
+  const back = OPPOSITE[dir];
+  if (!exitsAt(tile.shape, rotation).includes(back)) return false;
+  return sealAllows(tile, back, seat, rotation);
 }
 
-export function exploreSlots(state, realm) {
+export function exploreSlots(state, realm, seat = null) {
   const slots = [];
   const seen = new Set();
   for (const cell of state.cells) {
     if (cell.realm !== realm || !cell.revealed || cell.terrain === "sea" || !cell.shape) continue;
     for (const dir of exitsAt(cell.shape, cell.rotation || 0)) {
+      if (!sealAllows(cell, dir, seat)) continue;
       const [dx, dy] = STEP[dir];
       const x = cell.x + dx;
       const y = cell.y + dy;
       const id = cellKey(realm, x, y);
-      if (seen.has(id) || findCell(state, realm, x, y)) continue;
+      if (seen.has(id) || findAt(state, x, y)) continue;
       seen.add(id);
       slots.push({ realm, x, y });
     }
@@ -840,7 +929,7 @@ export function beginPlace(state, realm, x, y) {
   if (seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
   if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
-  if (findCell(state, realm, x, y)) return { ok: false, reason: "那裡已經有板塊。" };
+  if (findAt(state, x, y)) return { ok: false, reason: "那裡已經有板塊。" };
   const legal = legalMoves(state, seat).some((move) => move.type === "develop" && move.realm === realm && move.x === x && move.y === y);
   if (!legal) return { ok: false, reason: "路沒有指向那裡。" };
   const deck = state.supply[realm];
@@ -861,7 +950,7 @@ export function rotatePlace(state, turns = 1) {
   if (!state.pendingPlace) return { ok: false, reason: "未有待放的板塊。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
   if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
-  state.pendingPlace.rotation = normalizeRotation(state.pendingPlace.rotation + turns * 90);
+  state.pendingPlace.rotation = normalizeRotation(state.pendingPlace.rotation + turns * HEX_TURN);
   return { ok: true, rotation: state.pendingPlace.rotation };
 }
 
@@ -900,8 +989,10 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
     x: pending.x,
     y: pending.y,
     rotation: pending.rotation,
+    seals: (pending.tile.seals || []).map((seal) => ({ ...seal })),
     revealed: true,
     fresh: true,
+    glow: null,
   };
   state.cells.push(cell);
   state.pendingPlace = null;
@@ -915,6 +1006,7 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
   if (hauntAlready) markHeavenClaim(state, seat);
   const cardId = drawBySymbol(state, cell.symbol, rng);
   const card = cardId ? TABLE_CARDS[cardId] : null;
+  cell.glow = card?.kind || null;
   const needsDice = card && (card.kind === "event" || card.kind === "curse");
   if (options.arm && needsDice && seat.control === "human") {
     state.armedCard = { cardId };
@@ -1103,7 +1195,8 @@ export function createTable(options = {}) {
     throw new Error("需要 4 到 6 位。");
   }
   const rng = options.rng || Math.random;
-  const cells = STARTS.map((cell) => ({ ...cell }));
+  const realms = [...new Set(seatsIn.map((seat) => (heroById(seat.heroId) || heroById("heracles")).realm))];
+  const cells = realms.map((realm) => startCell(realm));
   const baseSupply = options.supply || freshSupply();
   const takeSupply = (realm) => {
     const list = baseSupply[realm] || [];
@@ -1170,7 +1263,75 @@ export function createTable(options = {}) {
     log: [],
     pendingPlace: null,
   };
-  log(state, "開局只露出三界起點。沿路翻開新板塊，門要翻出來先能跨界。身份未明。");
+  log(state, "開局按在席的界揭開並鎖住起點。起點可以交錯封路，之後靠技能或詛咒再開。沿相連的網格翻板。身份未明。");
   log(state, `輪到${seats[0].name}。`);
+  return state;
+}
+
+function openFacing(cell, seat) {
+  const dir = exitsAt(cell.shape, cell.rotation || 0).find((edge) => sealAllows(cell, edge, seat));
+  if (!dir) return null;
+  const [dx, dy] = STEP[dir];
+  return { dir, x: cell.x + dx, y: cell.y + dy, back: OPPOSITE[dir] };
+}
+
+/** Fixed board for review: locked starts, item + curse glow, a dead end, and a 90° rotate. */
+export function stageBoardReview() {
+  const state = createTable({
+    seats: [
+      { control: "human", heroId: "heracles" },
+      { control: "ai", heroId: "perseus" },
+      { control: "ai", heroId: "zeus" },
+      { control: "ai", heroId: "hades" },
+    ],
+    rng: () => 0,
+    supply: {
+      heaven: [{ shape: "dead", symbol: "laurel" }],
+      mortal: [
+        { shape: "cross", symbol: "olive" },
+        { shape: "dead", symbol: "flame" },
+      ],
+      hell: [{ shape: "corner", symbol: "trident" }],
+    },
+  });
+  const mortal = state.seats[0];
+  state.active = 0;
+  state.phase = "act";
+  mortal.speed = 6;
+  const front = openFacing(findCell(state, "mortal", mortal.x, mortal.y), mortal);
+  const facing = rotationFacing("cross", front.back);
+  beginPlace(state, "mortal", front.x, front.y);
+  const turns = facing / HEX_TURN;
+  for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
+  confirmPlace(state, () => 0.2);
+  const placed = findCell(state, "mortal", front.x, front.y);
+  const openings = exitsAt(placed.shape, placed.rotation).flatMap((dir) => {
+    if (!sealAllows(placed, dir, mortal)) return [];
+    const [dx, dy] = STEP[dir];
+    const x = placed.x + dx;
+    const y = placed.y + dy;
+    if (findAt(state, x, y)) return [];
+    return [{ dir, x, y, back: OPPOSITE[dir] }];
+  });
+  const deadSlot = openings[0];
+  const pendingSlot = openings[1];
+  state.cells.push({
+    realm: "mortal",
+    x: deadSlot.x,
+    y: deadSlot.y,
+    role: "explore",
+    terrain: "land",
+    symbol: "column",
+    shape: "dead",
+    rotation: rotationFacing("dead", deadSlot.back),
+    seals: [{ dir: "e", kind: "wall", flag: "break-wall" }],
+    revealed: true,
+    glow: "curse",
+  });
+  state.roll = null;
+  state.phase = "act";
+  mortal.speed = 4;
+  beginPlace(state, "mortal", pendingSlot.x, pendingSlot.y);
+  rotatePlace(state, 1);
   return state;
 }
