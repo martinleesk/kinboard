@@ -1,4 +1,4 @@
-import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon } from "./flow.js";
+import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon, takenHeroIds } from "./flow.js";
 import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
 import { STORIES } from "./stories.js";
@@ -458,7 +458,8 @@ function modeScreen(app) {
 
 function selectScreen(app) {
   const roster = app.raceId ? heroesForRace(app.raceId) : [];
-  const picked = app.heroId ? heroOf(app.heroId) : null;
+  const taken = new Set(takenHeroIds(app));
+  const picked = app.heroId && !taken.has(app.heroId) ? heroOf(app.heroId) : null;
   const ready = Boolean(app.raceId && picked && picked.raceId === app.raceId);
   const online = app.mode === "online";
   return hall(app, "select-hall", [
@@ -467,7 +468,7 @@ function selectScreen(app) {
         h("header", { class: "lobby-head" }, [
           h("p", { class: "eyebrow" }, [app.mode === "online" ? "多人連線" : "單一"]),
           h("h2", {}, ["先選血脈，再選人"]),
-          h("p", { class: "lede" }, ["血脈在上，該血脈的人物在下面。選定後右側看立體人像、能力同技能。"]),
+          h("p", { class: "lede" }, ["血脈在上，該血脈的人物在下面。已被其他席選走的人物仍可查看，但不能再選。"]),
         ]),
         h("div", { class: "race-row" }, RACE_LIST.map((race) => h("button", {
           type: "button",
@@ -478,17 +479,25 @@ function selectScreen(app) {
           h("strong", {}, [race.name]),
           h("em", {}, [race.passiveName]),
         ]))),
-        h("div", { class: "roster" }, roster.map((hero) => h("button", {
-          type: "button",
-          class: `hero-pick${app.heroId === hero.id ? " is-on" : ""}`,
-          "data-action": "hero",
-          "data-hero": hero.id,
-        }, [
-          h("span", { class: "pick-frame" }, [
-            heroSlot(hero, "bust", `pick-${hero.id}`),
-          ]),
-          h("strong", {}, [hero.name]),
-        ]))),
+        h("div", { class: "roster" }, roster.map((hero) => {
+          const unavailable = taken.has(hero.id);
+          return h("button", {
+            type: "button",
+            class: `hero-pick${app.heroId === hero.id && !unavailable ? " is-on" : ""}${unavailable ? " is-taken" : ""}`,
+            "data-action": "hero",
+            "data-hero": hero.id,
+            "data-taken": unavailable ? "1" : null,
+            disabled: unavailable ? "disabled" : null,
+            "aria-disabled": unavailable ? "true" : null,
+            title: unavailable ? "這位已被其他席選走" : hero.name,
+          }, [
+            h("span", { class: "pick-frame" }, [
+              heroSlot(hero, "bust", `pick-${hero.id}`),
+            ]),
+            h("strong", {}, [hero.name]),
+            unavailable ? h("em", { class: "taken-flag" }, ["已選"]) : null,
+          ]);
+        })),
         roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物先會出現。"]) : null,
       ]),
       ready ? selectDetail(picked) : h("aside", { class: "select-detail is-empty" }, [
