@@ -1629,7 +1629,7 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 4px 0 #14110e;
   font-size: 0.78rem;
 }
-.piece.is-moving { animation: march 0.58s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.piece.is-moving { animation: march 0.64s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .piece.is-crossing { animation: cross-realm 0.55s ease; }
 @keyframes march {
   from { transform: translate(calc(var(--mx) * 120px), calc(var(--my) * 120px)); }
@@ -2475,9 +2475,11 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   transform-style: preserve-3d;
   pointer-events: none;
 }
-.glass-board .piece {
+.glass-board .piece:not(.piece-hero) {
   --piece-w: 18px;
   --piece-h: 24px;
+}
+.glass-board .piece {
   transform: rotateX(-90deg);
   transform-origin: center bottom;
 }
@@ -2520,3 +2522,106 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   to { transform: translateZ(var(--thick)); }
 }
 
+/* 3D hero meshes. Token size stays in px tied to the 112px tile, including fullscreen. */
+.hero-slot {
+  position: relative;
+  overflow: hidden;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse at 50% 28%, rgba(96, 76, 48, 0.48), rgba(8, 10, 16, 0.12) 48%, rgba(6, 8, 14, 0.92));
+}
+.hero-slot canvas,
+.hero-slot .hero-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.hero-slot .hero-fallback {
+  object-fit: contain;
+  object-position: center bottom;
+}
+.piece-hero {
+  --piece-w: 84px;
+  --piece-h: 100px;
+}
+.piece-hero::before { content: none; }
+.piece-hero .hero-slot,
+.battle-stage {
+  background: transparent;
+}
+.piece-hero .hero-slot {
+  position: absolute;
+  inset: 0;
+}
+.select-detail:has(.select-stage) {
+  display: flex;
+  flex-direction: column;
+}
+.select-detail .select-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 48vh;
+  border-radius: 18px 18px 0 0;
+}
+.select-detail:has(.select-stage) .select-copy {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  flex: 0 0 auto;
+  max-height: 42%;
+  margin: 0 10px 10px;
+  z-index: 2;
+}
+.pick-frame .hero-slot {
+  display: block;
+  height: 132px;
+  border-radius: 8px;
+}
+.codex-art .hero-slot {
+  display: block;
+  width: 100%;
+  height: var(--card-h, 220px);
+  border-radius: 10px;
+}
+.playable-art .hero-slot,
+.dossier-art .hero-slot {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+}
+.playable-art .hero-slot { height: 168px; }
+.dossier-art .hero-slot { width: 112px; height: 148px; }
+.sheet-portrait-wrap .hero-slot {
+  width: 124px;
+  height: 164px;
+  border-radius: 16px;
+  border: 2px solid var(--gold);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+.codex-stage-view {
+  width: 100%;
+  min-height: 420px;
+  border-radius: 18px;
+  border: 1px solid rgba(243, 221, 154, 0.45);
+}
+.detail-art { display: block; }
+.battle-stage {
+  width: 120px;
+  height: 168px;
+  border-radius: 12px;
+}
+.haunt-stage {
+  width: 160px;
+  height: 220px;
+  border-radius: 18px;
+}
+.match-screen .hero-slot {
+  width: 72px;
+  height: 96px;
+  border-radius: 12px;
+}
+@media (max-width: 980px) {
+  .select-detail .select-stage { min-height: 52vh; }
+}

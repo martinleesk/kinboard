@@ -11,7 +11,12 @@ export const STAT_AXES = [
   { key: "mind", label: "智力" },
 ];
 
-/** One illustrated hero for each bloodline. Passives stay on the race. */
+/**
+ * One illustrated hero for each bloodline. Passives stay on the race.
+ * `mesh` / `meshBoard` are the fal Hunyuan GLBs from `assets/heroes/fal/`,
+ * rigged with idle and walk by `python3 tools/import-fal-heroes.py`.
+ * `boardYaw` is a slight 3/4 turn so the stride reads on a 112px tile.
+ */
 export const HEROES = [
   {
     id: "heracles",
@@ -24,6 +29,9 @@ export const HEROES = [
     portrait: "./assets/heroes/heracles.jpg",
     pawn: "./assets/heroes/heracles.jpg",
     figure: "./assets/pieces/heracles.png",
+    mesh: "./assets/heroes/heracles.glb",
+    meshBoard: "./assets/heroes/heracles.board.glb",
+    boardYaw: 0.2,
     standeeFace: "42% 24%",
     blurb: "披著獅皮，把試煉當成回家的路。",
     axes: { might: 6, guard: 4, speed: 3, spirit: 2, mind: 2 },
@@ -42,6 +50,9 @@ export const HEROES = [
     portrait: "./assets/heroes/perseus.jpg",
     pawn: "./assets/heroes/perseus.jpg",
     figure: "./assets/pieces/perseus.png",
+    mesh: "./assets/heroes/perseus.glb",
+    meshBoard: "./assets/heroes/perseus.board.glb",
+    boardYaw: -0.22,
     standeeFace: "46% 22%",
     blurb: "鏡盾與飛翼涼鞋還在，腳步比旁人多一步。",
     axes: { might: 4, guard: 3, speed: 6, spirit: 4, mind: 3 },
@@ -60,6 +71,9 @@ export const HEROES = [
     portrait: "./assets/heroes/zeus.jpg",
     pawn: "./assets/heroes/zeus.jpg",
     figure: "./assets/pieces/zeus.png",
+    mesh: "./assets/heroes/zeus.glb",
+    meshBoard: "./assets/heroes/zeus.board.glb",
+    boardYaw: 0.18,
     standeeFace: "28% 34%",
     blurb: "雷霆在手。這一局的第一擊碰不到他。",
     axes: { might: 5, guard: 4, speed: 4, spirit: 6, mind: 5 },
@@ -78,6 +92,9 @@ export const HEROES = [
     portrait: "./assets/heroes/hades.jpg",
     pawn: "./assets/heroes/hades.jpg",
     figure: "./assets/pieces/hades.png",
+    mesh: "./assets/heroes/hades.glb",
+    meshBoard: "./assets/heroes/hades.board.glb",
+    boardYaw: 0.2,
     standeeFace: "46% 20%",
     blurb: "冥府的主人。每一次打中，都取回一點生命。",
     axes: { might: 4, guard: 6, speed: 2, spirit: 5, mind: 4 },
@@ -93,4 +110,12 @@ export function heroById(id) {
 
 export function passiveForHero(hero) {
   return RACES[hero.raceId];
+}
+
+/** Showcase glTF, or the board LOD when `mode` is `"board"`. */
+export function heroMeshUrl(hero, mode = "showcase") {
+  if (!hero) return "";
+  const url = mode === "board" ? (hero.meshBoard || hero.mesh || "") : (hero.mesh || "");
+  // Bust the browser cache whenever the painted mesh is replaced in place.
+  return url ? `${url}?v=fal` : "";
 }

@@ -187,7 +187,7 @@ async function loadTemplates() {
   if (loaderPromise) return loaderPromise;
   loaderPromise = (async () => {
     const three = await import("three");
-    const { GLTFLoader } = await import("https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js");
+    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
     THREE = three;
     const loader = new GLTFLoader();
     await Promise.all(Object.entries(SCENERY_GLB).map(async ([realm, url]) => {
