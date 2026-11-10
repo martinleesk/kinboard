@@ -71,17 +71,31 @@ export function worldSeals(cell, rotation = cell?.rotation || 0) {
   return (cell?.seals || []).map((seal) => ({ ...seal, dir: turnDir(seal.dir, rotation) }));
 }
 
+/** Curse seals on this board use this flag. A revealed curse is stored as its card id. */
+export const CURSE_ROAD = "open-road";
+
+const CURSE_CARD_IDS = new Set(["salt", "rust", "fog"]);
+
 /**
  * Passage hook. A wall, skill gate, or curse gate stays shut until the seat
- * carries `seal.flag` on `seat.passage` (or `seat.skillPass` / a held curse id).
+ * carries `seal.flag` on `seat.passage` (or `seat.skillPass`).
+ * A curse seal tagged `open-road` also opens for a held curse card
+ * (`salt`, `rust`, `fog`). Those ids are not the road flag.
  * Full skill cards are not in this slice; callers grant the flag.
  */
 export function passageOpen(seat, seal) {
   if (!seal) return true;
   if (seat?.passage?.includes(seal.flag)) return true;
   if (seal.kind === "skill" && seat?.skillPass?.[seal.flag]) return true;
-  if (seal.kind === "curse" && seat?.curses?.includes(seal.flag)) return true;
+  if (seal.kind === "curse" && heldCurseOpens(seat, seal)) return true;
   return false;
+}
+
+function heldCurseOpens(seat, seal) {
+  const held = seat?.curses || [];
+  if (held.includes(seal.flag)) return true;
+  if (seal.flag !== CURSE_ROAD) return false;
+  return held.some((id) => CURSE_CARD_IDS.has(id));
 }
 
 export function sealAllows(cell, dir, seat, rotation = undefined) {

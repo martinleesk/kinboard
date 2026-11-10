@@ -15,6 +15,7 @@ import {
   rotationFacing,
   sealAllows,
   turnDir,
+  CURSE_ROAD,
 } from "./paths.js";
 
 const STEP = HEX_STEP;
@@ -45,7 +46,7 @@ export function freshSupply() {
       supplyTile("heaven", { shape: "corner", symbol: "laurel" }),
       supplyTile("heaven", { terrain: "sea" }),
       supplyTile("heaven", { shape: "cross", symbol: "shield" }),
-      supplyTile("heaven", { shape: "fork", symbol: "bolt", seals: [{ dir: "e", kind: "curse", flag: "open-road" }] }),
+      supplyTile("heaven", { shape: "fork", symbol: "bolt", seals: [{ dir: "e", kind: "curse", flag: CURSE_ROAD }] }),
     ],
     mortal: [
       supplyTile("mortal", { role: "gate", gateId: "sky", shape: "straight", symbol: "column" }),
@@ -217,7 +218,7 @@ const START_SPEC = {
     rotation: 180,
     symbol: "shield",
     seals: [
-      { dir: "n", kind: "curse", flag: "open-road" },
+      { dir: "n", kind: "curse", flag: CURSE_ROAD },
       { dir: "e", kind: "skill", flag: "unseal" },
     ],
   },
@@ -229,7 +230,7 @@ const START_SPEC = {
     symbol: "trident",
     seals: [
       { dir: "n", kind: "wall", flag: "break-wall" },
-      { dir: "e", kind: "curse", flag: "open-road" },
+      { dir: "e", kind: "curse", flag: CURSE_ROAD },
     ],
   },
 };
@@ -400,12 +401,14 @@ function endWalk(state, seat) {
 }
 
 function drawBySymbol(state, symbol, rng) {
-  let index = state.deck.findIndex((id) => TABLE_CARDS[id].symbol === symbol);
+  const matches = (id) => TABLE_CARDS[id]?.symbol === symbol;
+  let index = state.deck.findIndex(matches);
   if (index < 0 && state.discard.length > 0) {
-    state.deck = shuffle(state.discard, rng);
+    // Keep cards still in the live deck. Only the discard is shuffled back in.
+    state.deck = state.deck.concat(shuffle(state.discard, rng));
     state.discard = [];
     log(state, "棄掉的牌洗回了。");
-    index = state.deck.findIndex((id) => TABLE_CARDS[id].symbol === symbol);
+    index = state.deck.findIndex(matches);
   }
   if (index < 0) return null;
   const [id] = state.deck.splice(index, 1);
@@ -628,6 +631,10 @@ function resolveCard(state, seat, cardId, rng) {
   state.omen += 1;
   if (!seat.curses) seat.curses = [];
   seat.curses.push(cardId);
+  // The card id (salt / rust / fog) is not the seal flag. Curse seals read open-road.
+  const roadAlready = seat.passage?.includes(CURSE_ROAD);
+  grantPassage(seat, CURSE_ROAD);
+  if (!roadAlready) log(state, `${seat.name}持有詛咒，咒封開了。`);
   const faces = presentRoll(rng, attributeDiceCount(seat, "curse"));
   const roll = contestTotal(faces);
   state.lastRoll = roll;

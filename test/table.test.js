@@ -722,6 +722,81 @@ test("seated realms lock one start each, and seals block interleaved roads", () 
   assert.equal(onlyMortal.cells[0].locked, true);
 });
 
+test("a held curse opens open-road seals, and resolving one grants that flag", () => {
+  const state = createTable({ seats: seats(4), rng: () => 0 });
+  const holder = state.seats[0];
+  const mortal = startOf(state, "mortal");
+  const hell = startOf(state, "hell");
+  assert.equal(sealAllows(mortal, "s", holder), false);
+  assert.equal(sealAllows(hell, "e", holder), false);
+  acting(state, 0, 3);
+  assert.equal(legalMoves(state).some((move) => move.x === 1 && move.y === 1), false);
+
+  for (const id of ["salt", "rust", "fog"]) {
+    holder.curses = [id];
+    holder.passage = [];
+    assert.equal(sealAllows(mortal, "s", holder), true, id);
+    assert.equal(sealAllows(hell, "e", holder), true, id);
+  }
+  holder.curses = ["salt", "rust", "fog"];
+  assert.equal(legalMoves(state).some((move) => move.type === "develop" && move.x === 1 && move.y === 1), true);
+  assert.equal(sealAllows(mortal, "w", holder), false);
+  holder.curses = [];
+  holder.passage = [];
+  assert.equal(sealAllows(mortal, "s", holder), false);
+  assert.equal(sealAllows(mortal, "w", holder), false);
+
+  const played = createTable({
+    seats: seats(4),
+    rng: () => 0,
+    supply: supply({
+      mortal: [
+        { shape: "dead", symbol: "column" },
+        { shape: "dead", symbol: "olive" },
+      ],
+    }),
+  });
+  acting(played, 0, 4);
+  const seat = played.seats[0];
+  assert.equal(layFront(played, "mortal", "dead", () => 0.2).stopped, true);
+  assert.deepEqual(seat.curses, ["salt"]);
+  assert.ok(seat.passage.includes("open-road"));
+  assert.equal(sealAllows(startOf(played, "mortal"), "s", seat), true);
+  assert.match(played.log.map((entry) => entry.text).join("\n"), /咒封開了/);
+});
+
+test("reshuffling the discard keeps cards that were not drawn", () => {
+  const state = createTable({
+    seats: seats(4),
+    rng: () => 0,
+    supply: supply({ mortal: [{ shape: "dead", symbol: "column" }] }),
+  });
+  acting(state, 0, 4);
+  state.deck = ["spear", "aegis", "linen"];
+  state.discard = ["salt", "fog"];
+  const before = [...state.deck, ...state.discard].sort();
+  const placed = layFront(state, "mortal", "dead", () => 0);
+  assert.equal(placed.cardId, "salt");
+  const after = [...state.deck, ...state.discard].sort();
+  assert.deepEqual(after, before);
+  assert.ok(state.deck.includes("spear"));
+  assert.ok(state.deck.includes("aegis"));
+  assert.ok(state.deck.includes("linen"));
+  assert.ok(state.log.some((entry) => entry.text.includes("洗回")));
+
+  const missing = createTable({
+    seats: seats(4),
+    rng: () => 0,
+    supply: supply({ mortal: [{ shape: "dead", symbol: "column" }] }),
+  });
+  acting(missing, 0, 4);
+  missing.deck = ["spear"];
+  missing.discard = ["aegis"];
+  const drawn = layFront(missing, "mortal", "dead", () => 0);
+  assert.equal(drawn.cardId, null);
+  assert.deepEqual([...missing.deck, ...missing.discard].sort(), ["aegis", "spear"]);
+});
+
 test("ai does not spend steps on a sealed neighbor", () => {
   const state = createTable({
     seats: seats(4, "ai"),
