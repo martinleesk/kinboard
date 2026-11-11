@@ -208,6 +208,20 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 }
 .hero-pick strong { font-size: 0.92rem; }
 .hero-pick.is-on { box-shadow: 0 0 0 2px var(--gold); }
+.hero-pick.is-taken,
+.hero-pick:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.9);
+}
+.hero-pick.is-taken:hover,
+.hero-pick:disabled:hover { transform: none; }
+.hero-pick .taken-flag {
+  color: #f0d7a2;
+  font-style: normal;
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+}
 .dossier {
   display: grid;
   grid-template-columns: 112px 1fr;

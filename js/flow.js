@@ -7,8 +7,6 @@ export const SCREEN_ORDER = ["start", "hub", "mode", "select", "match", "play", 
 export const MENU_SCREENS = ["profile", "codex", "dice", "settings", "friends", "mail", "record", "tutorial", "events", "shop"];
 export const TURN_SECONDS_DEFAULT = 30;
 
-const FILL = ["heracles", "perseus", "zeus", "hades"];
-
 export function defaultSettings() {
   return { audio: true, language: "zh-Hant", fullscreen: false, turnSeconds: TURN_SECONDS_DEFAULT };
 }
@@ -23,6 +21,8 @@ export function createSession() {
     heroConfirmed: false,
     menuFrom: "start",
     count: 4,
+    localSeatId: "s1",
+    roster: [],
     seats: [],
     table: null,
     outcome: null,
@@ -118,6 +118,7 @@ export function chooseMode(session, mode) {
   session.mode = mode;
   session.screen = "select";
   session.heroConfirmed = false;
+  ensureRoster(session);
   const message = mode === "solo"
     ? "單人對局，空位由電腦補上。邀請好友只在多人連線開放。"
     : "多人連線。可以邀請好友；未入席的位子仍由電腦補上。";
@@ -129,15 +130,78 @@ export function beginSelect(session) {
   if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
   if (session.mode !== "solo" && session.mode !== "online") return { ok: false, reason: "先選對局模式。" };
   session.screen = "select";
+  ensureRoster(session);
   session.message = "";
   return { ok: true };
+}
+
+function playerSeatId(session) {
+  return session.localSeatId || "s1";
+}
+
+/** Shared seat table. Claims live here so two clients cannot both keep the same hero. */
+export function ensureRoster(session) {
+  const count = session.count >= 4 && session.count <= 6 ? session.count : 4;
+  if (!Array.isArray(session.roster)) session.roster = [];
+  while (session.roster.length < count) {
+    const index = session.roster.length;
+    session.roster.push({
+      id: `s${index + 1}`,
+      control: index === 0 ? "human" : "ai",
+      heroId: null,
+    });
+  }
+  if (session.roster.length > count) session.roster.length = count;
+  const local = session.roster.find((seat) => seat.id === playerSeatId(session));
+  if (local) {
+    local.control = "human";
+    const taken = Boolean(session.heroId)
+      && session.roster.some((seat) => seat.id !== local.id && seat.heroId === session.heroId);
+    if (local.heroId) session.heroId = local.heroId;
+    else if (session.heroId && !taken) local.heroId = session.heroId;
+    else if (taken) session.heroId = null;
+  }
+  return session.roster;
+}
+
+export function takenHeroIds(session, seatId = playerSeatId(session)) {
+  const roster = Array.isArray(session.roster) ? session.roster : [];
+  return roster.filter((seat) => seat.heroId && seat.id !== seatId).map((seat) => seat.heroId);
+}
+
+/**
+ * Lock `heroId` onto one seat. The check and the write happen together, so a
+ * second seat that asks for the same hero is rejected and the first claim stays.
+ * Replacing this seat's hero frees the previous one.
+ */
+export function claimHero(session, seatId, heroId) {
+  const hero = heroById(heroId);
+  if (!hero) return { ok: false, reason: "沒有這人物。" };
+  const roster = ensureRoster(session);
+  const seat = roster.find((item) => item.id === seatId);
+  if (!seat) return { ok: false, reason: "沒有這席。" };
+  if (seat.heroId === heroId) {
+    if (seat.id === playerSeatId(session)) session.heroId = heroId;
+    return { ok: true, heroId, seatId };
+  }
+  const holder = roster.find((item) => item.heroId === heroId);
+  if (holder) return { ok: false, reason: "這位已被選走。" };
+  seat.heroId = heroId;
+  seat.control = "human";
+  if (seat.id === playerSeatId(session)) session.heroId = heroId;
+  return { ok: true, heroId, seatId };
 }
 
 export function selectRace(session, raceId) {
   if (!RACES[raceId]) return { ok: false, reason: "沒有這血脈。" };
   session.raceId = raceId;
   session.heroConfirmed = false;
-  if (session.heroId && heroById(session.heroId)?.raceId !== raceId) session.heroId = null;
+  const roster = ensureRoster(session);
+  const local = roster.find((seat) => seat.id === playerSeatId(session));
+  if (local?.heroId && heroById(local.heroId)?.raceId !== raceId) {
+    local.heroId = null;
+    session.heroId = null;
+  }
   return { ok: true };
 }
 
@@ -145,51 +209,99 @@ export function selectHero(session, heroId) {
   if (!session.raceId) return { ok: false, reason: "先選血脈。" };
   const hero = heroById(heroId);
   if (!hero || hero.raceId !== session.raceId) return { ok: false, reason: "這位不屬於所選血脈。" };
-  session.heroId = heroId;
+  const result = claimHero(session, playerSeatId(session), heroId);
+  if (!result.ok) return result;
   session.heroConfirmed = false;
-  return { ok: true };
+  return result;
 }
 
 export function confirmSelection(session) {
   if (!session.raceId) return { ok: false, reason: "先選血脈。" };
-  if (!session.heroId) return { ok: false, reason: "先選人物。" };
-  if (heroById(session.heroId)?.raceId !== session.raceId) return { ok: false, reason: "人物與血脈不符。" };
+  const roster = ensureRoster(session);
+  const local = roster.find((seat) => seat.id === playerSeatId(session));
+  const heroId = local?.heroId || null;
+  if (!heroId) return { ok: false, reason: "先選人物。" };
+  if (heroById(heroId)?.raceId !== session.raceId) return { ok: false, reason: "人物與血脈不符。" };
+  if (roster.some((seat) => seat.id !== local.id && seat.heroId === heroId)) {
+    return { ok: false, reason: "這位已被選走。" };
+  }
+  local.heroId = heroId;
+  local.control = "human";
+  session.heroId = heroId;
   session.heroConfirmed = true;
   return { ok: true };
 }
 
+function draftSeats(session) {
+  return ensureRoster(session).map((seat) => ({ ...seat }));
+}
+
+/** Fill empty seats from heroes nobody has claimed. Never repeats a hero. */
+export function fillRoster(session, { commit = false } = {}) {
+  const draft = draftSeats(session);
+  const used = new Set();
+  for (const seat of draft) {
+    if (!seat.heroId) continue;
+    if (used.has(seat.heroId) || !heroById(seat.heroId)) return { ok: false, reason: "這位已被選走。" };
+    used.add(seat.heroId);
+  }
+  const pool = HEROES.map((hero) => hero.id).filter((id) => !used.has(id));
+  for (const seat of draft) {
+    if (seat.heroId) continue;
+    const next = pool.shift();
+    if (!next) return { ok: false, reason: "人物不夠，空位不能重複英雄。" };
+    seat.heroId = next;
+    seat.control = "ai";
+    used.add(next);
+  }
+  const seats = draft.map((seat) => ({
+    id: seat.id,
+    control: seat.control === "human" ? "human" : "ai",
+    heroId: seat.heroId,
+  }));
+  if (new Set(seats.map((seat) => seat.heroId)).size !== seats.length) {
+    return { ok: false, reason: "這位已被選走。" };
+  }
+  if (commit) {
+    session.roster = draft.map((seat) => ({ id: seat.id, control: seat.control, heroId: seat.heroId }));
+    session.seats = seats.map((seat) => ({ ...seat }));
+    const local = session.roster.find((seat) => seat.id === playerSeatId(session));
+    if (local?.heroId) session.heroId = local.heroId;
+  }
+  return { ok: true, seats };
+}
+
 export function buildMatchSeats(session) {
-  const seats = [{ control: "human", heroId: session.heroId }];
-  const used = new Set(seats.map((seat) => seat.heroId));
-  for (const heroId of FILL) {
-    if (seats.length >= session.count) break;
-    if (used.has(heroId)) continue;
-    seats.push({ control: "ai", heroId });
-    used.add(heroId);
-  }
-  const overflow = FILL.filter((heroId) => heroId !== session.heroId);
-  const pool = overflow.length > 0 ? overflow : FILL;
-  let cursor = 0;
-  while (seats.length < session.count) {
-    seats.push({ control: "ai", heroId: pool[cursor % pool.length] });
-    cursor += 1;
-  }
-  return seats;
+  const filled = fillRoster(session, { commit: false });
+  return filled.ok ? filled.seats : [];
 }
 
 export function beginMatch(session) {
   if (!session.heroConfirmed) return { ok: false, reason: "先按確定。" };
   if (!session.heroId) return { ok: false, reason: "先選人物。" };
   if (heroById(session.heroId)?.raceId !== session.raceId) return { ok: false, reason: "人物與血脈不符。" };
-  session.seats = buildMatchSeats(session);
+  const filled = fillRoster(session, { commit: true });
+  if (!filled.ok) return filled;
+  session.seats = filled.seats;
   session.message = "";
   return { ok: true };
 }
 
 export function setMatchCount(session, count) {
   if (count < 4 || count > 6) return { ok: false, reason: "人數要係 4 至 6。" };
+  const previous = session.count;
   session.count = count;
-  if (session.screen === "match") session.seats = buildMatchSeats(session);
+  if (session.screen === "match") {
+    const filled = fillRoster(session, { commit: true });
+    if (!filled.ok) {
+      session.count = previous;
+      ensureRoster(session);
+      return filled;
+    }
+    session.seats = filled.seats;
+  } else {
+    ensureRoster(session);
+  }
   return { ok: true };
 }
 
@@ -202,12 +314,20 @@ export function readyStart(session, rng) {
 export function confirmMatch(session, rng) {
   if (session.screen !== "match" && session.screen !== "select") return { ok: false, reason: "還未到對局。" };
   if (!session.heroConfirmed) return { ok: false, reason: "先按確定。" };
+  if (!session.heroId) return { ok: false, reason: "先選人物。" };
+  if (heroById(session.heroId)?.raceId !== session.raceId) return { ok: false, reason: "人物與血脈不符。" };
   if (!session.mode) session.mode = "solo";
-  session.seats = buildMatchSeats(session);
-  if (session.seats.length < 4 || session.seats.length > 6) return { ok: false, reason: "人數要係 4 至 6。" };
-  if (!session.seats.some((seat) => seat.control === "human")) return { ok: false, reason: "至少一位人手。" };
+  const filled = fillRoster(session, { commit: true });
+  if (!filled.ok) return filled;
+  if (filled.seats.length < 4 || filled.seats.length > 6) return { ok: false, reason: "人數要係 4 至 6。" };
+  if (!filled.seats.some((seat) => seat.control === "human")) return { ok: false, reason: "至少一位人手。" };
+  const heroIds = filled.seats.map((seat) => seat.heroId);
+  if (heroIds.some((heroId) => !heroById(heroId)) || new Set(heroIds).size !== heroIds.length) {
+    return { ok: false, reason: "有席位選了同一位英雄。" };
+  }
+  session.seats = filled.seats;
   session.table = createTable({
-    seats: session.seats.map((seat) => ({ control: seat.control, heroId: seat.heroId })),
+    seats: filled.seats.map((seat) => ({ control: seat.control, heroId: seat.heroId })),
     rng,
   });
   session.voyages += 1;
@@ -235,6 +355,11 @@ export function returnToSelect(session) {
   session.praises = {};
   session.friendNote = "";
   session.seats = [];
+  if (Array.isArray(session.roster)) {
+    for (const seat of session.roster) {
+      if (seat.control !== "human") seat.heroId = null;
+    }
+  }
   session.message = "";
   return { ok: true };
 }
