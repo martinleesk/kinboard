@@ -1,6 +1,7 @@
 import { HEROES, heroById } from "./heroes.js";
 import { emptyDossier, recordMatch } from "./profile.js";
 import { RACES, RACE_LIST } from "./races.js";
+import { STORIES } from "./stories.js";
 import { createTable } from "./table.js";
 
 export const SCREEN_ORDER = ["start", "hub", "mode", "select", "match", "play", "settle"];
@@ -20,7 +21,8 @@ export function createSession() {
     heroId: null,
     heroConfirmed: false,
     menuFrom: "start",
-    count: 4,
+    count: 6,
+    storyId: "odyssey",
     localSeatId: "s1",
     roster: [],
     seats: [],
@@ -141,7 +143,8 @@ function playerSeatId(session) {
 
 /** Shared seat table. Claims live here so two clients cannot both keep the same hero. */
 export function ensureRoster(session) {
-  const count = session.count >= 4 && session.count <= 6 ? session.count : 4;
+  const count = 6;
+  session.count = 6;
   if (!Array.isArray(session.roster)) session.roster = [];
   while (session.roster.length < count) {
     const index = session.roster.length;
@@ -287,8 +290,14 @@ export function beginMatch(session) {
   return { ok: true };
 }
 
+export function setStory(session, storyId) {
+  if (!STORIES[storyId]) return { ok: false, reason: "沒有這則故事。" };
+  session.storyId = storyId;
+  return { ok: true, storyId };
+}
+
 export function setMatchCount(session, count) {
-  if (count < 4 || count > 6) return { ok: false, reason: "人數要係 4 至 6。" };
+  if (count !== 6) return { ok: false, reason: "每場固定六席。" };
   const previous = session.count;
   session.count = count;
   if (session.screen === "match") {
@@ -319,7 +328,7 @@ export function confirmMatch(session, rng) {
   if (!session.mode) session.mode = "solo";
   const filled = fillRoster(session, { commit: true });
   if (!filled.ok) return filled;
-  if (filled.seats.length < 4 || filled.seats.length > 6) return { ok: false, reason: "人數要係 4 至 6。" };
+  if (filled.seats.length !== 6) return { ok: false, reason: "每場固定六席。" };
   if (!filled.seats.some((seat) => seat.control === "human")) return { ok: false, reason: "至少一位人手。" };
   const heroIds = filled.seats.map((seat) => seat.heroId);
   if (heroIds.some((heroId) => !heroById(heroId)) || new Set(heroIds).size !== heroIds.length) {
@@ -328,6 +337,7 @@ export function confirmMatch(session, rng) {
   session.seats = filled.seats;
   session.table = createTable({
     seats: filled.seats.map((seat) => ({ control: seat.control, heroId: seat.heroId })),
+    story: session.storyId || "odyssey",
     rng,
   });
   session.voyages += 1;

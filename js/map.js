@@ -153,14 +153,9 @@ function resolveExplore(state, cardId, tileId) {
   }
 
   const story = STORIES[card.storyId];
-  if (story && story.status === "playable" && !state.storiesResolved[story.id] && state.phase !== "over") {
-    state.pendingStory = story.id;
-    state.storyTile = tileId;
-    state.phase = "story";
-    pushLog(state, "system", story.openedLog);
-    return { kind: "event", story: story.id };
-  }
-  pushLog(state, "system", story ? `${story.title}這則神話還沒寫完。` : "這張事件沒有下文。");
+  pushLog(state, "system", story
+    ? `${story.title}要等預兆滿 6，由當前回合玩家擲睿智才啟動。`
+    : "這張事件沒有下文。");
   return { kind: "event", story: null };
 }
 

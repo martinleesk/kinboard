@@ -20,6 +20,7 @@ import {
   setCodexFilter,
   setCodexSize,
   setMatchCount,
+  setStory,
   setTurnSeconds,
   toggleSetting,
 } from "./flow.js";
@@ -50,21 +51,22 @@ import { addSteamFriend, inviteSteamFriend, loginSteam } from "./steam.js";
 import {
   TABLE_CARDS,
   applyStory,
+  assignHarm,
   attackSeat,
   cancelPlace,
   closeSurrender,
   confirmPlace,
-  armWalkRoll,
   continueHaunt,
   dismissBattle,
   dismissRoll,
   endTurn,
   invokeGear,
+  legalMoves,
   perform,
+  playCard,
   requestSurrender,
   resolveGear,
   rotatePlace,
-  rollSpeed,
   stageBoardReview,
   throwRoll,
   step,
@@ -96,8 +98,14 @@ function syncClock(force) {
 function canAiAct() {
   const table = app.table;
   if (aiLock || !table || app.screen !== "play" || table.winner || table.phase === "over") return false;
-  if (table.pendingPlace || table.haunt?.pause || table.phase === "story" || table.pendingStory || table.surrender?.open || table.battle) return false;
-  if (table.roll?.status === "armed" || table.roll?.status === "rolling" || table.roll?.status === "settled") return false;
+  if (table.pendingPlace || table.haunt?.pause || table.phase === "story" || table.pendingStory || table.surrender?.open) return false;
+  if (table.pendingHarm) {
+    const loser = table.seats.find((seat) => seat.id === table.pendingHarm.seatId);
+    return loser?.control === "ai";
+  }
+  if (table.roll?.status === "armed") return table.seats[table.active]?.control === "ai";
+  if (table.roll?.status === "rolling" || table.roll?.status === "settled") return false;
+  if (table.battle && table.seats[table.active]?.control !== "ai") return false;
   if (table.pendingGear) {
     const owner = table.seats.find((seat) => seat.id === table.pendingGear.seatId);
     return owner?.control === "ai";
@@ -127,19 +135,43 @@ function kickAi() {
     return;
   }
   const seat = table.seats[table.active];
-  if (table.phase === "roll") {
-    const result = rollSpeed(table);
-    if (!result?.ok) {
-      endTurn(table);
-      syncClock(true);
+  if (table.pendingHarm) {
+    const loser = table.seats.find((item) => item.id === table.pendingHarm.seatId);
+    const keys = ["might", "guard", "speed", "spirit", "mind"];
+    const key = keys.filter((item) => loser.axes[item] > 1).sort((a, b) => loser.axes[b] - loser.axes[a])[0] || "guard";
+    assignHarm(table, key);
+    paint();
+    kickAi();
+    return;
+  }
+  if (table.roll?.status === "armed") {
+    throwRoll(table);
+    presentRollAnimation(() => kickAi());
+    return;
+  }
+  if (table.phase === "story") {
+    applyStory(table, "beacon");
+    paint();
+    kickAi();
+    return;
+  }
+  if (table.haunt?.pause) {
+    continueHaunt(table);
+    paint();
+    kickAi();
+    return;
+  }
+  if (!table.storyActive && table.omen < 6) {
+    const curse = (seat.hand || []).find((id) => TABLE_CARDS[id]?.kind === "curse");
+    if (curse) {
+      playCard(table, curse);
       paint();
       kickAi();
       return;
     }
-    presentRollAnimation(() => kickAi());
-    return;
   }
-  if (!seat || seat.speed <= 0 || seat.defeated) {
+  const options = legalMoves(table, seat);
+  if (!seat || seat.defeated || (seat.speed <= 0 && !options.some((move) => move.type !== "move" && move.type !== "develop" && move.type !== "cross"))) {
     endTurn(table);
     syncClock(true);
     paint();
@@ -231,12 +263,12 @@ function expireTurn() {
   if (table.pendingGear) resolveGear(table, "discard");
   if (table.pendingPlace) cancelPlace(table);
   if (table.battle) dismissBattle(table);
-  if (table.phase === "roll") {
-    const seat = table.seats[table.active];
-    if (seat?.control === "human") {
-      if (!table.roll) armWalkRoll(table);
-      if (table.roll?.status === "armed") throwRoll(table);
-    }
+  if (table.roll?.status === "armed") throwRoll(table);
+  if (table.pendingHarm) {
+    const loser = table.seats.find((seat) => seat.id === table.pendingHarm.seatId);
+    const keys = ["might", "guard", "speed", "spirit", "mind"];
+    const key = keys.filter((item) => (loser?.axes[item] || 0) > 1).sort((a, b) => loser.axes[b] - loser.axes[a])[0] || "guard";
+    assignHarm(table, key);
   }
   if (table.roll?.status === "settled") dismissRoll(table);
   if (table.phase === "act") endTurn(table);
@@ -295,6 +327,7 @@ function onClick(event) {
     return apply(result);
   }
   if (action === "count") return apply(setMatchCount(app, Number(trigger.dataset.count)));
+  if (action === "story-pick") return apply(setStory(app, trigger.dataset.story));
   if (action === "invite-friend" || action === "invite") {
     inviteSteamFriend().then((result) => {
       app.message = result.message;
@@ -385,6 +418,16 @@ function onClick(event) {
     apply(dismissBattle(app.table));
     return;
   }
+  if (action === "assign") {
+    apply(assignHarm(app.table, trigger.dataset.axis));
+    return;
+  }
+  if (action === "play-card") {
+    const seat = app.table.seats[app.table.active];
+    if (seat?.control !== "human") return;
+    apply(playCard(app.table, trigger.dataset.card));
+    return;
+  }
   if (action === "continue") {
     apply(continueHaunt(app.table));
     return;
@@ -402,7 +445,7 @@ function onClick(event) {
   else if (action === "cancel-place") apply(cancelPlace(app.table));
   else if (action === "roll" || action === "throw-roll") {
     if (app.table.roll?.status === "rolling") return;
-    if (!app.table.roll && app.table.phase === "roll") armWalkRoll(app.table);
+    if (app.table.roll?.status !== "armed") return;
     beginThrow(throwRoll(app.table));
   }
   else if (action === "end") apply(endTurn(app.table));

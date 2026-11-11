@@ -213,7 +213,7 @@ function startScreen(app) {
 function hubScreen(app) {
   const side = [
     ["codex", "codex", "人物圖鑑", "血脈、五角同被動。"],
-    ["dice", "dice", "骰仔設定", "銀河骰。速度、精神、力量各管一種擲骰。"],
+    ["dice", "dice", "骰仔設定", "銀河骰。步數等於速度；睿智啟動故事，比拼看當次的維度。"],
     ["settings", "settings", "系統設定", "音效、語言、全螢幕、回合秒數。"],
   ];
   return h("main", { class: "hall depth-hall hub-hall" }, [
@@ -360,7 +360,7 @@ function mailScreen(app) {
 
 function recordScreen(app) {
   const dossier = app.profile || { played: 0, wins: 0, losses: 0, recent: [] };
-  return lobbyPanel("戰績", "對局紀錄", "勝敗，以及結算時揭開的叛徒。", [
+  return lobbyPanel("戰績", "對局紀錄", "勝敗跟當局故事走。", [
     h("ul", { class: "stat-row" }, [
       statCell("場數", dossier.played || 0),
       statCell("勝", dossier.wins || 0),
@@ -370,7 +370,7 @@ function recordScreen(app) {
       ? h("ol", { class: "recent" }, dossier.recent.map((row) => h("li", {}, [
         h("strong", {}, [row.heroName || "旅人"]),
         h("em", { class: `result-${row.result}` }, [row.label]),
-        h("span", {}, [row.traitors?.length ? `叛徒 ${row.traitors.join("、")}` : "叛徒未記"]),
+        h("span", {}, [row.traitors?.length ? `叛徒 ${row.traitors.join("、")}` : "故事勝負"]),
       ])))
       : h("p", {}, ["未有對局紀錄。打完一局，勝敗同叛徒會記在這裡。"]),
   ]);
@@ -378,9 +378,9 @@ function recordScreen(app) {
 
 function tutorialScreen() {
   const bits = [
-    ["三界", "在席的天界、凡人、冥界各鎖一個起點六角。只可沿相連的路翻開，封邊要技能或詛咒才過。"],
-    ["叛徒", "開局身份不公開。預兆滿了才作祟，揭開叛徒。忠魂要擊倒叛徒；叛徒要清場，或站上天界起點。"],
-    ["卡牌", "道具是武器與防具，各只能裝備一件。事件同詛咒按精神擲骰。詛咒可以疊，沒有張數上限。"],
+    ["三界", "開局只揭天界、人界、冥界起點。沿已開的路走，步數等於速度。揭開新板塊有三成機會是路障。"],
+    ["故事", "預兆滿 6，由當前回合玩家擲睿智，總點達到 6 才啟動故事。未啟動沒有對戰。勝負看該則故事。"],
+    ["卡牌", "揭開新板塊隨機抽道具、事件或詛咒。沒有手牌上限，對戰或回合中都可以出。"],
   ];
   return lobbyPanel("教學", "怎麼入局", "三界、叛徒、卡牌。", bits.map(([title, copy]) => h("div", { class: "rule-row lesson" }, [
     h("strong", {}, [title]),
@@ -430,7 +430,7 @@ function modeScreen(app) {
       }, [
         h("p", { class: "eyebrow" }, ["Solo"]),
         h("strong", {}, ["單一"]),
-        h("span", {}, ["你對電腦。四至六席，空位自動補上。"]),
+        h("span", {}, ["你對電腦。固定六席，空位自動補上。"]),
       ]),
       h("button", {
         type: "button",
@@ -444,12 +444,12 @@ function modeScreen(app) {
       ]),
     ]),
     h("div", { class: "mode-foot" }, [
-      h("div", { class: "count-row" }, [4, 5, 6].map((count) => h("button", {
+      h("div", { class: "count-row" }, Object.values(STORIES).map((story) => h("button", {
         type: "button",
-        class: `count${app.count === count ? " is-on" : ""}`,
-        "data-action": "count",
-        "data-count": count,
-      }, [`${count} 人`]))),
+        class: `count${app.storyId === story.id ? " is-on" : ""}`,
+        "data-action": "story-pick",
+        "data-story": story.id,
+      }, [story.title]))),
       h("button", { type: "button", class: "ghost", "data-action": "enter-hub" }, ["返回主畫面"]),
     ]),
     app.message ? h("p", { class: "hint" }, [app.message]) : null,
@@ -501,7 +501,7 @@ function selectScreen(app) {
         roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物先會出現。"]) : null,
       ]),
       ready ? selectDetail(picked) : h("aside", { class: "select-detail is-empty" }, [
-        h("p", {}, ["選定人物後，右側顯示大肖像、力量、防禦、速度、精神、智力、技能同被動。"]),
+        h("p", {}, ["選定人物後，右側顯示大肖像、力量、護體、速度、靈魄、睿智，同專屬被動。"]),
       ]),
     ]),
     app.message ? h("p", { class: "hint" }, [app.message]) : null,
@@ -623,7 +623,7 @@ function radarChart(hero, labeled = false) {
     class: "radar",
     viewBox: labeled ? "0 0 240 240" : "0 0 200 200",
     role: "img",
-    "aria-label": "力量、防禦、速度、精神、智力",
+    "aria-label": "力量、護體、速度、靈魄、睿智",
   }, [
     ring(1),
     ring(0.66),
@@ -646,12 +646,7 @@ function matchScreen(app) {
       h("h2", {}, ["單人亦經對局房"]),
       h("p", { class: "lede" }, ["空位由電腦補上。邀請好友會走 Steam；未開用戶端時只會說明。"]),
     ]),
-    h("div", { class: "count-row" }, [4, 5, 6].map((count) => h("button", {
-      type: "button",
-      class: `count${app.count === count ? " is-on" : ""}`,
-      "data-action": "count",
-      "data-count": count,
-    }, [`${count} 人`]))),
+    h("p", { class: "hint" }, [`固定六席 · ${STORIES[app.storyId]?.title || "歸航"}`]),
     h("div", { class: "seat-list" }, app.seats.map((seat, index) => {
       const hero = heroOf(seat.heroId);
       return h("article", { class: "seat-pick" }, [
@@ -828,10 +823,10 @@ function codexDetail(hero, size) {
 
 function diceScreen(app) {
   const rows = [
-    ["步行", ROLL_ATTRIBUTES.walk.label, "骰數等於速度。點數和就是本回合步數。半人神再 +1。"],
-    ["事件", ROLL_ATTRIBUTES.event.label, "骰數等於精神。總點對照原成功點 × 骰數。沒有成功點的事件看總點單雙。"],
-    ["詛咒", ROLL_ATTRIBUTES.curse.label, "骰數等於精神。總點單雙決定分支。詛咒可以疊，沒有張數上限。"],
-    ["戰鬥", ROLL_ATTRIBUTES.combat.label, "骰數等於力量。總點高過對方的防禦才命中。傷害仍用攻擊減護甲。"],
+    ["步行", "速度", "步數等於速度數值，不再為走路擲骰。"],
+    ["作祟", ROLL_ATTRIBUTES.wisdom.label, "預兆滿 6 時，由當前回合玩家擲睿智。總點達到 6 才啟動故事。"],
+    ["比拼", ROLL_ATTRIBUTES.combat.label, "一般對戰用力量。技能或卡牌可以改用護體、速度、靈魄或睿智。差額由敗方自行分配。"],
+    ["卡牌", "總點", "抽到的牌可以改五維，也可以直接加減下一次擲骰的總點。"],
   ];
   return hall(app, "dice-hall", [
     h("header", { class: "lobby-head" }, [
@@ -847,7 +842,7 @@ function diceScreen(app) {
       h("em", {}, [axis]),
       h("p", {}, [copy]),
     ]))),
-    h("p", { class: "hint" }, ["武器同防具各只能裝備一件。再抽到同一欄，可以替換或棄置。"]),
+    h("p", { class: "hint" }, ["沒有手牌上限。路障可以用卡或波塞冬的潮湧清掉。"]),
     backButton(),
   ]);
 }
@@ -916,7 +911,7 @@ function settleScreen(app) {
       h("img", { class: "seat-piece", src: heroOf(seat.heroId).figure, alt: "" }),
       h("span", { class: "seat-copy" }, [
         h("strong", {}, [seat.name]),
-        h("em", {}, [seat.traitor ? "叛徒" : "忠魂"]),
+        h("em", {}, [seat.traitor ? "叛徒" : "好人"]),
       ]),
       h("button", {
         type: "button",
@@ -962,14 +957,9 @@ function lobby(app) {
     h("header", { class: "lobby-head" }, [
       h("p", { class: "eyebrow" }, ["Kinboard"]),
       h("h1", {}, ["神裔棋盤"]),
-      h("p", { class: "lede" }, ["四至六人。同一界可以同坐。缺的位子由電腦補上。故事不會在碼頭決定。"]),
+      h("p", { class: "lede" }, ["固定六席。同一界可以同坐。缺的位子由電腦補上。"]),
     ]),
-    h("div", { class: "count-row" }, [4, 5, 6].map((count) => h("button", {
-      type: "button",
-      class: `count${app.count === count ? " is-on" : ""}`,
-      "data-action": "count",
-      "data-count": count,
-    }, [`${count} 人`]))),
+    h("p", { class: "hint" }, ["固定六席。"]),
     h("div", { class: "seat-list" }, seats),
     h("div", { class: "roster" }, HEROES.map((hero) => {
       const passive = passiveForHero(hero);
@@ -1041,9 +1031,9 @@ function table(app) {
         h("button", {
           type: "button",
           class: "go small",
-          "data-action": "roll",
-          disabled: !(human && state.phase === "roll" && !state.roll),
-        }, ["擲骰"]),
+          "data-action": "throw-roll",
+          disabled: !(human && state.roll?.status === "armed"),
+        }, ["擲睿智"]),
         h("button", {
           type: "button",
           class: "ghost",
@@ -1082,17 +1072,13 @@ function turnBanner(state, seat, human, seconds) {
 }
 
 function speedRead(state, seat) {
-  if (!seat) return "尚未擲骰";
-  if (state.phase === "roll") {
-    const dice = attributeDiceCount(seat, "walk");
-    return `${seat.name} · 速度 ${dice} 顆骰`;
-  }
-  const total = state.roll?.total ?? state.dice;
-  return total ? `總點 ${total} · 剩餘 ${seat.speed} 步` : `剩餘 ${seat.speed} 步`;
+  if (!seat) return "尚未入局";
+  if (state.phase === "omen") return `${seat.name} · 擲睿智，總點要達到 6`;
+  return `${seat.name} · 速度 ${seat.axes?.speed ?? 0} · 剩餘 ${seat.speed} 步`;
 }
 
 function turnLabel(state, seat) {
-  if (state.winner === "loyal") return "忠魂達成";
+  if (state.winner === "loyal") return "好人達成";
   if (state.winner === "traitor") return "叛徒達成";
   if (state.phase === "story") return "故事";
   return `第 ${state.turn} 回合 · ${seat.name}`;
@@ -1100,19 +1086,16 @@ function turnLabel(state, seat) {
 
 function hintFor(state, human) {
   const seat = state.seats[state.active];
-  if (state.winner === "loyal") return "忠魂擊倒了所有叛徒。";
-  if (state.winner === "traitor") return "叛徒達成了他們的目標。";
+  if (state.winner === "loyal") return "好人達成了這一則故事的目標。";
+  if (state.winner === "traitor") return "叛徒達成了這一則故事的目標。";
   if (state.pendingGear) return "抽到的裝備和身上那件衝突。選替換，或棄置。";
   if (state.pendingPlace) return "新板塊未落地。先以 90° 轉好方向，路對路再確認。";
   if (state.phase === "story") return "這則故事要你選一條路。";
   if (!human) return `觀戰${seat?.name || "電腦"}。會看見擲骰、移動、翻板同交戰。`;
-  if (state.phase === "roll") {
-    const dice = attributeDiceCount(seat, "walk");
-    return `先擲骰。速度 ${dice} 顆，點數和就是本回合步數。`;
-  }
-  if (state.haunt.revealed) return "作祟已現。攻擊相鄰的對立面，或走到目標。";
-  if (seatSpeed(state) <= 0) return "速度用完了。結束這一回合。";
-  return "沿相連的網格走。揭開時先轉 90°。封邊、掘頭要技能或詛咒才開。拖曳平移，滾輪縮放，右鍵旋轉。";
+  if (state.phase === "omen") return "預兆已滿。你是當前回合玩家，擲睿智，總點達到 6 才啟動故事。";
+  if (state.storyActive) return "故事已啟動。走到與敵人同一塊板塊才能交戰。揭開新板塊會結束這個回合。";
+  if (seatSpeed(state) <= 0) return "步數用完了。可以出牌，或結束這一回合。";
+  return "步數等於速度。沿已開的路走。揭開新板塊會停下，也不能接著交戰。";
 }
 
 function seatSpeed(state) {
@@ -1139,11 +1122,12 @@ function playerSheet(state) {
   const hero = HEROES.find((item) => item.id === seat.heroId) || HEROES[0];
   const passive = passiveForHero(hero);
   const traitor = publicTraitor(state, seat);
-  const tag = traitor == null ? "身份未明" : traitor ? "叛徒" : "忠魂";
+  const tag = traitor == null ? "身份未明" : traitor ? "叛徒" : "好人";
   const mine = state.seats[state.active]?.id === seat.id && seat.control === "human";
   const ready = mine && !state.winner && !state.pendingPlace && (state.phase === "roll" || state.phase === "act");
-  const items = (seat.items || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
-  const curses = (seat.curses || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
+  const handCards = (seat.hand || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
+  const items = handCards.filter((card) => card.kind === "item");
+  const curses = handCards.filter((card) => card.kind === "curse");
   return h("article", { class: `sheet${seat.defeated ? " is-down" : ""}${mine ? " is-turn" : ""}` }, [
     h("span", { class: "sheet-portrait-wrap" }, [
       heroSlot(hero, "bust", `sheet-${seat.id}`),
@@ -1152,19 +1136,19 @@ function playerSheet(state) {
       h("p", { class: "eyebrow" }, [RACES[seat.raceId]?.name || ""]),
       h("h2", {}, [hero.name]),
       h("p", {}, [`${hero.epithet} · ${REALM_META[seat.home].name}`]),
-      h("p", {}, [`生命 ${seat.hp}/${seat.maxHp} · 攻擊 ${seat.atk}`]),
+      h("p", {}, [seat.defeated ? "已倒下" : `剩餘 ${state.seats[state.active]?.id === seat.id ? seat.speed : seat.axes.speed} 步`]),
       h("p", { class: traitor ? "tag bad" : "tag" }, [tag]),
     ]),
     h("div", { class: "sheet-pent" }, [
-      radarChart(hero, true),
+      radarChart({ ...hero, axes: seat.axes || hero.axes }, true),
       h("ul", { class: "axis-read" }, STAT_AXES.map((axis) => h("li", {}, [
         h("span", {}, [axis.label]),
-        h("b", {}, [String(hero.axes[axis.key] ?? 0)]),
+        h("b", {}, [String(seat.axes?.[axis.key] ?? hero.axes[axis.key] ?? 0)]),
       ]))),
     ]),
     h("div", { class: "sheet-slots" }, [
       gearList("道具", items, "尚未取得道具", false),
-      gearList("詛咒／預兆", curses, "尚未揭開詛咒", true),
+      gearList("手牌", (seat.hand || []).map((id) => TABLE_CARDS[id]).filter(Boolean), "手牌是空的", false),
       h("div", { class: "passive-block sheet-passive" }, [
         h("p", { class: "eyebrow" }, ["被動技能"]),
         h("strong", {}, [passive.passiveName]),
@@ -1177,15 +1161,15 @@ function playerSheet(state) {
         class: "go small",
         "data-action": "invoke-item",
         disabled: !(ready && items.length),
-        title: items.length ? "查看身上的道具。數值在取得時已經加上。" : "尚未取得道具",
-      }, ["發動道具"]),
+        title: items.length ? "打出手上的道具。" : "手牌沒有道具",
+      }, ["打出道具"]),
       h("button", {
         type: "button",
         class: "ghost",
         "data-action": "invoke-curse",
         disabled: !(ready && curses.length),
-        title: curses.length ? "查看已揭開的詛咒。效果在揭開時已經結算。" : "尚未揭開詛咒",
-      }, ["發動詛咒"]),
+        title: curses.length ? "打出手上的詛咒。" : "手牌沒有詛咒",
+      }, ["打出詛咒"]),
       ...strikeButtons(state, seat),
     ]),
   ]);
@@ -1201,7 +1185,7 @@ function gearList(label, cards, empty, curse) {
 }
 
 function strikeButtons(state, seat) {
-  if (!state.haunt.revealed || state.phase !== "act" || state.haunt.pause) return [];
+  if (!state.storyActive || state.phase !== "act" || state.haunt.pause || state.pendingHarm) return [];
   const actor = state.seats[state.active];
   if (!actor || actor.control !== "human" || actor.id !== seat.id) return [];
   return legalMoves(state, actor).filter((move) => move.type === "attack").map((move) => {
@@ -1220,8 +1204,8 @@ function cardStage(state) {
   const card = (state.inspect && TABLE_CARDS[state.inspect]) || (state.lastCard ? TABLE_CARDS[state.lastCard] : null);
   if (!card) {
     return h("article", { class: "stage empty" }, [
-      h("p", {}, ["開發陸地時，左下角印記會抽出同一印記的牌。"]),
-      h("p", {}, ["道具是武器與防具。事件可能揭開故事。詛咒是預兆，滿了就作祟。"]),
+      h("p", {}, ["揭開新板塊時，隨機抽一張道具、事件或詛咒。"]),
+      h("p", {}, ["沒有手牌上限。對戰或回合中都可以出。"]),
     ]);
   }
   return h("article", { class: `stage kind-${card.kind}` }, [
@@ -1261,8 +1245,8 @@ function hauntModal(state) {
   return h("div", { class: "overlay" }, [
     h("article", { class: "story haunt" }, [
       h("p", { class: "eyebrow" }, ["作祟"]),
-      h("h2", {}, ["身份揭開"]),
-      h("p", { class: "story-text" }, ["預兆已滿。叛徒與忠魂從此公開。忠魂要擊倒所有叛徒；叛徒要清場，或站上天界起點。"]),
+      h("h2", {}, [STORIES[state.storyId]?.title || "故事啟動"]),
+      h("p", { class: "story-text" }, [STORIES[state.storyId]?.text || "作祟啟動了這一則故事。"]),
       h("div", { class: "haunt-row" }, traitors.map((seat) => h("figure", {}, [
         h("span", { class: "haunt-art" }, [
           heroSlot(heroOf(seat.heroId), "bust", `haunt-${seat.id}`, "haunt-stage"),
@@ -1277,25 +1261,17 @@ function hauntModal(state) {
 function cardTray(state) {
   const seat = state.seats[state.active];
   if (!seat) return null;
-  const shown = [];
-  const gear = seat.gear || {};
-  if (gear.weapon && TABLE_CARDS[gear.weapon]) shown.push({ card: TABLE_CARDS[gear.weapon], tag: "武器" });
-  if (gear.armor && TABLE_CARDS[gear.armor]) shown.push({ card: TABLE_CARDS[gear.armor], tag: "防具" });
-  for (const id of seat.curses || []) {
-    if (TABLE_CARDS[id]) shown.push({ card: TABLE_CARDS[id], tag: "詛咒" });
-  }
-  if (state.lastCard && TABLE_CARDS[state.lastCard] && !shown.some((item) => item.card.id === state.lastCard && item.tag !== "詛咒")) {
-    const card = TABLE_CARDS[state.lastCard];
-    if (!shown.some((item) => item.card.id === card.id)) shown.push({ card, tag: "剛抽出" });
-  }
+  const shown = (seat.hand || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
+  const mine = state.seats[state.active]?.id === seat.id && seat.control === "human" && !state.winner;
   return h("div", { class: "card-tray" }, [
-    h("p", { class: "tray-label" }, [`${seat.name}的牌`]),
+    h("p", { class: "tray-label" }, [`${seat.name}的手牌 · ${shown.length}`]),
     shown.length
-      ? h("div", { class: "tray-row" }, shown.map((item) => h("figure", { class: `tray-card kind-${item.card.kind}` }, [
-        h("img", { src: item.card.art, alt: "" }),
-        h("figcaption", {}, [`${item.tag} · ${item.card.name}`]),
+      ? h("div", { class: "tray-row" }, shown.map((card) => h("figure", { class: `tray-card kind-${card.kind}` }, [
+        h("img", { src: card.art, alt: "" }),
+        h("figcaption", {}, [`${card.typeLabel} · ${card.name}`]),
+        mine ? h("button", { type: "button", class: "ghost tiny", "data-action": "play-card", "data-card": card.id }, ["打出"]) : null,
       ])))
-      : h("p", { class: "empty-slot" }, ["尚未抽出牌。武器、防具、詛咒會落在這條底欄。"]),
+      : h("p", { class: "empty-slot" }, ["手牌是空的。揭開新板塊會隨機抽一張。"]),
   ]);
 }
 
@@ -1340,14 +1316,20 @@ function battleModal(state) {
   return h("div", { class: "overlay" }, [
     h("article", { class: "story battle-view" }, [
       h("p", { class: "eyebrow" }, ["交戰"]),
-      h("h2", {}, [battle.hit ? "力量壓過防禦" : "這一擊被擋下"]),
+      h("h2", {}, [battle.margin > 0 ? `${battle.axisLabel || "力量"}分出勝負` : "比拼沒有差額"]),
       h("div", { class: "battle-pair" }, [
         battleFigure(attacker, battle.attackerName, "攻"),
         h("div", { class: "battle-dice" }, [
           h("div", { class: "dice-row", style: "--size:58px" }, preview.map((face, index) => dieCube(face, index, "settled"))),
           faces.length > preview.length ? h("p", { class: "toss-label" }, [`共 ${faces.length} 顆`]) : null,
           wingBadge(battle.total),
-          h("p", { class: "toss-effect" }, [`力量總點 ${battle.total}／防禦 ${battle.oppose}`]),
+          h("p", { class: "toss-effect" }, [`${battle.axisLabel || "力量"} ${battle.attackerTotal ?? battle.total} 對 ${battle.defenderTotal ?? battle.oppose}`]),
+          state.pendingHarm ? h("div", { class: "spin-row" }, STAT_AXES.map((axis) => h("button", {
+            type: "button",
+            class: "ghost",
+            "data-action": "assign",
+            "data-axis": axis.key,
+          }, [`扣${axis.label}`]))) : null,
         ]),
         battleFigure(defender, battle.defenderName, "守"),
       ]),
@@ -1400,9 +1382,9 @@ function boardRoll(state) {
   if (!roll && !(prompt && seat?.control === "human")) return null;
   if (!roll || roll.status === "armed") {
     if (seat?.control !== "human") return null;
-    const dice = roll?.dice || attributeDiceCount(seat, "walk");
+    const dice = roll?.dice || attributeDiceCount(seat, "wisdom");
     return h("div", { class: "board-roll is-armed" }, [
-      h("p", { class: "roll-chip" }, [`速度 ${dice} 顆`]),
+      h("p", { class: "roll-chip" }, [`${roll?.title || "睿智"} ${dice} 顆`]),
       h("button", { type: "button", class: "roll-fab", "data-action": "throw-roll" }, ["擲骰"]),
     ]);
   }
@@ -1524,11 +1506,9 @@ function winModal(state) {
   const loyal = state.winner === "loyal";
   return h("div", { class: "overlay" }, [
     h("article", { class: "story win" }, [
-      h("p", { class: "eyebrow" }, [loyal ? "忠魂" : "叛徒"]),
-      h("h2", {}, [loyal ? "門還在你們手上" : "天界起點失守"]),
-      h("p", { class: "story-text" }, [loyal
-        ? "叛徒都倒下了。三界的門暫時還聽你們的。"
-        : "叛徒達成了目標。這一局到此為止。"]),
+      h("p", { class: "eyebrow" }, [loyal ? "好人" : "叛徒"]),
+      h("h2", {}, [STORIES[state.storyId]?.title || "故事結束"]),
+      h("p", { class: "story-text" }, [state.log.at(-1)?.text || (loyal ? "好人達成了這一則的目標。" : "叛徒達成了這一則的目標。")]),
       h("button", { type: "button", class: "go", "data-action": "restart" }, ["再組一桌"]),
     ]),
   ]);
