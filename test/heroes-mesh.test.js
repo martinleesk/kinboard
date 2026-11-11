@@ -39,11 +39,13 @@ test("fal heroes stand upright with their feet on the ground", () => {
     assert.ok(json.materials?.[0]?.pbrMetallicRoughness?.baseColorTexture, `${hero.id} keeps the painted texture`);
     const source = json.asset?.extras?.source || "";
     assert.match(source, /fal\.media/, `${hero.id} source`);
+    if (hero.id === "poseidon") assert.match(source, /k92AQJUFvUOrONLRGafuT_model\.glb$/);
+    if (hero.id === "athena") assert.match(source, /23aQfZ_2MpKXm-G0SBhor_model\.glb$/);
   }
 });
 
-test("four heroes ship showcase and board glTF meshes with idle and walk", () => {
-  assert.deepEqual(HEROES.map((hero) => hero.id), ["heracles", "perseus", "zeus", "hades"]);
+test("six heroes ship showcase and board glTF meshes with idle and walk", () => {
+  assert.deepEqual(HEROES.map((hero) => hero.id), ["heracles", "perseus", "zeus", "hades", "poseidon", "athena"]);
   for (const hero of HEROES) {
     for (const mode of ["showcase", "board"]) {
       const url = heroMeshUrl(hero, mode);

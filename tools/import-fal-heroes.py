@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Turn the downloaded Hunyuan GLBs into skinned Kinboard heroes.
+"""Turn the downloaded fal GLBs into skinned Kinboard heroes.
 
-The source files in assets/heroes/fal/ are the fal.ai Hunyuan 3D Pro meshes
-(static, Z-long, one 90° X rotation to stand up). This script bakes that
-rotation, plants the feet on Y=0 facing +Z, keeps the painted textures, and
-adds an idle clip plus a walk clip so board tokens can stride.
+The source files in assets/heroes/fal/ are the approved fal meshes. Hunyuan
+files lie along Z and carry a 90° X rotation; a Meshy retexture may already
+stand upright and store textures in a different image order. This script
+bakes the node rotation, plants the feet on Y=0 facing +Z, keeps the painted
+textures from the material slots, and adds an idle clip plus a walk clip so
+board tokens can stride.
 
 Outputs:
   assets/heroes/<id>.glb
@@ -27,12 +29,14 @@ SRC = ROOT / "assets" / "heroes" / "fal"
 OUT = ROOT / "assets" / "heroes"
 PREVIEW = Path("/tmp/fal-rig")
 
-HEROES = ("heracles", "perseus", "zeus", "hades")
+HEROES = ("heracles", "perseus", "zeus", "hades", "poseidon", "athena")
 SOURCE_URL = {
     "heracles": "https://v3b.fal.media/files/b/0ab1c664/PAVr0UT8zQsnHhJhxW473_model.glb",
     "perseus": "https://v3b.fal.media/files/b/0ab1c67f/33ybCmKUYsnQp_HbD4cG4_model.glb",
     "zeus": "https://v3b.fal.media/files/b/0ab1c684/zdCU7EBVdxFeePz_2LBHo_model.glb",
     "hades": "https://v3b.fal.media/files/b/0ab1c681/8ocjKB0o1LFw1iuuTMTe2_model.glb",
+    "poseidon": "https://v3b.fal.media/files/b/0ab1f882/k92AQJUFvUOrONLRGafuT_model.glb",
+    "athena": "https://v3b.fal.media/files/b/0ab1ffc6/23aQfZ_2MpKXm-G0SBhor_model.glb",
 }
 JOINTS = (
     "hips", "spine", "chest", "head",
@@ -102,15 +106,26 @@ def read_glb(path: Path):
         view = gltf["bufferViews"][image["bufferView"]]
         start = view.get("byteOffset", 0)
         images.append(binary[start:start + view["byteLength"]])
-    node = gltf["nodes"][prim.get("material", 0) and 0 or 0]
-    # The mesh node is the scene root for these Hunyuan files.
+    # The mesh node is the scene root. Hunyuan roots carry a 90° X rotation;
+    # a retexture that is already upright omits it.
     node = gltf["nodes"][gltf["scenes"][gltf.get("scene", 0)]["nodes"][0]]
+    material = gltf["materials"][prim["material"]]
+    pbr = material["pbrMetallicRoughness"]
+
+    def texture_source(info):
+        return gltf["textures"][info["index"]]["source"]
+
     return {
         "position": accessor(attrs["POSITION"]).astype(np.float64),
         "normal": accessor(attrs["NORMAL"]).astype(np.float64),
         "uv": accessor(attrs["TEXCOORD_0"]).astype(np.float32),
         "indices": accessor(prim["indices"]).reshape(-1).astype(np.int64),
         "images": images,
+        "roles": {
+            "base": texture_source(pbr["baseColorTexture"]),
+            "mr": texture_source(pbr["metallicRoughnessTexture"]),
+            "normal": texture_source(material["normalTexture"]),
+        },
         "rotation": node.get("rotation", [0, 0, 0, 1]),
     }
 
@@ -579,8 +594,11 @@ def main():
         source = SRC / f"{hero}.glb"
         print(f"loading {hero} from {source.name}", flush=True)
         mesh = orient(read_glb(source))
-        # Hunyuan image order: normal, base color, metallic-roughness.
-        base_raw, mr_raw, normal_raw = mesh["images"][1], mesh["images"][2], mesh["images"][0]
+        # Read the painted maps from the material, not from file order.
+        # Hunyuan stores normal, base, metallic. Meshy retexture stores base, metallic, normal.
+        base_raw = mesh["images"][mesh["roles"]["base"]]
+        mr_raw = mesh["images"][mesh["roles"]["mr"]]
+        normal_raw = mesh["images"][mesh["roles"]["normal"]]
         levels = (("showcase", 90000, 2048), ("board", 20000, 1024))
         # Simplify the dense mesh once, then the board LOD from that.
         print(f"  simplifying showcase", flush=True)
@@ -616,11 +634,18 @@ def main():
                 "source": SOURCE_URL[hero],
             })
             print(f"  {filename}: {len(faces)} tris, {len(payload)/1024/1024:.1f} MB", flush=True)
+    manifest_path = OUT / "manifest.json"
+    previous = []
+    if manifest_path.exists():
+        previous = json.loads(manifest_path.read_text()).get("heroes", [])
+    replaced = {(item["id"], item["level"]) for item in report}
+    heroes = [item for item in previous if (item["id"], item["level"]) not in replaced]
+    heroes.extend(report)
     (OUT / "manifest.json").write_text(json.dumps({
         "format": "glb",
         "generator": "kinboard-fal-import",
         "clips": ["idle", "walk"],
-        "heroes": report,
+        "heroes": heroes,
     }, indent=2) + "\n")
 
 

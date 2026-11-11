@@ -28,7 +28,7 @@
 
 ## 現在能玩什麼
 
-1. **選英雄**：四張肖像。被動跟血脈走，不跟故事走。
+1. **選英雄**：六張肖像。被動跟血脈走，不跟故事走。
 2. **擲骰**：一顆骰的點數是本回合速度，亦即步行數目。半人神額外 +1。揭開事件或詛咒會立刻停下，餘下步數作廢。道具不會停步。
 3. **移動／攻擊**：走到相鄰的陸地。海洋不能踏，也不能從海上繼續揭開。和敵人相鄰就可以打。
 4. **出牌**：手牌三張，每回合一張。下回合補回三張。
@@ -92,7 +92,7 @@ js/main.js          畫面事件、骰子動畫、哨衛行動播放
 js/rules.js         回合規則
 js/ai.js            哨衛的直線假人
 js/cards.js         十二張牌與洗牌
-js/heroes.js        四位英雄與血脈綁定
+js/heroes.js        六位英雄與血脈綁定
 js/tiles.js         三界板塊：陸地、海洋、印記
 js/map.js           沿陸地擴張、海洋阻隔、回合收束
 js/stories.js       四條神話，歸航可玩
@@ -146,7 +146,7 @@ Names (Astor, Verek, Kinboard) are original placeholders so the prototype does n
 
 ## What you can play
 
-1. **Pick a hero.** Four portraits. The passive follows the bloodline.
+1. **Pick a hero.** Six portraits. The passive follows the bloodline.
 2. **Roll.** The face is movement. A demigod adds 1. Each turn can also reveal one tile that touches land.
 3. **Move or attack.** Step onto neighboring land. Sea cannot be entered, and it does not extend the chart. Attack when an enemy shares an edge.
 4. **Play a card.** Hand of three, one a turn, refill next turn.
@@ -207,7 +207,7 @@ js/main.js          input, die animation, warden playback
 js/rules.js         turn rules
 js/ai.js            straight-line dummy opponent
 js/cards.js         twelve cards and shuffle
-js/heroes.js        four heroes bound to bloodlines
+js/heroes.js        six heroes bound to bloodlines
 js/tiles.js         twelve chart tiles
 js/map.js           adjacent expansion and turn end
 js/stories.js       four myths; homecoming is playable

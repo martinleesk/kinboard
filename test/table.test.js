@@ -41,7 +41,7 @@ import {
 import { pickAction, playAiTurn } from "../js/table-ai.js";
 
 function seats(n = 4, control = "human") {
-  const heroes = ["heracles", "perseus", "zeus", "hades", "heracles", "perseus"];
+  const heroes = ["heracles", "perseus", "zeus", "hades", "poseidon", "athena"];
   return heroes.slice(0, n).map((heroId) => ({ control, heroId }));
 }
 
@@ -112,9 +112,13 @@ test("four to six seats can share a realm, and traitors stay hidden", () => {
   assert.equal(same.seats[3].home, "hell");
   assert.equal(same.seats.filter((seat) => seat.traitor).length, 1);
   assert.equal(publicTraitor(same, same.seats.find((seat) => seat.traitor)), null);
-  assert.equal(HEROES.length, 4);
+  assert.equal(HEROES.length, 6);
 
   const six = createTable({ seats: seats(6), rng: () => 0 });
+  assert.equal(six.seats.length, 6);
+  assert.equal(new Set(six.seats.map((seat) => seat.heroId)).size, 6);
+  assert.deepEqual(six.seats.map((seat) => seat.heroId), ["heracles", "perseus", "zeus", "hades", "poseidon", "athena"]);
+  assert.equal(six.seats.filter((seat) => seat.home === "heaven").length, 3);
   assert.equal(six.seats.filter((seat) => seat.traitor).length, 2);
 });
 
