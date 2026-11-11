@@ -38,8 +38,8 @@ export function createGoal(storyId, spots, seats) {
     impossible: false,
     slayerId: slayer?.id || null,
     rescueeId: rescuee?.id || null,
-    // 指定怪物不是小惡魔。五維未鎖定，不填假數值。
-    monster: { ...spots.mark, defeated: false, axes: null, note: "待 Martin 補五維；此處只作故事目標" },
+    // 指定怪物不是小惡魔，不另填五維。
+    monster: { ...spots.mark, defeated: false, axes: null, note: "故事目標，不是小惡魔" },
     troyGate: { ...spots.mark },
     greekCamp: { ...spots.mortalStart },
     exit: { ...spots.mortalStart },
