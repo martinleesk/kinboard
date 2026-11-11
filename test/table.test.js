@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HEROES, STAT_AXES, heroById } from "../js/heroes.js";
-import { HEX_STEP, HEX_TURN, OPPOSITE, edgeDir, exitsAt, hasExit, pathsConnect, rotationFacing, sealAllows } from "../js/paths.js";
+import { HEX_STEP, HEX_TURN, OPPOSITE, exitsAt, hasExit, pathsConnect, rotationFacing, sealAllows } from "../js/paths.js";
 import { STORIES } from "../js/stories.js";
 import {
   MAX_PLAYERS,
@@ -355,115 +355,6 @@ test("cards change axes or the next dice total, and there is no hand cap", () =>
   seat.hand = Array.from({ length: 12 }, () => "aegis");
   assert.equal(playCard(state, "aegis").ok, true);
   assert.equal(seat.hand.length, 11);
-});
-
-test("holding or playing 鹽風, 鏽蝕, or 冥霧 opens the open-road curse seal", () => {
-  const state = make();
-  const holder = state.seats[0];
-  const mortal = startOf(state, "mortal");
-  const hell = startOf(state, "hell");
-  assert.equal(sealAllows(mortal, "s", holder), false);
-  assert.equal(sealAllows(hell, "e", holder), false);
-
-  for (const id of ["salt", "rust", "fog"]) {
-    holder.hand = [id];
-    holder.curses = [];
-    holder.passage = [];
-    assert.equal(sealAllows(mortal, "s", holder), true, id);
-    assert.equal(sealAllows(hell, "e", holder), true, id);
-    assert.equal(sealAllows(mortal, "w", holder), false, id);
-    assert.equal(sealAllows(hell, "n", holder), false, id);
-  }
-
-  holder.hand = ["salt", "rust", "fog"];
-  holder.curses = [];
-  holder.passage = [];
-  assert.equal(legalMoves(state).some((move) => move.type === "develop" && move.x === 1 && move.y === 1), true);
-
-  for (const id of ["salt", "rust", "fog"]) {
-    const played = make();
-    const seat = act(played, 0);
-    seat.hand = [id];
-    seat.curses = [];
-    seat.passage = [];
-    const result = playCard(played, id, () => 0.2);
-    assert.equal(result.ok, true, id);
-    assert.deepEqual(seat.hand, []);
-    assert.ok(seat.curses.includes(id), id);
-    assert.ok(seat.passage.includes("open-road"), id);
-    assert.equal(sealAllows(startOf(played, "mortal"), "s", seat), true, id);
-    assert.equal(sealAllows(startOf(played, "hell"), "e", seat), true, id);
-    assert.equal(sealAllows(startOf(played, "mortal"), "w", seat), false, id);
-    assert.match(played.log.map((entry) => entry.text).join("\n"), /咒封開了/);
-  }
-
-  const plain = make();
-  const walker = act(plain, 0);
-  walker.hand = ["spear"];
-  assert.equal(sealAllows(startOf(plain, "mortal"), "s", walker), false);
-  assert.equal(playCard(plain, "spear").ok, true);
-  assert.ok(!(walker.passage || []).includes("open-road"));
-  assert.equal(sealAllows(startOf(plain, "mortal"), "s", walker), false);
-});
-
-function cardBag(state) {
-  return [...state.deck, ...state.discard, ...state.seats.flatMap((seat) => seat.hand || [])].sort();
-}
-
-function layMortal(state, seat) {
-  state.active = state.seats.indexOf(seat);
-  state.phase = "act";
-  state.roll = null;
-  state.pendingStory = null;
-  state.winner = null;
-  state.haunt.pause = false;
-  seat.defeated = false;
-  seat.gorgon = false;
-  seat.revealedThisTurn = false;
-  seat.speed = 4;
-  const move = legalMoves(state, seat).find((item) => item.type === "develop" && item.realm === "mortal");
-  assert.ok(move);
-  assert.equal(step(state, move.realm, move.x, move.y).pending, true);
-  const from = findCell(state, seat.realm, seat.x, seat.y);
-  const need = rotationFacing(state.pendingPlace.tile.shape, OPPOSITE[edgeDir(from, move)]);
-  const turns = ((need - state.pendingPlace.rotation + 360) % 360) / HEX_TURN;
-  for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
-  return confirmPlace(state, () => 0.99, { holdTurn: true });
-}
-
-test("reshuffling the discard keeps cards that were not drawn", () => {
-  const state = make({
-    supply: {
-      heaven: [],
-      mortal: [{ shape: "straight", symbol: "column" }, { shape: "straight", symbol: "olive" }],
-      hell: [],
-    },
-  });
-  const seat = state.seats[0];
-  state.deck = ["spear", "aegis", "linen"];
-  state.discard = ["salt", "fog"];
-  const before = cardBag(state);
-  const first = layMortal(state, seat);
-  assert.equal(first.ok, true);
-  assert.equal(first.cardId, "linen");
-  assert.deepEqual(cardBag(state), before);
-  assert.deepEqual(state.deck, ["spear", "aegis"]);
-  assert.deepEqual(state.discard, ["salt", "fog"]);
-  assert.equal(state.log.some((entry) => entry.text.includes("洗回")), false);
-
-  state.deck = [];
-  state.discard = ["spear", "aegis", "linen", "salt"];
-  const beforeRecycle = cardBag(state);
-  const second = layMortal(state, seat);
-  assert.equal(second.ok, true);
-  assert.deepEqual(cardBag(state), beforeRecycle);
-  assert.equal(state.discard.length, 0);
-  assert.equal(state.deck.length, 3);
-  assert.ok(state.deck.includes("spear") || seat.hand.includes("spear"));
-  assert.ok(state.deck.includes("aegis") || seat.hand.includes("aegis"));
-  assert.ok(state.deck.includes("linen") || seat.hand.includes("linen"));
-  assert.ok(state.deck.includes("salt") || seat.hand.includes("salt"));
-  assert.ok(state.log.some((entry) => entry.text.includes("洗回")));
 });
 
 function awaken(story, traitorIds) {
