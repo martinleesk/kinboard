@@ -1,9 +1,20 @@
-import { pushLog } from "./state.js";
-
 /**
- * Four myth lines live in the pool. Only the homecoming is playable in this slice.
- * The player does not choose a story at the start; a tile placement opens it.
+ * Six locked story modes. 作祟啟動其中一則，勝法只看該則。
+ * 小惡魔的數量、出場時機、五維未鎖，見 lesserDemon：count 0、spawn null、axes null（待 Martin 補）。
  */
+
+function lesserDemon(name, control) {
+  return {
+    name,
+    control,
+    // 待 Martin 補：不要把下列欄位當成已鎖定的正式數值。
+    count: 0,
+    spawn: null,
+    axes: null,
+    note: "待 Martin 補",
+  };
+}
+
 export const STORIES = {
   odyssey: {
     id: "odyssey",
@@ -11,22 +22,22 @@ export const STORIES = {
     title: "歸航",
     myth: "奧德修斯歸家",
     status: "playable",
-    trigger: { tile: "island" },
-    kicker: "島上的烽火",
-    text: "新島的高處有一座未熄的烽火。看守的人說，海的另一頭還有一扇沒關嚴的家門，也有一條專門吞船的海峽。",
-    openedLog: "事件牌掀開了歸航。",
+    loyal: 5,
+    traitor: 1,
+    lesserDemon: lesserDemon("海怪殘影", "traitor"),
+    kicker: "歸航目標",
+    text: "好人要完成這一局的歸航目標：點燃指定烽火，或通過怪物海峽並抵達人界歸鄉格。叛徒要讓指定歸航者死亡，或讓歸航條件無法達成。",
+    openedLog: "作祟啟動了歸航。",
     choices: [
       {
         id: "beacon",
-        label: "點燃歸航烽火",
-        detail: "回復 2 點生命，並把橄欖木圓盾收入手牌。",
-        effect: "heal-card",
+        label: "點燃烽火",
+        detail: "好人須點燃指定烽火。",
       },
       {
         id: "strait",
         label: "航向怪物海峽",
-        detail: "島上出現海峽巨影，立刻進入戰鬥。",
-        effect: "spawn-fight",
+        detail: "通過怪物海峽，並抵達人界歸鄉格。",
       },
     ],
   },
@@ -35,11 +46,13 @@ export const STORIES = {
     line: "monster",
     title: "斬怪",
     myth: "珀爾修斯斬怪",
-    status: "stub",
-    trigger: { tile: "labyrinth" },
-    kicker: "尚未寫完",
-    text: "迷宮深處應有一隻被名字記住的怪物。這一則還只有題目。",
-    openedLog: "",
+    status: "playable",
+    loyal: 5,
+    traitor: 1,
+    lesserDemon: lesserDemon("戈耳工之影或海怪幼體", "traitor"),
+    kicker: "斬怪",
+    text: "好人要擊倒當局指定的怪物。叛徒要讓指定斬怪者死亡，或讓被救者倒下。指定怪物的五維未鎖定，不在小惡魔數值裡填假數。",
+    openedLog: "作祟啟動了斬怪。",
     choices: [],
   },
   troy: {
@@ -47,11 +60,13 @@ export const STORIES = {
     line: "siege",
     title: "圍城",
     myth: "特洛伊圍城",
-    status: "stub",
-    trigger: { tile: "city" },
-    kicker: "尚未寫完",
-    text: "城牆應有十年的圍困。這一則還只有題目。",
-    openedLog: "",
+    status: "playable",
+    loyal: 4,
+    traitor: 2,
+    lesserDemon: lesserDemon("特洛伊守軍殘影", "shared"),
+    kicker: "圍城",
+    text: "好人要佔領指定的特洛伊城門格。叛徒要讓好人全滅，或守住城門並佔領希臘營帳格。",
+    openedLog: "作祟啟動了圍城。",
     choices: [],
   },
   underworld: {
@@ -59,45 +74,67 @@ export const STORIES = {
     line: "rescue",
     title: "冥途",
     myth: "地下世界的救援",
-    status: "stub",
-    trigger: { tile: "underworld" },
-    kicker: "尚未寫完",
-    text: "冥界門後應有一次把人帶回地面的旅程。這一則還只有題目。",
-    openedLog: "",
+    status: "playable",
+    loyal: 5,
+    traitor: 1,
+    lesserDemon: lesserDemon("冥府陰魂", "traitor"),
+    kicker: "冥途",
+    text: "好人要把指定被救者帶離冥界，抵達指定的人界格。叛徒要讓被救者倒下，或讓救援者全滅而人仍困在冥界。",
+    openedLog: "作祟啟動了冥途。",
+    choices: [],
+  },
+  fleece: {
+    id: "fleece",
+    line: "fleece",
+    title: "金羊毛",
+    myth: "伊阿宋與阿爾戈英雄",
+    status: "playable",
+    loyal: 5,
+    traitor: 1,
+    lesserDemon: lesserDemon("守羊巨龍幼體或科爾喀斯守衛", "traitor"),
+    kicker: "金羊毛",
+    text: "好人要取得金羊毛，並帶離指定區域或帶回船上格。叛徒要讓持羊者死亡且羊毛未離境，或把羊毛奪回原位。",
+    openedLog: "作祟啟動了金羊毛。",
+    choices: [],
+  },
+  titan: {
+    id: "titan",
+    line: "titan",
+    title: "神戰",
+    myth: "泰坦之戰",
+    status: "playable",
+    loyal: 4,
+    traitor: 2,
+    lesserDemon: lesserDemon("泰坦殘軍", "shared"),
+    kicker: "神戰",
+    text: "好人要封印或佔領指定的泰坦格，並守住天界起點。叛徒要佔領天界起點，或讓好人全滅。",
+    openedLog: "作祟啟動了神戰。",
     choices: [],
   },
 };
 
 export const STORY_LIST = Object.values(STORIES);
 
-export function applyStoryChoice(state, choiceId, spawnFoe) {
-  const story = STORIES[state.pendingStory];
-  if (!story || story.status !== "playable") return { ok: false, reason: "現在沒有待選的故事。" };
-  const choice = story.choices.find((item) => item.id === choiceId);
-  if (!choice) return { ok: false, reason: "沒有這個選擇。" };
+export function storyById(id) {
+  return STORIES[id] || null;
+}
 
-  const hero = state.units.player;
-  if (choice.effect === "heal-card") {
-    const before = hero.hp;
-    hero.hp = Math.min(hero.maxHp, hero.hp + 2);
-    const healed = hero.hp - before;
-    state.hand.push("shield");
-    pushLog(
-      state,
-      "system",
-      healed > 0
-        ? `烽火點亮。你回復 ${healed} 點生命，橄欖木圓盾入手。`
-        : "烽火點亮。生命已滿，橄欖木圓盾仍然入手。",
-    );
-  } else if (choice.effect === "spawn-fight") {
-    const tile = state.map[state.storyTile];
-    spawnFoe(state, { name: "海峽巨影", hp: 5, atk: 2, token: "峽" }, tile.x, tile.y);
-    pushLog(state, "system", "你航向怪物海峽。海峽巨影擋在島上。");
-  }
+/** 待 Martin 補。不生成棋子。 */
+export function lesserDemonStub(story) {
+  const spec = story?.lesserDemon;
+  if (!spec) return null;
+  return {
+    name: spec.name,
+    control: spec.control,
+    count: 0,
+    spawned: false,
+    spawn: null,
+    axes: null,
+    note: "待 Martin 補",
+    units: [],
+  };
+}
 
-  state.storiesResolved[story.id] = choice.id;
-  state.pendingStory = null;
-  state.storyTile = null;
-  if (!state.winner) state.phase = "act";
-  return { ok: true, choiceId };
+export function commandLesserDemon() {
+  return { ok: false, reason: "小惡魔尚未登場（數量、出場時機與五維待 Martin 補）。" };
 }

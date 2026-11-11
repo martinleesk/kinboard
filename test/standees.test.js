@@ -10,6 +10,8 @@ function seats() {
     { control: "ai", heroId: "heracles" },
     { control: "ai", heroId: "perseus" },
     { control: "ai", heroId: "hades" },
+    { control: "ai", heroId: "poseidon" },
+    { control: "ai", heroId: "athena" },
   ];
 }
 

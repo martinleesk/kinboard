@@ -67,10 +67,10 @@ test("login, hub, mode, character, then play stay in Martin's order", async () =
 
   assert.equal(readyStart(session, () => 0).ok, true);
   assert.equal(session.screen, "play");
-  assert.equal(session.seats.filter((seat) => seat.control === "ai").length, 3);
+  assert.equal(session.seats.filter((seat) => seat.control === "ai").length, 5);
   assert.equal(session.seats[0].heroId, "zeus");
   assert.equal(new Set(session.seats.map((seat) => seat.heroId)).size, session.seats.length);
-  assert.equal(session.table.seats.length, 4);
+  assert.equal(session.table.seats.length, 6);
   assert.equal(session.table.cells.filter((cell) => cell.role === "start").length, 3);
 
   assert.equal(openSettlement(session).ok, true);
@@ -84,7 +84,7 @@ test("login, hub, mode, character, then play stay in Martin's order", async () =
 });
 
 test("codex filters, pentagon, and a saved player name", () => {
-  assert.deepEqual(STAT_AXES.map((axis) => axis.label), ["力量", "防禦", "速度", "精神", "智力"]);
+  assert.deepEqual(STAT_AXES.map((axis) => axis.label), ["力量", "護體", "速度", "靈魄", "睿智"]);
   for (const hero of HEROES) {
     for (const axis of STAT_AXES) {
       const value = hero.axes[axis.key];
@@ -127,8 +127,8 @@ test("人類 rename, confirm gate, and menu screens", async () => {
   assert.equal(JSON.stringify(RACES).includes("凡人"), false);
 
   const hero = heroById("zeus");
-  assert.equal(hero.stats.hp, 6);
-  assert.equal(hero.stats.atk, 2);
+  assert.equal(hero.axes.might, 5);
+  assert.equal(hero.passive.id, "thunder");
   assert.ok(hero.skillName);
   assert.ok(hero.skill);
 
@@ -204,12 +204,12 @@ test("lobby fill skips heroes already seated, and leaving the match clears the t
   for (const heroId of HEROES.map((hero) => hero.id)) {
     const session = createSession();
     session.heroId = heroId;
-    session.count = 4;
-    const seats = buildMatchSeats(session);
-    assert.equal(seats.length, 4);
-    assert.equal(new Set(seats.map((seat) => seat.heroId)).size, 4);
-    assert.equal(seats.filter((seat) => seat.heroId === heroId).length, 1);
     session.count = 6;
+    const seats = buildMatchSeats(session);
+    assert.equal(seats.length, 6);
+    assert.equal(new Set(seats.map((seat) => seat.heroId)).size, 6);
+    assert.equal(seats.filter((seat) => seat.heroId === heroId).length, 1);
+    assert.equal(setMatchCount(session, 4).ok, false);
     const six = buildMatchSeats(session);
     assert.equal(six.length, 6);
     assert.equal(new Set(six.map((seat) => seat.heroId)).size, 6);
@@ -291,12 +291,12 @@ test("a claimed hero stays locked until that seat changes, in solo and online", 
     assert.equal(started.ok, true);
     const ids = game.seats.map((seat) => seat.heroId);
     assert.equal(new Set(ids).size, ids.length);
-    assert.equal(ids.length, 4);
+    assert.equal(ids.length, 6);
     assert.equal(game.seats.find((seat) => seat.id === "s1").heroId, "perseus");
     assert.equal(game.seats.find((seat) => seat.id === "s1").control, "human");
     assert.equal(game.seats.find((seat) => seat.heroId === "heracles").control, "human");
     assert.equal(game.seats.find((seat) => seat.heroId === "zeus").control, "human");
-    assert.equal(game.table.seats.length, 4);
+    assert.equal(game.table.seats.length, 6);
   }
 });
 

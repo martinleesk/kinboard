@@ -1,44 +1,26 @@
-import { TABLE_CARDS, applyStory, continueHaunt, endTurn, legalMoves, perform, resolveGear, rollSpeed } from "./table.js";
+import { TABLE_CARDS, applyStory, assignHarm, continueHaunt, endTurn, legalMoves, perform, playCard, throwRoll } from "./table.js";
 
-const OMEN_SYMBOLS = ["column", "trident", "bolt"];
-
-function curseFirst(state, move) {
-  if (move.type !== "develop") return 0;
-  const placed = state.cells.find((item) => item.realm === move.realm && item.x === move.x && item.y === move.y);
-  const tile = placed || state.supply?.[move.realm]?.[0];
-  return tile && OMEN_SYMBOLS.includes(tile.symbol) ? 1 : 0;
-}
-
-function goalScore(state, seat, move) {
-  const realm = move?.realm || seat.realm;
-  const x = move && Number.isInteger(move.x) ? move.x : seat.x;
-  const y = move && Number.isInteger(move.y) ? move.y : seat.y;
-  const here = { x, y };
-  if (seat.traitor) {
-    if (realm !== "heaven") return move?.type === "cross" && move.realm === "heaven" ? 30 : 0;
-    return 200 - (Math.abs(x) + Math.abs(y) + Math.abs(x + y)) / 2;
-  }
-  const foes = state.seats.filter((other) => !other.defeated && other.traitor !== seat.traitor);
-  if (foes.length === 0) return 0;
-  let distance = 40;
-  for (const foe of foes) {
-    if (foe.realm === realm) {
-      const dq = foe.x - here.x;
-      const dr = foe.y - here.y;
-      distance = Math.min(distance, (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2);
-    } else if (move?.type === "cross" && move.realm === foe.realm) distance = Math.min(distance, 2);
-  }
-  return 100 - distance;
-}
-
-function aimAfterHaunt(state, seat, moves) {
+function goalStep(state, seat, moves) {
+  const goal = state.goal;
+  const spot = !state.storyActive || !goal
+    ? null
+    : state.storyId === "titan"
+      ? (seat.traitor ? goal.heaven : goal.titan)
+      : state.storyId === "underworld"
+        ? (seat.id === goal.rescueeId ? (seat.realm === "hell" ? goal.exit : { realm: "hell", x: 0, y: 1 }) : goal.exit)
+        : state.storyId === "fleece"
+          ? (goal.fleece.bearerId === seat.id ? goal.fleece.ship : goal.fleece)
+          : state.storyId === "odyssey"
+            ? (goal.choice === "strait" && goal.passedStrait ? goal.home : (goal.choice === "beacon" ? goal.beacon : goal.strait))
+            : goal.troyGate || goal.monster || null;
+  if (!spot) return moves.find((move) => move.type === "develop") || moves.find((move) => move.type === "move" || move.type === "cross") || null;
   const steps = moves.filter((move) => move.type === "move" || move.type === "cross" || move.type === "develop");
-  const here = goalScore(state, seat, null);
   let best = null;
-  let bestScore = here;
+  let bestScore = Math.abs(seat.x - spot.x) + Math.abs(seat.y - spot.y) + (seat.realm === spot.realm ? 0 : 3);
   for (const move of steps) {
-    const score = goalScore(state, seat, move);
-    if (score > bestScore) {
+    const realm = move.realm || seat.realm;
+    const score = Math.abs(move.x - spot.x) + Math.abs(move.y - spot.y) + (realm === spot.realm ? 0 : 3);
+    if (score < bestScore) {
       best = move;
       bestScore = score;
     }
@@ -48,53 +30,64 @@ function aimAfterHaunt(state, seat, moves) {
 
 export function pickAction(state, seat) {
   const moves = legalMoves(state, seat);
-  if (moves.length === 0) return { type: "end" };
-  if (state.haunt.revealed) {
-    const attack = moves.find((move) => move.type === "attack" || move.type === "attack-foe");
+  const storyMove = moves.find((move) => move.type === "ignite" || move.type === "defeat-monster" || move.type === "take-fleece" || move.type === "return-fleece" || move.type === "seal-titan" || move.type === "tide");
+  if (storyMove) return storyMove;
+  const gorgon = moves.find((move) => move.type === "gorgon");
+  if (gorgon) return gorgon;
+  if (state.storyActive) {
+    const attack = moves.find((move) => move.type === "attack");
     if (attack) return attack;
-    const aimed = aimAfterHaunt(state, seat, moves);
+    const aimed = goalStep(state, seat, moves);
     if (aimed) return aimed;
   }
-  const develops = moves.filter((move) => move.type === "develop");
-  if (develops.length > 0) {
-    return [...develops].sort((a, b) => curseFirst(state, b) - curseFirst(state, a))[0];
-  }
-  const walk = moves.find((move) => move.type === "move");
+  const develop = moves.find((move) => move.type === "develop");
+  if (develop && !state.storyActive) return develop;
+  const walk = moves.find((move) => move.type === "move" || move.type === "cross");
   if (walk) return walk;
-  const cross = moves.find((move) => move.type === "cross" && move.realm !== seat.cameFromRealm);
-  return cross || { type: "end" };
+  if (develop) return develop;
+  return { type: "end" };
 }
 
 export function playAiTurn(state, rng = Math.random) {
-  let guard = 12;
-  if (state.haunt.pause) continueHaunt(state);
+  let guard = 16;
   while (guard-- > 0) {
-    if (state.phase === "over" || state.winner || state.haunt.pause) return;
-    if (state.pendingGear) {
-      const pending = state.pendingGear;
-      const holder = state.seats.find((item) => item.id === pending.seatId);
-      const incoming = TABLE_CARDS[pending.cardId];
-      const current = TABLE_CARDS[holder?.gear?.[pending.slot]];
-      const score = (card) => (card?.bonusAtk || 0) + (card?.guard || 0);
-      resolveGear(state, score(incoming) >= score(current) ? "replace" : "discard");
+    if (state.phase === "over" || state.winner) return;
+    if (state.haunt?.pause) {
+      continueHaunt(state);
+      continue;
+    }
+    if (state.pendingHarm) {
+      const loser = state.seats.find((seat) => seat.id === state.pendingHarm.seatId);
+      if (loser?.control === "human") return;
+      const seat = loser;
+      const keys = ["might", "guard", "speed", "spirit", "mind"];
+      const key = keys.filter((item) => seat.axes[item] > 1).sort((a, b) => seat.axes[b] - seat.axes[a])[0] || "guard";
+      assignHarm(state, key);
+      continue;
+    }
+    if (state.roll?.status === "armed") {
+      throwRoll(state, rng);
+      continue;
+    }
+    if (state.phase === "story") {
+      const storyId = state.pendingStory;
+      const choice = storyId === "odyssey" ? "beacon" : null;
+      if (choice) applyStory(state, choice);
+      else return;
       continue;
     }
     const seat = state.seats[state.active];
-    if (!seat || seat.control !== "ai") return;
-    if (state.phase === "story") {
-      applyStory(state, seat.hp < seat.maxHp ? "beacon" : "strait");
-      continue;
+    if (!seat || seat.control !== "ai" || seat.defeated) return;
+    if (!state.storyActive && state.omen < 6) {
+      const curse = (seat.hand || []).find((id) => TABLE_CARDS[id]?.kind === "curse");
+      if (curse) {
+        playCard(state, curse, rng);
+        continue;
+      }
     }
-    if (state.phase === "roll") {
-      rollSpeed(state, rng);
-      continue;
-    }
-    if (seat.speed <= 0 || seat.defeated) {
-      endTurn(state);
-      return;
-    }
+    if (state.phase !== "act") return;
     const action = pickAction(state, seat);
-    if (action.type === "end") {
+    if (!action || action.type === "end") {
       endTurn(state);
       return;
     }
@@ -103,5 +96,7 @@ export function playAiTurn(state, rng = Math.random) {
       endTurn(state);
       return;
     }
+    if (result.type === "attack" && state.pendingHarm) return;
+    if (result.type === "develop" || result.ended || result.stopped) return;
   }
 }

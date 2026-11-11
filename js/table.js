@@ -1,7 +1,8 @@
 import { heroById } from "./heroes.js";
-import { RACES } from "./races.js";
 import { showcaseStandees } from "./standees.js";
 import { shuffle } from "./cards.js";
+import { applyGoalMove, createGoal, evaluateGoal, goalMoves, onSeatDied, onSeatMoved } from "./goals.js";
+import { STORIES, commandLesserDemon, lesserDemonStub, storyById } from "./stories.js";
 import {
   HEX_STEP,
   HEX_TURN,
@@ -19,16 +20,9 @@ import {
 } from "./paths.js";
 
 const STEP = HEX_STEP;
-const SEA_ART = {
-  heaven: "./assets/tiles/aether.jpg",
-  mortal: "./assets/tiles/ocean.jpg",
-  hell: "./assets/tiles/styx.jpg",
-};
 
 function supplyTile(realm, tile) {
-  if (tile.terrain === "sea") {
-    return { role: "sea", symbol: "wave", terrain: "sea", art: SEA_ART[realm], ...tile };
-  }
+  if (tile.terrain === "sea") return null;
   return {
     terrain: "land",
     role: "explore",
@@ -44,7 +38,6 @@ export function freshSupply() {
       supplyTile("heaven", { role: "gate", gateId: "sky", shape: "straight", symbol: "column" }),
       supplyTile("heaven", { shape: "dead", symbol: "bolt" }),
       supplyTile("heaven", { shape: "corner", symbol: "laurel" }),
-      supplyTile("heaven", { terrain: "sea" }),
       supplyTile("heaven", { shape: "cross", symbol: "shield" }),
       supplyTile("heaven", { shape: "fork", symbol: "bolt", seals: [{ dir: "e", kind: "curse", flag: CURSE_ROAD }] }),
     ],
@@ -52,7 +45,6 @@ export function freshSupply() {
       supplyTile("mortal", { role: "gate", gateId: "sky", shape: "straight", symbol: "column" }),
       supplyTile("mortal", { shape: "dead", symbol: "flame" }),
       supplyTile("mortal", { role: "gate", gateId: "abyss", shape: "fork", symbol: "trident" }),
-      supplyTile("mortal", { terrain: "sea" }),
       supplyTile("mortal", { shape: "corner", symbol: "helm" }),
       supplyTile("mortal", { shape: "cross", symbol: "olive" }),
     ],
@@ -60,27 +52,22 @@ export function freshSupply() {
       supplyTile("hell", { role: "gate", gateId: "abyss", shape: "straight", symbol: "trident" }),
       supplyTile("hell", { shape: "corner", symbol: "maze" }),
       supplyTile("hell", { shape: "dead", symbol: "shield" }),
-      supplyTile("hell", { terrain: "sea" }),
       supplyTile("hell", { shape: "cross", symbol: "bolt" }),
     ],
   };
 }
 
-export const MIN_PLAYERS = 4;
-export const MAX_PLAYERS = 6;
-export const OMEN_THRESHOLD = 3;
+export const SEAT_COUNT = 6;
+export const MIN_PLAYERS = SEAT_COUNT;
+export const MAX_PLAYERS = SEAT_COUNT;
+export const OMEN_THRESHOLD = 6;
+export const ROADBLOCK_CHANCE = 0.3;
+/** 作祟的睿智由誰擲：規格未寫死。最小預設是當前回合玩家。失敗後預兆維持，下一個回合再由當時的當前回合玩家擲。 */
+export const WISDOM_ROLLER = "current-player";
 
-const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const SEAT_COLORS = ["#e15a3a", "#3d8fd4", "#e6c56a", "#9b6ad6", "#3eaa78", "#d4783a"];
-
-/** Future ship or skill sets seat.ship. This slice never grants it. */
-export function canCrossSea(seat) {
-  return Boolean(seat?.ship);
-}
-
-export function traitorCount(playerCount) {
-  return playerCount >= 6 ? 2 : 1;
-}
+const AXIS_KEYS = ["might", "guard", "speed", "spirit", "mind"];
+const AXIS_LABEL = { might: "力量", guard: "護體", speed: "速度", spirit: "靈魄", mind: "睿智" };
 
 export const TABLE_CARDS = {
   spear: {
@@ -89,10 +76,10 @@ export const TABLE_CARDS = {
     symbol: "shield",
     typeLabel: "道具",
     name: "青銅短矛",
-    text: "武器。攻擊 +2。",
+    text: "力量 +1。",
     art: "./assets/cards/card-item.jpg",
-    slot: "weapon",
-    bonusAtk: 2,
+    axis: "might",
+    delta: 1,
   },
   aegis: {
     id: "aegis",
@@ -100,10 +87,10 @@ export const TABLE_CARDS = {
     symbol: "laurel",
     typeLabel: "道具",
     name: "橄欖木圓盾",
-    text: "防具。減傷 +2。",
+    text: "護體 +1。",
     art: "./assets/cards/card-item.jpg",
-    slot: "armor",
-    guard: 2,
+    axis: "guard",
+    delta: 1,
   },
   linen: {
     id: "linen",
@@ -111,10 +98,9 @@ export const TABLE_CARDS = {
     symbol: "olive",
     typeLabel: "道具",
     name: "亞麻胸甲",
-    text: "防具。減傷 +1。",
+    text: "清除一個已揭路障。",
     art: "./assets/cards/card-item.jpg",
-    slot: "armor",
-    guard: 1,
+    clearRoadblock: true,
   },
   beacon: {
     id: "beacon",
@@ -122,11 +108,10 @@ export const TABLE_CARDS = {
     symbol: "flame",
     typeLabel: "事件",
     name: "未熄的烽火",
-    text: "擲骰。2 或以上，揭開歸航。",
+    text: "下一次擲骰的總點 +2。",
     art: "./assets/cards/card-event.jpg",
-    storyId: "odyssey",
-    successOn: 2,
-    dice: 1,
+    rollMod: 2,
+    dice: 0,
   },
   drums: {
     id: "drums",
@@ -134,11 +119,10 @@ export const TABLE_CARDS = {
     symbol: "helm",
     typeLabel: "事件",
     name: "城牆鼓聲",
-    text: "擲骰。擲出 6 時，本回合速度 +1。",
+    text: "下一場比拼改以護體擲骰。",
     art: "./assets/cards/card-event.jpg",
-    successOn: 6,
-    bonusSpeed: 1,
-    dice: 1,
+    contestAxis: "guard",
+    dice: 0,
   },
   whisper: {
     id: "whisper",
@@ -146,9 +130,11 @@ export const TABLE_CARDS = {
     symbol: "maze",
     typeLabel: "事件",
     name: "迷宮低語",
-    text: "擲骰。單數失去 1 點生命，雙數無事。",
+    text: "靈魄 +1。",
     art: "./assets/cards/card-event.jpg",
-    dice: 1,
+    axis: "spirit",
+    delta: 1,
+    dice: 0,
   },
   salt: {
     id: "salt",
@@ -156,11 +142,12 @@ export const TABLE_CARDS = {
     symbol: "column",
     typeLabel: "詛咒",
     name: "鹽風",
-    text: "預兆 +1。雙數回復 1 點生命，單數失去 1 點生命。",
+    text: "預兆 +1。擲一顆骰：雙數護體 +1，單數力量 -1。",
     art: "./assets/cards/card-curse.jpg",
-    even: "heal",
-    odd: "hurt",
+    omen: 1,
     dice: 1,
+    even: { axis: "guard", delta: 1 },
+    odd: { axis: "might", delta: -1 },
   },
   rust: {
     id: "rust",
@@ -168,11 +155,12 @@ export const TABLE_CARDS = {
     symbol: "bolt",
     typeLabel: "詛咒",
     name: "鏽蝕",
-    text: "預兆 +1。雙數攻擊 +1，單數失去 1 點生命。",
+    text: "預兆 +1。力量 -1。",
     art: "./assets/cards/card-curse.jpg",
-    even: "atk",
-    odd: "hurt",
-    dice: 1,
+    omen: 1,
+    axis: "might",
+    delta: -1,
+    dice: 0,
   },
   fog: {
     id: "fog",
@@ -180,25 +168,20 @@ export const TABLE_CARDS = {
     symbol: "trident",
     typeLabel: "詛咒",
     name: "冥霧",
-    text: "預兆 +1。雙數速度 +1，單數失去 1 點速度。",
+    text: "預兆 +1。下一次擲骰的總點 -1。",
     art: "./assets/cards/card-curse.jpg",
-    even: "speed",
-    odd: "slow",
-    dice: 1,
+    omen: 1,
+    rollMod: -1,
+    dice: 0,
   },
 };
 
 const DECK_IDS = [
-  "spear", "spear", "aegis", "linen",
+  "spear", "spear", "aegis", "linen", "linen",
   "beacon", "beacon", "drums", "whisper",
   "salt", "salt", "salt", "rust", "rust", "fog", "fog", "fog",
 ];
 
-/**
- * Square cells. Heaven sits between mortal (east) and hell (south).
- * Local seals spin with rotation: heaven's east is a skill gate toward mortal,
- * heaven's south is a wall toward hell, and hell's north answers that wall.
- */
 const START_SPEC = {
   heaven: {
     x: 0,
@@ -250,6 +233,7 @@ function startCell(realm) {
     art: pathArt(realm, spec.shape),
     revealed: true,
     locked: true,
+    roadblock: false,
   };
 }
 
@@ -275,7 +259,6 @@ export function findCell(state, realm, x, y) {
   return state.cells.find((cell) => cell.realm === realm && cell.x === x && cell.y === y) || null;
 }
 
-/** Skill / curse / wall hook. Full skill cards stay stubbed; this flag opens the edge. */
 export function grantPassage(seat, flag) {
   if (!seat || !flag) return { ok: false, reason: "沒有可開的路。" };
   if (!seat.passage) seat.passage = [];
@@ -299,37 +282,31 @@ function die(rng) {
   return 1 + Math.floor(rng() * 6);
 }
 
-/** How many dice a card asks for. Events and curses are one die unless dice says otherwise. */
 export function cardDiceCount(card) {
   const count = Number(card?.dice);
   if (Number.isInteger(count) && count > 0) return count;
-  if (card && (card.kind === "event" || card.kind === "curse")) return 1;
+  if (card && (card.kind === "event" || card.kind === "curse") && card.dice == null) return 1;
   return 0;
 }
 
-/**
- * Which pentagon axis sets the dice count.
- * Walk uses 速度. Events and curses use 精神. Combat uses 力量 against 防禦.
- */
 export const ROLL_ATTRIBUTES = {
-  walk: { axis: "speed", label: "速度" },
-  event: { axis: "spirit", label: "精神" },
-  curse: { axis: "spirit", label: "精神" },
-  combat: { axis: "might", label: "力量", oppose: "guard" },
+  wisdom: { axis: "mind", label: "睿智" },
+  event: { axis: "mind", label: "睿智" },
+  curse: { axis: "mind", label: "睿智" },
+  combat: { axis: "might", label: "力量" },
 };
 
-export function attributeDiceCount(seat, kind) {
-  const axis = ROLL_ATTRIBUTES[kind]?.axis;
-  const raw = Number(seat?.axes?.[axis]);
-  if (!Number.isInteger(raw) || raw < 1) return 1;
-  return Math.min(raw, 10);
+export function attributeDiceCount(seat, kind, axis) {
+  const key = axis || ROLL_ATTRIBUTES[kind]?.axis;
+  const raw = Number(seat?.axes?.[key]);
+  if (!Number.isInteger(raw) || raw < 1) return 0;
+  return raw;
 }
 
 export function contestTotal(faces) {
   return (faces || []).reduce((sum, face) => sum + face, 0);
 }
 
-/** Event gate: old single-die success face, multiplied by the spirit dice count. */
 export function eventThreshold(card, dice) {
   if (!card?.successOn) return null;
   const count = Math.max(1, Number(dice) || 1);
@@ -337,52 +314,29 @@ export function eventThreshold(card, dice) {
 }
 
 export function presentRoll(rng, count) {
-  const n = Math.max(1, Math.floor(Number(count) || 1));
+  const n = Math.max(0, Math.floor(Number(count) || 0));
   const faces = [];
   for (let i = 0; i < n; i += 1) faces.push(die(rng));
   return faces;
+}
+
+export function traitorCount(storyId) {
+  const story = storyById(storyId) || STORIES.odyssey;
+  return story.traitor;
 }
 
 function showRoll(state, seat, roll) {
   state.roll = { status: "settled", seatId: seat?.id || null, ...roll };
 }
 
-export function armWalkRoll(state) {
-  if (state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
-  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
-  if (state.phase !== "roll") return { ok: false, reason: "這一回合已經擲過骰。" };
-  const seat = currentSeat(state);
-  if (!seat || seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
-  if (seat.control !== "human") return { ok: false, reason: "而家不是你的回合。" };
-  const bonus = seat.raceId === "demigod";
-  const dice = attributeDiceCount(seat, "walk");
-  state.roll = {
-    status: "armed",
-    title: "速度",
-    name: bonus ? "混血" : "步行",
-    summary: bonus
-      ? `按速度擲 ${dice} 顆骰。點數和再加混血的 1 點，就是本回合步數。`
-      : `按速度擲 ${dice} 顆骰。點數和就是本回合步數。`,
-    dice,
-    faces: null,
-    effect: "",
-    axis: "speed",
-  };
-  return { ok: true };
+export function armWalkRoll() {
+  return { ok: false, reason: "步數等於速度，不用擲骰。" };
 }
 
 export function throwRoll(state, rng = Math.random) {
   if (!state.roll || state.roll.status !== "armed") return { ok: false, reason: "而家不是擲骰。" };
-  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
-  if (state.armedCard) {
-    const seat = currentSeat(state);
-    const cardId = state.armedCard.cardId;
-    state.armedCard = null;
-    return { ok: true, card: resolveCard(state, seat, cardId, rng) };
-  }
-  return rollSpeed(state, rng);
+  if (state.roll.kind === "wisdom") return resolveWisdom(state, rng);
+  return { ok: false, reason: "這次擲骰沒有對上規則。" };
 }
 
 export function dismissRoll(state) {
@@ -391,334 +345,309 @@ export function dismissRoll(state) {
   if (state.roll.status === "armed") return { ok: false, reason: "先擲骰。" };
   if (state.roll.status === "rolling") return { ok: false, reason: "骰子還在轉。" };
   state.roll = null;
-  state.armedCard = null;
   return { ok: true };
 }
 
-function endWalk(state, seat) {
-  seat.speed = 0;
-  log(state, "揭開事件或詛咒，餘下腳步作廢。");
+export function rollSpeed(state) {
+  const seat = currentSeat(state);
+  if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
+  if (seat.gorgon || seat.zeroSteps) seat.speed = 0;
+  else seat.speed = Math.max(0, seat.axes.speed || 0);
+  if (state.phase === "roll") state.phase = "act";
+  return { ok: true, speed: seat.speed, dice: 0, faces: [], total: seat.speed };
 }
 
-function drawBySymbol(state, symbol, rng) {
-  const matches = (id) => TABLE_CARDS[id]?.symbol === symbol;
-  let index = state.deck.findIndex(matches);
-  if (index < 0 && state.discard.length > 0) {
-    // Keep cards still in the live deck. Only the discard is shuffled back in.
-    state.deck = state.deck.concat(shuffle(state.discard, rng));
+function drawToHand(state, seat, rng) {
+  if (state.deck.length === 0 && state.discard.length > 0) {
+    state.deck = shuffle(state.discard, rng);
     state.discard = [];
     log(state, "棄掉的牌洗回了。");
-    index = state.deck.findIndex(matches);
   }
-  if (index < 0) return null;
-  const [id] = state.deck.splice(index, 1);
-  state.discard.push(id);
+  if (state.deck.length === 0) return null;
+  const id = state.deck.pop();
+  if (!seat.hand) seat.hand = [];
+  seat.hand.push(id);
+  state.lastCard = id;
   return id;
 }
 
-function heal(seat, amount) {
-  const before = seat.hp;
-  seat.hp = Math.min(seat.maxHp, seat.hp + amount);
-  return seat.hp - before;
-}
-
-const AXIS_LABEL = { might: "力量", guard: "防禦", speed: "速度", spirit: "精神", mind: "智力" };
-
-/** Live pentagon values can fall below the base of 2. Zero on any axis is death. */
 export function adjustAxis(state, seat, key, delta) {
   if (!seat?.axes || !AXIS_LABEL[key]) return { ok: false, reason: "沒有這項屬性。" };
   const next = Math.max(0, (Number(seat.axes[key]) || 0) + delta);
   seat.axes[key] = next;
   if (next > 0) return { ok: true, dead: false, value: next };
-  if (!seat.defeated) {
-    seat.hp = 0;
-    seat.defeated = true;
-    seat.speed = 0;
-    log(state, `${seat.name}的${AXIS_LABEL[key]}歸零，倒下了。`);
-    checkWin(state);
-  }
+  markDefeated(state, seat, `${seat.name}的${AXIS_LABEL[key]}歸零，倒下了。`);
   return { ok: true, dead: true, value: 0 };
 }
 
-function hurt(state, seat, amount, sourceName) {
-  if (seat.defeated || amount <= 0) return 0;
-  const damage = Math.max(0, amount - (seat.guard || 0));
-  if (damage <= 0) {
-    log(state, `${seat.name}的防具擋下了${sourceName}。`);
-    return 0;
+function markDefeated(state, seat, why) {
+  if (!seat || seat.defeated) return;
+  seat.defeated = true;
+  seat.speed = 0;
+  const cards = seat.hand || [];
+  if (cards.length) {
+    state.discard.push(...cards);
+    seat.hand = [];
+    log(state, `${seat.name}倒下，手上的牌進了棄牌區。`);
   }
-  if (seat.aegis) {
-    seat.aegis = false;
-    seat.aegisSpent = true;
-    log(state, `${seat.name}的神威抵消了${sourceName}的傷害。`);
-    return 0;
-  }
-  seat.hp = Math.max(0, seat.hp - damage);
-  if (damage > 0) log(state, `${seat.name}受到 ${damage} 點傷害。`);
-  if (seat.hp <= 0) {
-    seat.defeated = true;
-    log(state, `${seat.name}倒下了。`);
-  }
-  return damage;
-}
-
-function gearSlot(card) {
-  return card?.slot === "armor" ? "armor" : "weapon";
-}
-
-function ensureGear(seat) {
-  if (!seat.gear) seat.gear = { weapon: null, armor: null };
-  return seat.gear;
-}
-
-function syncItemList(seat) {
-  const gear = ensureGear(seat);
-  seat.items = [gear.weapon, gear.armor].filter(Boolean);
-}
-
-function applyGearDelta(seat, card, sign) {
-  if (!card) return;
-  if (card.bonusAtk) seat.atk += sign * card.bonusAtk;
-  if (card.guard) seat.guard += sign * card.guard;
-}
-
-function grantItem(state, seat, card) {
-  const gear = ensureGear(seat);
-  const slot = gearSlot(card);
-  if (gear[slot]) {
-    state.pendingGear = { seatId: seat.id, cardId: card.id, slot };
-    const held = TABLE_CARDS[gear[slot]];
-    log(state, `${seat.name}抽到${slot === "weapon" ? "武器" : "防具"}「${card.name}」。身上已有「${held?.name || "一件"}」，要替換或棄置。`);
-    return { pending: true, slot };
-  }
-  gear[slot] = card.id;
-  applyGearDelta(seat, card, 1);
-  syncItemList(seat);
-  log(state, `${seat.name}裝備${slot === "weapon" ? "武器" : "防具"}「${card.name}」。${card.text}`);
-  return { equipped: true, slot };
-}
-
-export function giveItem(state, seat, cardId) {
-  const card = TABLE_CARDS[cardId];
-  if (!card || card.kind !== "item") return { ok: false, reason: "不是道具。" };
-  return { ok: true, ...grantItem(state, seat, card) };
-}
-
-export function resolveGear(state, choice) {
-  const pending = state.pendingGear;
-  if (!pending) return { ok: false, reason: "沒有待決定的道具。" };
-  const seat = state.seats.find((item) => item.id === pending.seatId) || currentSeat(state);
-  const card = TABLE_CARDS[pending.cardId];
-  if (!seat || !card) {
-    state.pendingGear = null;
-    return { ok: false, reason: "這件道具已經不在。" };
-  }
-  const gear = ensureGear(seat);
-  if (choice === "replace") {
-    const prev = TABLE_CARDS[gear[pending.slot]];
-    if (prev) applyGearDelta(seat, prev, -1);
-    gear[pending.slot] = card.id;
-    applyGearDelta(seat, card, 1);
-    log(state, `${seat.name}以「${card.name}」替換了「${prev?.name || "舊裝備"}」。`);
-  } else if (choice === "discard") {
-    log(state, `${seat.name}棄置了「${card.name}」，原有裝備留在身上。`);
-  } else {
-    return { ok: false, reason: "要選替換或棄置。" };
-  }
-  syncItemList(seat);
-  state.lastCard = card.id;
-  state.pendingGear = null;
-  return { ok: true, choice: choice === "replace" ? "replace" : "discard" };
+  onSeatDied(state, seat);
+  if (why) log(state, why);
+  checkWin(state);
 }
 
 function checkWin(state) {
-  if (!state.haunt.revealed || state.winner) return;
-  const alive = state.seats.filter((seat) => !seat.defeated);
-  const traitors = alive.filter((seat) => seat.traitor);
-  const loyal = alive.filter((seat) => !seat.traitor);
-  if (traitors.length === 0) {
-    state.winner = "loyal";
-    state.phase = "over";
-    log(state, "忠魂擊倒了所有叛徒。");
-    return;
-  }
-  if (loyal.length === 0) {
-    state.winner = "traitor";
-    state.phase = "over";
-    log(state, "叛徒清掉了所有忠魂。");
-    return;
-  }
-  if (traitors.some((seat) => seat.heavenClaim)) {
-    state.winner = "traitor";
-    state.phase = "over";
-    log(state, "叛徒站上天界起點。");
-  }
+  if (state.winner) return;
+  const result = evaluateGoal(state);
+  if (!result) return;
+  state.winner = result.winner;
+  state.phase = "over";
+  log(state, result.text);
 }
 
-function markHeavenClaim(state, seat) {
-  if (!state.haunt.revealed || !seat?.traitor) return;
-  if (seat.realm === "heaven" && seat.x === 0 && seat.y === 0) seat.heavenClaim = true;
+function takeMod(seat) {
+  const mod = Number(seat?.rollMod) || 0;
+  if (seat) seat.rollMod = 0;
+  return mod;
 }
 
-function beginHaunt(state) {
-  if (state.haunt.revealed) return;
+function armWisdom(state) {
+  const seat = currentSeat(state);
+  if (!seat || state.storyActive || state.winner) return;
+  const dice = attributeDiceCount(seat, "wisdom");
+  state.phase = "omen";
+  state.roll = {
+    status: "armed",
+    kind: "wisdom",
+    title: "睿智",
+    name: "作祟",
+    summary: "預兆已滿。由當前回合玩家擲睿智，總點達到 6 才啟動故事。",
+    dice,
+    faces: null,
+    effect: "",
+    axis: "mind",
+  };
+}
+
+export function resolveWisdom(state, rng = Math.random) {
+  const seat = currentSeat(state);
+  if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
+  if (state.storyActive) return { ok: false, reason: "故事已經啟動。" };
+  if (state.omen < OMEN_THRESHOLD) return { ok: false, reason: "預兆還沒滿。" };
+  const faces = presentRoll(rng, attributeDiceCount(seat, "wisdom"));
+  const total = contestTotal(faces) + takeMod(seat);
+  const started = total >= 6;
+  log(state, `${seat.name}是當前回合玩家，擲睿智 ${faces.join("、") || "沒有骰"}，總點 ${total}。`);
+  showRoll(state, seat, {
+    kind: "wisdom",
+    title: "睿智",
+    name: "作祟",
+    summary: "預兆已滿。由當前回合玩家擲睿智，總點達到 6 才啟動故事。",
+    dice: faces.length,
+    faces,
+    total,
+    effect: started ? "故事啟動。" : "總點未達 6，故事未啟動。",
+    axis: "mind",
+  });
+  if (started) {
+    state.wisdomPending = false;
+    activateStory(state);
+    return { ok: true, started: true, total, faces };
+  }
+  state.wisdomPending = true;
+  state.phase = state.winner ? "over" : "act";
+  log(state, "睿智未達 6。預兆維持，之後換回合時由當時的當前回合玩家再擲。");
+  return { ok: true, started: false, total, faces };
+}
+
+function openMark(state, realm) {
+  const start = state.cells.find((cell) => cell.role === "start" && cell.realm === realm);
+  if (!start) return { realm, x: 0, y: 0 };
+  for (const dir of exitsAt(start.shape, start.rotation || 0)) {
+    if (!sealAllows(start, dir, null)) continue;
+    const [dx, dy] = STEP[dir];
+    const x = start.x + dx;
+    const y = start.y + dy;
+    if (!findAt(state, x, y)) return { realm, x, y };
+  }
+  return { realm, x: start.x, y: start.y };
+}
+
+function spotOf(cell) {
+  return { realm: cell.realm, x: cell.x, y: cell.y };
+}
+
+function activateStory(state) {
+  if (state.storyActive || state.winner) return;
+  const story = storyById(state.storyId) || STORIES.odyssey;
+  state.storyActive = true;
   state.haunt.revealed = true;
-  const names = state.seats.filter((seat) => seat.traitor).map((seat) => seat.name);
-  log(state, `作祟爆發。叛徒是${names.join("、")}。`);
-  log(state, "忠魂要擊倒所有叛徒。叛徒要擊倒所有忠魂，或站上天界起點。");
+  state.wisdomPending = false;
+  const heaven = state.cells.find((cell) => cell.role === "start" && cell.realm === "heaven");
+  const mortal = state.cells.find((cell) => cell.role === "start" && cell.realm === "mortal");
+  state.goal = createGoal(story.id, {
+    mark: openMark(state, "mortal"),
+    heavenMark: openMark(state, "heaven"),
+    heavenStart: heaven ? spotOf(heaven) : { realm: "heaven", x: 0, y: 0 },
+    mortalStart: mortal ? spotOf(mortal) : { realm: "mortal", x: 1, y: 0 },
+  }, state.seats);
+  log(state, story.openedLog);
+  log(state, story.text);
+  if (story.choices.length > 0) {
+    state.pendingStory = story.id;
+    state.phase = "story";
+    state.haunt.pause = false;
+  } else {
+    state.pendingStory = null;
+    state.phase = "act";
+    state.haunt.pause = true;
+  }
   checkWin(state);
-  if (!state.winner) state.haunt.pause = true;
 }
 
-function resolveCard(state, seat, cardId, rng) {
-  const card = TABLE_CARDS[cardId];
-  state.lastCard = cardId;
-  state.inspect = null;
-  if (!card) return { kind: null };
-  if (card.kind === "item") {
-    const placed = grantItem(state, seat, card);
-    return { kind: "item", cardId, pending: Boolean(placed.pending) };
+export function applyStory(state, choiceId) {
+  const story = storyById(state.pendingStory);
+  if (state.phase !== "story" || !story) return { ok: false, reason: "現在沒有待選的故事。" };
+  const choice = story.choices.find((item) => item.id === choiceId);
+  if (!choice) return { ok: false, reason: "沒有這個選擇。" };
+  state.goal.choice = choiceId;
+  state.storiesResolved[story.id] = choiceId;
+  state.pendingStory = null;
+  state.phase = state.winner ? "over" : "act";
+  log(state, `${story.title}：${choice.label}。`);
+  checkWin(state);
+  return { ok: true, choiceId };
+}
+
+export function continueHaunt(state) {
+  if (!state.haunt?.pause) return { ok: false, reason: "現在沒有待看的故事。" };
+  state.haunt.pause = false;
+  return { ok: true };
+}
+
+export function publicTraitor(state, seat) {
+  if (!state.storyActive) return null;
+  return Boolean(seat?.traitor);
+}
+
+function applyAxisChange(state, seat, axis, delta) {
+  if (!axis || !delta) return "";
+  const changed = adjustAxis(state, seat, axis, delta);
+  if (!changed.ok) return "";
+  return `${AXIS_LABEL[axis]} ${delta > 0 ? "+" : ""}${delta}`;
+}
+
+export function playCard(state, cardId, rng = Math.random) {
+  const seat = currentSeat(state);
+  if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.pendingPlace) return { ok: false, reason: "先確認或取消手上呢塊板。" };
+  if (state.phase !== "act" && state.phase !== "omen" && !state.pendingHarm && !state.battle) {
+    return { ok: false, reason: "而家不能出牌。" };
   }
-  if (card.kind === "event") {
-    const faces = presentRoll(rng, attributeDiceCount(seat, "event"));
-    const roll = contestTotal(faces);
-    state.lastRoll = roll;
-    const gate = eventThreshold(card, faces.length);
-    log(state, `${seat.name}翻開事件「${card.name}」，精神骰 ${faces.join("、")}，總點 ${roll}${gate ? `／${gate}` : ""}。`);
-    let effect = "";
-    let story = false;
-    let keptSpeed = 0;
-    if (card.storyId && gate != null && roll >= gate && !state.storiesResolved[card.storyId]) {
-      state.pendingStory = card.storyId;
-      state.phase = "story";
-      story = true;
-      effect = `精神對抗 ${roll}／${gate}。故事啟動：歸航。`;
-      log(state, effect);
-    } else if (card.bonusSpeed && gate != null && roll >= gate) {
-      keptSpeed = card.bonusSpeed;
-      effect = `精神對抗 ${roll}／${gate}。${card.name}讓本回合速度 +${card.bonusSpeed}。`;
-      log(state, effect);
-    } else if (!card.storyId && !card.bonusSpeed) {
-      if (roll % 2 === 1) {
-        hurt(state, seat, 1, card.name);
-        effect = `精神點數和 ${roll}（單）。失去 1 點生命。`;
-      } else {
-        effect = `精神點數和 ${roll}（雙）。${card.name}掠過，沒有傷到人。`;
-        log(state, effect);
-      }
-    } else {
-      effect = gate != null
-        ? `精神對抗 ${roll}／${gate}。${card.name}這次沒有揭開故事。`
-        : `${card.name}這次沒有揭開故事。`;
-      log(state, effect);
-    }
-    endWalk(state, seat);
-    if (keptSpeed > 0) seat.speed += keptSpeed;
-    effect = keptSpeed > 0
-      ? `${effect} 餘下腳步作廢，速度加成留下 ${keptSpeed} 步。`
-      : `${effect} 餘下腳步作廢。`;
+  const card = TABLE_CARDS[cardId];
+  const hand = seat.hand || [];
+  if (!card || !hand.includes(cardId)) return { ok: false, reason: "手牌裡沒有這張牌。" };
+  if (card.clearRoadblock && !state.cells.some((cell) => cell.roadblock)) {
+    return { ok: false, reason: "沒有已揭的路障。" };
+  }
+  const index = hand.indexOf(cardId);
+  hand.splice(index, 1);
+  state.discard.push(cardId);
+  state.lastCard = cardId;
+  const notes = [];
+  if (card.clearRoadblock) {
+    const cell = state.cells.find((item) => item.roadblock);
+    cell.roadblock = false;
+    notes.push(`清除了路障`);
+  }
+  if (card.rollMod) {
+    seat.rollMod = (seat.rollMod || 0) + card.rollMod;
+    notes.push(`下一次擲骰總點 ${card.rollMod > 0 ? "+" : ""}${card.rollMod}`);
+  }
+  if (card.contestAxis) {
+    seat.contestAxis = card.contestAxis;
+    notes.push(`下一場比拼用${AXIS_LABEL[card.contestAxis]}`);
+  }
+  if (card.dice > 0) {
+    const faces = presentRoll(rng, card.dice);
+    const total = contestTotal(faces) + takeMod(seat);
+    const branch = total % 2 === 0 ? card.even : card.odd;
+    const changed = branch ? applyAxisChange(state, seat, branch.axis, branch.delta) : "";
+    notes.push(`骰面 ${faces.join("、")}，總點 ${total}${changed ? `，${changed}` : ""}`);
     showRoll(state, seat, {
-      title: "事件",
+      title: card.typeLabel,
       name: card.name,
       summary: card.text,
       dice: faces.length,
       faces,
-      effect,
+      total,
+      effect: notes.join("，"),
     });
-    checkWin(state);
-    return { kind: "event", cardId, roll, faces, story, stopped: true };
+  } else if (card.axis) {
+    const changed = applyAxisChange(state, seat, card.axis, card.delta);
+    if (changed) notes.push(changed);
   }
-  state.omen += 1;
-  if (!seat.curses) seat.curses = [];
-  seat.curses.push(cardId);
-  // The card id (salt / rust / fog) is not the seal flag. Curse seals read open-road.
-  const roadAlready = seat.passage?.includes(CURSE_ROAD);
-  grantPassage(seat, CURSE_ROAD);
-  if (!roadAlready) log(state, `${seat.name}持有詛咒，咒封開了。`);
-  const faces = presentRoll(rng, attributeDiceCount(seat, "curse"));
-  const roll = contestTotal(faces);
-  state.lastRoll = roll;
-  log(state, `${seat.name}揭開詛咒「${card.name}」。預兆 ${state.omen}/${OMEN_THRESHOLD}，精神骰 ${faces.join("、")}，總點 ${roll}。`);
-  const branch = roll % 2 === 0 ? card.even : card.odd;
-  let effect = "";
-  let keptSpeed = 0;
-  if (branch === "heal") {
-    const healed = heal(seat, 1);
-    effect = healed > 0 ? `${card.name}回復了 1 點生命。` : `${card.name}沒有再回復。`;
-    log(state, effect);
-  } else if (branch === "hurt") {
-    hurt(state, seat, 1, card.name);
-    const drained = adjustAxis(state, seat, "spirit", -1);
-    effect = drained.dead ? "精神歸零，倒下了。" : "失去 1 點生命，精神 -1。";
-  } else if (branch === "atk") {
-    seat.atk += 1;
-    effect = `${card.name}讓攻擊 +1。`;
-    log(state, effect);
-  } else if (branch === "speed") {
-    keptSpeed = 1;
-    effect = `${card.name}讓速度 +1。`;
-    log(state, effect);
-  } else if (branch === "slow") {
-    seat.speed = Math.max(0, seat.speed - 1);
-    const drained = adjustAxis(state, seat, "speed", -1);
-    effect = drained.dead ? `${card.name}把速度歸零。` : `${card.name}散掉 1 點速度。`;
-    log(state, effect);
+  if (card.omen) {
+    state.omen += card.omen;
+    notes.push(`預兆 ${state.omen}/${OMEN_THRESHOLD}`);
   }
-  endWalk(state, seat);
-  if (keptSpeed > 0) seat.speed += keptSpeed;
-  effect = keptSpeed > 0
-    ? `${effect} 餘下腳步作廢，速度加成留下 ${keptSpeed} 步。`
-    : `${effect} 餘下腳步作廢。`;
-  showRoll(state, seat, {
-    title: "詛咒",
-    name: card.name,
-    summary: card.text,
-    dice: faces.length,
-    faces,
-    effect,
-  });
-  if (state.omen >= OMEN_THRESHOLD) beginHaunt(state);
-  else checkWin(state);
-  return { kind: "curse", cardId, roll, faces, omen: state.omen, stopped: true };
+  log(state, `${seat.name}打出${card.name}。${notes.join("，") || card.text}`);
+  if (card.omen && state.omen >= OMEN_THRESHOLD && !state.storyActive && !state.winner) armWisdom(state);
+  checkWin(state);
+  return { ok: true, cardId };
 }
 
-/** Show a held item or a curse this seat already revealed. Equipment stays as granted. */
+export function giveItem(state, seat, cardId) {
+  const card = TABLE_CARDS[cardId];
+  if (!card) return { ok: false, reason: "沒有這張牌。" };
+  if (!seat.hand) seat.hand = [];
+  seat.hand.push(cardId);
+  return { ok: true, hand: seat.hand.length };
+}
+
+export function resolveGear() {
+  return { ok: false, reason: "沒有裝備欄上限。" };
+}
+
 export function invokeGear(state, kind) {
   const seat = currentSeat(state);
   if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
-  if (seat.control !== "human") return { ok: false, reason: "而家不是你的回合。" };
-  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
-  if (state.pendingPlace) return { ok: false, reason: "先確認或取消手上呢塊板。" };
-  if (state.phase !== "roll" && state.phase !== "act") return { ok: false, reason: "而家不能發動。" };
-  const ids = kind === "curse" ? seat.curses : seat.items;
-  const card = TABLE_CARDS[ids?.[ids.length - 1]];
-  if (!card) return { ok: false, reason: kind === "curse" ? "沒有可發動的詛咒。" : "手上沒有道具。" };
-  state.inspect = card.id;
-  if (kind === "curse") {
-    return { ok: true, message: `${card.name}在揭開時已經結算。${card.text}` };
-  }
-  return { ok: true, message: `${card.name}已在身上。${card.text}` };
+  const wanted = kind === "curse" ? "curse" : "item";
+  const cardId = [...(seat.hand || [])].reverse().find((id) => TABLE_CARDS[id]?.kind === wanted);
+  if (!cardId) return { ok: false, reason: wanted === "curse" ? "手牌沒有詛咒。" : "手牌沒有道具。" };
+  return playCard(state, cardId);
 }
 
-function linkedGate(state, cell) {
-  if (!cell?.gateId) return null;
-  return state.cells.find((other) => other.gateId === cell.gateId && other !== cell) || null;
-}
-
-function linkedByPath(state, seat, realm, x, y) {
-  if (seat.x === x && seat.y === y && seat.realm === realm) return true;
-  return pathsConnect(findAt(state, seat.x, seat.y), findAt(state, x, y), seat);
+function sameCell(seat, other) {
+  return seat.realm === other.realm && seat.x === other.x && seat.y === other.y;
 }
 
 export function legalMoves(state, seat = currentSeat(state)) {
-  if (state.haunt?.pause || state.pendingStory || state.pendingGear || state.surrender?.open) return [];
-  if (state.armedCard || state.roll?.status === "armed" || state.roll?.status === "rolling") return [];
-  if (!seat || seat.defeated || state.winner || state.pendingPlace || state.phase === "story" || state.phase === "roll" || state.phase === "over") return [];
-  if (seat.speed <= 0) return [];
-  const here = findCell(state, seat.realm, seat.x, seat.y);
-  if (!here) return [];
+  if (!seat || seat.defeated || state.winner || state.pendingPlace || state.pendingHarm) return [];
+  if (state.phase === "story" || state.phase === "omen" || state.phase === "over" || state.phase === "roll") return [];
+  if (state.haunt?.pause || state.pendingStory || state.surrender?.open) return [];
+  if (state.roll?.status === "armed" || state.roll?.status === "rolling") return [];
   const moves = [];
+  if (!seat.gorgon && !seat.revealedThisTurn && state.storyActive) {
+    for (const other of state.seats) {
+      if (other.defeated || other.id === seat.id || other.traitor === seat.traitor) continue;
+      if (sameCell(seat, other)) moves.push({ type: "attack", targetId: other.id });
+    }
+  }
+  if (seat.heroId === "poseidon" && !seat.tideUsed && state.cells.some((cell) => cell.roadblock)) {
+    const cell = state.cells.find((item) => item.roadblock);
+    moves.push({ type: "tide", realm: cell.realm, x: cell.x, y: cell.y });
+  }
+  if (seat.heroId === "athena" && !seat.gorgonUsed && state.storyActive) {
+    for (const other of state.seats) {
+      if (other.defeated || other.id === seat.id || other.traitor === seat.traitor) continue;
+      if (sameCell(seat, other)) moves.push({ type: "gorgon", targetId: other.id });
+    }
+  }
+  moves.push(...goalMoves(state, seat));
+  if (seat.gorgon || seat.speed <= 0) return moves;
+  const here = findCell(state, seat.realm, seat.x, seat.y);
+  if (!here) return moves;
   for (const dir of exitsAt(here.shape, here.rotation || 0)) {
     if (!sealAllows(here, dir, seat)) continue;
     const [dx, dy] = STEP[dir];
@@ -726,79 +655,133 @@ export function legalMoves(state, seat = currentSeat(state)) {
     const y = here.y + dy;
     const next = findAt(state, x, y);
     if (!next) {
-      if ((state.supply?.[here.realm] || []).length > 0) moves.push({ type: "develop", realm: here.realm, x, y });
+      if (!here.roadblock && (state.supply?.[here.realm] || []).some((tile) => tile && tile.terrain !== "sea")) {
+        moves.push({ type: "develop", realm: here.realm, x, y });
+      }
       continue;
     }
-    if (next.terrain === "sea") {
-      if (canCrossSea(seat)) moves.push({ type: "move", realm: next.realm, x: next.x, y: next.y });
-      continue;
-    }
+    if (next.terrain === "sea" || next.roadblock) continue;
     if (pathsConnect(here, next, seat)) moves.push({ type: "move", realm: next.realm, x: next.x, y: next.y });
   }
-  if (here.role === "gate" && here.revealed && (seat.gateCrosses || 0) < 1) {
+  if (!here.roadblock && here.role === "gate" && here.revealed && (seat.gateCrosses || 0) < 1) {
     const other = linkedGate(state, here);
-    if (other?.revealed) moves.push({ type: "cross", realm: other.realm, x: other.x, y: other.y });
-  }
-  for (const foe of state.foes) {
-    if (foe.hp <= 0 || foe.realm !== seat.realm) continue;
-    if (linkedByPath(state, seat, foe.realm, foe.x, foe.y)) {
-      moves.push({ type: "attack-foe", foeId: foe.id });
-    }
-  }
-  if (state.haunt.revealed) {
-    for (const other of state.seats) {
-      if (other.defeated || other.id === seat.id || other.traitor === seat.traitor) continue;
-      if (linkedByPath(state, seat, other.realm, other.x, other.y)) {
-        moves.push({ type: "attack", targetId: other.id });
-      }
+    if (other?.revealed && other.terrain !== "sea" && !other.roadblock) {
+      moves.push({ type: "cross", realm: other.realm, x: other.x, y: other.y });
     }
   }
   return moves;
 }
 
-function strike(state, attacker, damage, target) {
-  const dealt = hurt(state, target, damage, attacker.name);
-  if (dealt > 0 && target.axes) adjustAxis(state, target, "guard", -1);
-  if (dealt > 0 && attacker.raceId === "demon") {
-    const healed = heal(attacker, RACES.demon.lifesteal);
-    if (healed > 0) log(state, `${attacker.name}的飢噬回復了 ${healed} 點生命。`);
-  }
-  if (target.defeated && attacker.raceId === "mortal") {
-    const healed = heal(attacker, RACES.mortal.healOnKill);
-    if (healed > 0) log(state, `${attacker.name}的堅韌回復了 ${healed} 點生命。`);
-  }
-  return dealt;
+function linkedGate(state, cell) {
+  if (!cell?.gateId) return null;
+  return state.cells.find((other) => other.gateId === cell.gateId && other !== cell) || null;
 }
 
-function rememberTravel(seat, realm, x, y) {
-  seat.travel = {
-    dx: seat.realm === realm ? seat.x - x : 0,
-    dy: seat.realm === realm ? seat.y - y : 0,
-    cross: seat.realm !== realm,
-  };
+function autoAssign(state) {
+  let guard = 40;
+  while (state.pendingHarm && state.pendingHarm.left > 0 && guard-- > 0) {
+    const seat = state.seats.find((item) => item.id === state.pendingHarm.seatId);
+    if (!seat || seat.defeated) break;
+    const safe = AXIS_KEYS.filter((key) => seat.axes[key] > 1).sort((a, b) => seat.axes[b] - seat.axes[a]);
+    const key = safe[0] || AXIS_KEYS.slice().sort((a, b) => seat.axes[b] - seat.axes[a])[0];
+    assignHarm(state, key);
+  }
 }
 
-function openBattle(state, attacker, target, rng, foe = false) {
-  const faces = presentRoll(rng, attributeDiceCount(attacker, "combat"));
-  const total = contestTotal(faces);
-  const oppose = foe ? (target?.guard ?? 4) : (target?.axes?.guard ?? 0);
-  const battle = {
+export function assignHarm(state, axis) {
+  const harm = state.pendingHarm;
+  if (!harm || harm.left <= 0) return { ok: false, reason: "沒有待分配的傷害。" };
+  if (!AXIS_LABEL[axis]) return { ok: false, reason: "沒有這項屬性。" };
+  const seat = state.seats.find((item) => item.id === harm.seatId);
+  if (!seat) return { ok: false, reason: "找不到敗方。" };
+  adjustAxis(state, seat, axis, -1);
+  if (!state.pendingHarm) return { ok: true, left: 0 };
+  state.pendingHarm.left -= 1;
+  log(state, `${seat.name}把 1 點分到${AXIS_LABEL[axis]}。`);
+  if (seat.defeated || state.pendingHarm.left <= 0) concludeCombat(state);
+  return { ok: true, left: state.pendingHarm?.left || 0 };
+}
+
+function concludeCombat(state) {
+  const battle = state.battle;
+  state.pendingHarm = null;
+  checkWin(state);
+  if (state.winner) {
+    state.phase = "over";
+    return;
+  }
+  const attacker = state.seats.find((seat) => seat.id === battle?.attackerId);
+  const defender = state.seats.find((seat) => seat.id === battle?.defenderId);
+  if (attacker?.heroId === "heracles" && !attacker.laborsUsed && attacker.attacksThisTurn === 1 && defender && !defender.defeated) {
+    attacker.laborsUsed = true;
+    log(state, `${attacker.name}的十二試煉：這一擊沒有擊倒，可以再攻一次。`);
+    if (state.battle) state.battle.followup = true;
+    return;
+  }
+  if (state.battle) state.battle.followup = false;
+  endTurn(state);
+}
+
+function beginContest(state, attacker, defender, axis, rng) {
+  const attackRoll = presentRoll(rng, attributeDiceCount(attacker, "combat", axis));
+  const defendRoll = presentRoll(rng, attributeDiceCount(defender, "combat", axis));
+  const attackTotal = contestTotal(attackRoll) + takeMod(attacker);
+  const defendTotal = contestTotal(defendRoll) + takeMod(defender);
+  attacker.attacksThisTurn = (attacker.attacksThisTurn || 0) + 1;
+  let winner = null;
+  let loser = null;
+  let margin = 0;
+  if (attackTotal !== defendTotal) {
+    winner = attackTotal > defendTotal ? attacker : defender;
+    loser = winner === attacker ? defender : attacker;
+    margin = Math.abs(attackTotal - defendTotal);
+    if (winner.heroId === "hades" && winner.realm === "hell") margin += 1;
+    if (winner.heroId === "perseus" && !winner.reflectUsed) {
+      margin += 1;
+      winner.reflectUsed = true;
+      log(state, `${winner.name}的美杜莎之盾反傷 1 點。`);
+    }
+    if (winner.heroId === "zeus" && !winner.thunderUsed) {
+      loser.speed = 0;
+      loser.zeroSteps = true;
+      winner.thunderUsed = true;
+      log(state, `${winner.name}的雷霆讓${loser.name}本回合剩餘步數歸零。`);
+    }
+  }
+  state.battle = {
     attackerId: attacker.id,
-    defenderId: target.id,
+    defenderId: defender.id,
     attackerName: attacker.name,
-    defenderName: target.name,
-    faces,
-    total,
-    oppose,
-    hit: total > oppose,
-    foe: Boolean(foe),
+    defenderName: defender.name,
+    axis,
+    axisLabel: AXIS_LABEL[axis],
+    attackerFaces: attackRoll,
+    defenderFaces: defendRoll,
+    attackerTotal: attackTotal,
+    defenderTotal: defendTotal,
+    faces: attackRoll,
+    total: attackTotal,
+    oppose: defendTotal,
+    margin,
+    loserId: loser?.id || null,
+    hit: Boolean(winner && winner.id === attacker.id),
+    followup: false,
   };
-  state.battle = battle;
-  return battle;
+  log(state, `${attacker.name}與${defender.name}以${AXIS_LABEL[axis]}比拼。${attackTotal} 對 ${defendTotal}。`);
+  if (!loser || margin <= 0) {
+    log(state, "比拼沒有差額。");
+    concludeCombat(state);
+    return { ok: true, type: "attack", margin: 0 };
+  }
+  log(state, `${loser.name}要分配 ${margin} 點到五維。`);
+  state.pendingHarm = { seatId: loser.id, left: margin };
+  if (loser.control !== "human") autoAssign(state);
+  return { ok: true, type: "attack", margin, pending: Boolean(state.pendingHarm) };
 }
 
 export function dismissBattle(state) {
   if (!state) return { ok: false, reason: "未有對局。" };
+  if (state.pendingHarm) return { ok: false, reason: "先把差額分到五維。" };
   state.battle = null;
   return { ok: true };
 }
@@ -809,7 +792,7 @@ export function requestSurrender(state) {
   const votes = {};
   for (const seat of state.seats) {
     if (seat.defeated || seat.control === "human") votes[seat.id] = true;
-    else votes[seat.id] = Boolean(seat.hp <= 4 || state.haunt?.revealed || state.omen >= 1);
+    else votes[seat.id] = Boolean(state.storyActive || state.omen >= 1);
   }
   const yes = Object.values(votes).filter(Boolean).length;
   const need = Math.floor(state.seats.length / 2) + 1;
@@ -831,69 +814,90 @@ export function closeSurrender(state) {
   return { ok: true, passed };
 }
 
+function rememberTravel(seat, realm, x, y) {
+  seat.travel = {
+    dx: seat.realm === realm ? seat.x - x : 0,
+    dy: seat.realm === realm ? seat.y - y : 0,
+    cross: seat.realm !== realm,
+  };
+}
+
+function relocate(state, seat, realm, x, y) {
+  rememberTravel(seat, realm, x, y);
+  seat.realm = realm;
+  seat.x = x;
+  seat.y = y;
+  onSeatMoved(state, seat);
+  checkWin(state);
+}
+
 export function perform(state, action, rng = Math.random) {
   const seat = currentSeat(state);
   if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
   if (seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
-  if (state.phase !== "act") return { ok: false, reason: "先擲骰。" };
+  if (state.phase === "omen" || state.roll?.status === "armed") return { ok: false, reason: "先擲睿智。" };
+  if (state.pendingHarm) return { ok: false, reason: "先把差額分到五維。" };
+  if (state.phase !== "act") return { ok: false, reason: "而家不能行動。" };
   if (action.type === "end") return endTurn(state);
 
   const allowed = legalMoves(state, seat).find((move) => {
     if (action.type === "attack") return move.type === "attack" && move.targetId === action.targetId;
-    if (action.type === "attack-foe") return move.type === "attack-foe" && move.foeId === action.foeId;
+    if (action.type === "gorgon") return move.type === "gorgon" && move.targetId === action.targetId;
+    if (action.type === "tide") return move.type === "tide";
+    if (move.type === "ignite" || move.type === "defeat-monster" || move.type === "take-fleece" || move.type === "return-fleece" || move.type === "seal-titan") {
+      return move.type === action.type;
+    }
     return move.type === action.type && move.realm === action.realm && move.x === action.x && move.y === action.y;
   });
-  if (!allowed) return { ok: false, reason: "那裡走不過去。海洋擋路，跨界只能從門上過去。" };
+  if (!allowed) return { ok: false, reason: "現在不能這樣走。" };
 
   if (allowed.type === "attack") {
     const target = state.seats.find((item) => item.id === allowed.targetId);
-    seat.speed -= 1;
-    const clash = openBattle(state, seat, target, rng);
-    log(state, `${seat.name}攻擊${target.name}。力量總點 ${clash.total}／防禦 ${clash.oppose}。`);
-    if (clash.hit) strike(state, seat, seat.atk, target);
-    else log(state, `${seat.name}的力量對抗沒有壓過${target.name}的防禦。`);
+    const axis = action.axis || seat.contestAxis || "might";
+    seat.contestAxis = null;
+    return beginContest(state, seat, target, axis, rng);
+  }
+  if (allowed.type === "gorgon") {
+    const target = state.seats.find((item) => item.id === allowed.targetId);
+    seat.gorgonUsed = true;
+    target.gorgonPending = true;
+    target.speed = 0;
+    log(state, `${seat.name}的戈耳工盯上${target.name}。對方本回合不能移動，也不能發起對戰。`);
+    return { ok: true, type: "gorgon" };
+  }
+  if (allowed.type === "tide") {
+    const cell = state.cells.find((item) => item.roadblock && (!action.x && action.x !== 0 ? true : item.x === action.x && item.y === action.y && item.realm === action.realm))
+      || state.cells.find((item) => item.roadblock);
+    if (!cell) return { ok: false, reason: "沒有已揭的路障。" };
+    cell.roadblock = false;
+    seat.tideUsed = true;
+    log(state, `${seat.name}的潮湧清掉了一個路障。`);
+    return { ok: true, type: "tide" };
+  }
+  if (goalMoves(state, seat).some((move) => move.type === allowed.type)) {
+    const done = applyGoalMove(state, seat, allowed);
+    if (!done.ok) return done;
+    const names = {
+      ignite: `${seat.name}點燃了指定烽火。`,
+      "defeat-monster": `${seat.name}擊倒了指定的怪物。`,
+      "take-fleece": `${seat.name}取得金羊毛。`,
+      "return-fleece": `${seat.name}把羊毛奪回原位。`,
+      "seal-titan": `${seat.name}封印了泰坦格。`,
+    };
+    log(state, names[done.type] || `${seat.name}完成了故事行動。`);
     checkWin(state);
-    return { ok: true, type: "attack", battle: clash };
-  }
-  if (allowed.type === "attack-foe") {
-    const foe = state.foes.find((item) => item.id === allowed.foeId);
-    seat.speed -= 1;
-    const clash = openBattle(state, seat, foe, rng, true);
-    const dealt = clash.hit ? Math.max(0, seat.atk - 0) : 0;
-    foe.hp = Math.max(0, foe.hp - dealt);
-    log(state, clash.hit
-      ? `${seat.name}攻擊${foe.name}，力量總點 ${clash.total}／${clash.oppose}，造成 ${dealt} 點傷害。`
-      : `${seat.name}攻擊${foe.name}，力量總點 ${clash.total}／${clash.oppose}，沒有打中。`);
-    if (foe.hp <= 0) {
-      log(state, `${foe.name}散掉了。`);
-      if (seat.raceId === "mortal") {
-        const healed = heal(seat, RACES.mortal.healOnKill);
-        if (healed > 0) log(state, `${seat.name}的堅韌回復了 ${healed} 點生命。`);
-      }
-    }
-    return { ok: true, type: "attack-foe" };
+    return done;
   }
 
-  const cell = findCell(state, allowed.realm, allowed.x, allowed.y);
   if (allowed.type === "develop") return settleDevelop(state, allowed, rng);
-
-  const hauntAlready = state.haunt.revealed;
+  const cell = findCell(state, allowed.realm, allowed.x, allowed.y);
   seat.speed -= 1;
-  if (allowed.type === "cross") {
-    seat.cameFromRealm = seat.realm;
-    seat.gateCrosses = (seat.gateCrosses || 0) + 1;
-  }
-  rememberTravel(seat, cell.realm, cell.x, cell.y);
-  seat.realm = cell.realm;
-  seat.x = cell.x;
-  seat.y = cell.y;
-  if (hauntAlready) markHeavenClaim(state, seat);
+  if (allowed.type === "cross") seat.gateCrosses = (seat.gateCrosses || 0) + 1;
+  relocate(state, seat, cell.realm, cell.x, cell.y);
   log(state, allowed.type === "cross"
     ? `${seat.name}穿過門，進入${REALM_META[cell.realm].name}。`
-    : `${seat.name}走到相鄰的陸地。`);
-  checkWin(state);
+    : `${seat.name}沿已開的路走了一步。剩餘 ${seat.speed} 步。`);
   return { ok: true, type: allowed.type };
 }
 
@@ -914,7 +918,7 @@ export function exploreSlots(state, realm, seat = null) {
   const slots = [];
   const seen = new Set();
   for (const cell of state.cells) {
-    if (cell.realm !== realm || !cell.revealed || cell.terrain === "sea" || !cell.shape) continue;
+    if (cell.realm !== realm || !cell.revealed || cell.terrain === "sea" || cell.roadblock || !cell.shape) continue;
     for (const dir of exitsAt(cell.shape, cell.rotation || 0)) {
       if (!sealAllows(cell, dir, seat)) continue;
       const [dx, dy] = STEP[dir];
@@ -934,20 +938,14 @@ export function beginPlace(state, realm, x, y) {
   const seat = currentSeat(state);
   if (!seat || state.phase !== "act" || state.winner) return { ok: false, reason: "而家不能放板。" };
   if (seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
-  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
+  if (seat.gorgon) return { ok: false, reason: "戈耳工鎖住了這個回合的移動。" };
   if (findAt(state, x, y)) return { ok: false, reason: "那裡已經有板塊。" };
   const legal = legalMoves(state, seat).some((move) => move.type === "develop" && move.realm === realm && move.x === x && move.y === y);
   if (!legal) return { ok: false, reason: "路沒有指向那裡。" };
   const deck = state.supply[realm];
   if (!deck || deck.length === 0) return { ok: false, reason: "這一界已經沒有新板塊。" };
   const tile = deck.shift();
-  if (tile.terrain === "sea") {
-    state.cells.push({ ...tile, realm, x, y, revealed: true, rotation: 0, fresh: true });
-    seat.speed -= 1;
-    log(state, `${seat.name}翻開海洋。這條路被擋住，人沒有走上去。`);
-    return { ok: true, sea: true };
-  }
+  if (!tile || tile.terrain === "sea") return { ok: false, reason: "海洋板塊已取消。" };
   state.pendingPlace = { realm, x, y, rotation: 0, via: "edge", tile };
   log(state, `翻出${tile.role === "gate" ? "一道門" : "一塊路"}。轉好方向，再確認落地。`);
   return { ok: true, pending: true, rotation: 0, role: tile.role };
@@ -956,7 +954,6 @@ export function beginPlace(state, realm, x, y) {
 export function rotatePlace(state, turns = 1) {
   if (!state.pendingPlace) return { ok: false, reason: "未有待放的板塊。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   state.pendingPlace.rotation = normalizeRotation(state.pendingPlace.rotation + turns * HEX_TURN);
   return { ok: true, rotation: state.pendingPlace.rotation };
 }
@@ -964,7 +961,6 @@ export function rotatePlace(state, turns = 1) {
 export function cancelPlace(state) {
   if (!state.pendingPlace) return { ok: false, reason: "未有待放的板塊。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   const pending = state.pendingPlace;
   state.supply[pending.realm].unshift(pending.tile);
   state.pendingPlace = null;
@@ -984,12 +980,8 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
   const seat = currentSeat(state);
   if (!seat || state.phase !== "act" || state.winner) return { ok: false, reason: "而家不能放板。" };
   if (seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
-  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   if (seat.speed <= 0) return { ok: false, reason: "速度已用完。" };
-  if (!entryFits(state, pending.rotation)) {
-    return { ok: false, reason: "呢個方向嘅路冇接上你嚟嗰邊。" };
-  }
+  if (!entryFits(state, pending.rotation)) return { ok: false, reason: "呢個方向嘅路冇接上你嚟嗰邊。" };
   const cell = {
     ...pending.tile,
     realm: pending.realm,
@@ -1000,61 +992,39 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
     revealed: true,
     fresh: true,
     glow: null,
+    roadblock: false,
   };
   state.cells.push(cell);
   state.pendingPlace = null;
-  const hauntAlready = state.haunt.revealed;
-  seat.speed -= 1;
-  rememberTravel(seat, cell.realm, cell.x, cell.y);
-  seat.realm = cell.realm;
-  seat.x = cell.x;
-  seat.y = cell.y;
-  log(state, `${seat.name}把${cell.role === "gate" ? "門" : "路"}轉到 ${cell.rotation}° 後落地。`);
-  if (hauntAlready) markHeavenClaim(state, seat);
-  const cardId = drawBySymbol(state, cell.symbol, rng);
+  const blocked = rng() < ROADBLOCK_CHANCE;
+  cell.roadblock = blocked;
+  seat.speed = 0;
+  seat.revealedThisTurn = true;
+  if (!blocked) relocate(state, seat, cell.realm, cell.x, cell.y);
+  const cardId = drawToHand(state, seat, rng);
   const card = cardId ? TABLE_CARDS[cardId] : null;
   cell.glow = card?.kind || null;
-  const needsDice = card && (card.kind === "event" || card.kind === "curse");
-  if (options.arm && needsDice && seat.control === "human") {
-    state.armedCard = { cardId };
-    const kind = card.kind === "curse" ? "curse" : "event";
-    state.roll = {
-      status: "armed",
-      title: card.typeLabel,
-      name: card.name,
-      summary: card.text,
-      dice: attributeDiceCount(seat, kind),
-      faces: null,
-      effect: "",
-      axis: "spirit",
-    };
-    checkWin(state);
-    return {
-      ok: true,
-      type: "develop",
-      cardId,
-      rotation: cell.rotation,
-      role: cell.role,
-      armed: true,
-      stopped: false,
-    };
-  }
-  const resolved = cardId ? resolveCard(state, seat, cardId, rng) : null;
-  if (!cardId) log(state, "這個印記的牌已經不在牌堆裡。");
-  checkWin(state);
+  log(state, blocked
+    ? `${seat.name}揭開板塊，發現路障。人沒有踏進去，路線被封。`
+    : `${seat.name}揭開板塊並踏入。餘下步數作廢，這一回合不能再交戰。`);
+  if (card) log(state, `${seat.name}抽到${card.typeLabel}「${card.name}」。`);
+  else log(state, "牌堆已經空了。");
+  if (!options.holdTurn && !state.winner) endTurn(state);
   return {
     ok: true,
     type: "develop",
     cardId: cardId || null,
     rotation: cell.rotation,
     role: cell.role,
-    stopped: Boolean(resolved?.stopped),
+    roadblock: blocked,
+    stopped: true,
+    ended: !options.holdTurn,
   };
 }
 
 function settleDevelop(state, move, rng) {
   const begun = beginPlace(state, move.realm, move.x, move.y);
-  if (!begun.ok || begun.sea) return begun;
+  if (!begun.ok) return begun;
   let chosen = null;
   for (const rotation of [0, 90, 180, 270]) {
     if (!entryFits(state, rotation)) continue;
@@ -1080,47 +1050,50 @@ export function step(state, realm, x, y, rng = Math.random) {
   return perform(state, move, rng);
 }
 
-export function attackSeat(state, targetId) {
-  return perform(state, { type: "attack", targetId });
+export function attackSeat(state, targetId, axis, rng = Math.random) {
+  return perform(state, { type: "attack", targetId, axis }, rng);
 }
 
-export function rollSpeed(state, rng = Math.random) {
-  if (state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
-  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
-  if (state.phase !== "roll") return { ok: false, reason: "這一回合已經擲過骰。" };
-  const seat = currentSeat(state);
-  if (!seat || seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
-  const faces = presentRoll(rng, attributeDiceCount(seat, "walk"));
-  const face = faces[0];
-  const total = contestTotal(faces);
-  const bonus = seat.raceId === "demigod" ? RACES.demigod.bonusMove : 0;
-  seat.speed = total + bonus;
-  state.dice = total;
+export function settleScore(state) {
+  checkWin(state);
+  return state.winner;
+}
+
+function beginSeatTurn(state, index) {
+  const seat = state.seats[index];
+  state.active = index;
   state.phase = "act";
-  const effect = bonus
-    ? `速度對抗總點 ${total}。骰面 ${faces.join("、")}，混血另給 ${bonus}。步數 ${seat.speed}。`
-    : `速度對抗總點 ${total}。骰面 ${faces.join("、")}。步數等於這份總點。`;
-  log(state, `${seat.name}擲出 ${faces.join("、")}，總點 ${total}。${effect}`);
-  showRoll(state, seat, {
-    title: "速度",
-    name: bonus ? "混血" : "步行",
-    summary: bonus
-      ? "按速度擲骰。點數和再加混血的 1 點，就是本回合步數。"
-      : "按速度擲骰。點數和就是本回合步數。",
-    dice: faces.length,
-    faces,
-    total,
-    effect,
-    axis: "speed",
-  });
-  return { ok: true, face, total, faces, dice: faces.length, speed: seat.speed };
+  state.dice = null;
+  seat.laborsUsed = false;
+  seat.reflectUsed = false;
+  seat.thunderUsed = false;
+  seat.attacksThisTurn = 0;
+  seat.revealedThisTurn = false;
+  seat.contestAxis = null;
+  seat.gateCrosses = 0;
+  if (seat.gorgonPending) {
+    seat.gorgon = true;
+    seat.gorgonPending = false;
+  } else {
+    seat.gorgon = false;
+  }
+  if (seat.zeroSteps || seat.gorgon) {
+    seat.speed = 0;
+    seat.zeroSteps = false;
+  } else {
+    seat.speed = Math.max(0, seat.axes.speed || 0);
+  }
+  state.turn += 1;
+  log(state, `輪到${seat.name}。步數 ${seat.speed}。`);
+  if (state.wisdomPending && state.omen >= OMEN_THRESHOLD && !state.storyActive) armWisdom(state);
 }
 
 export function endTurn(state) {
   if (state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
-  if (state.haunt?.pause) return { ok: false, reason: "先看完作祟。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.phase === "omen" || state.roll?.status === "armed") return { ok: false, reason: "先擲睿智。" };
+  if (state.pendingHarm) return { ok: false, reason: "先把差額分到五維。" };
+  if (state.haunt?.pause) return { ok: false, reason: "先看完這一則故事。" };
   if (state.pendingPlace) {
     const stalled = currentSeat(state);
     if (stalled?.defeated) {
@@ -1132,23 +1105,12 @@ export function endTurn(state) {
       return { ok: false, reason: "先把板塊轉好並確認，或取消。" };
     }
   }
-  if (state.pendingGear) return { ok: false, reason: "先決定替換或棄置這件道具。" };
   if (state.surrender?.open) return { ok: false, reason: "先看完投降表決。" };
-  if (state.armedCard || state.roll?.status === "armed" || state.roll?.status === "rolling") {
-    return { ok: false, reason: "先擲骰。" };
-  }
-  if (state.phase === "roll") return { ok: false, reason: "先擲骰。" };
   const count = state.seats.length;
   for (let hop = 1; hop <= count; hop += 1) {
     const index = (state.active + hop) % count;
     if (!state.seats[index].defeated) {
-      state.active = index;
-      state.phase = "roll";
-      state.dice = null;
-      state.seats[index].speed = 0;
-      state.seats[index].gateCrosses = 0;
-      state.turn += hop === 1 ? 1 : 1;
-      log(state, `輪到${state.seats[index].name}。`);
+      beginSeatTurn(state, index);
       return { ok: true };
     }
   }
@@ -1156,64 +1118,27 @@ export function endTurn(state) {
   return { ok: false, reason: "沒有人還站著。" };
 }
 
-export function applyStory(state, choiceId) {
-  if (state.phase !== "story" || state.pendingStory !== "odyssey") return { ok: false, reason: "現在沒有待選的故事。" };
-  const seat = currentSeat(state);
-  if (choiceId === "beacon") {
-    const healed = heal(seat, 2);
-    grantItem(state, seat, TABLE_CARDS.aegis);
-    log(state, healed > 0
-      ? `${seat.name}點燃烽火，回復 ${healed} 點生命，圓盾入手。`
-      : `${seat.name}點燃烽火。生命已滿，圓盾入手。`);
-  } else if (choiceId === "strait") {
-    state.foes.push({
-      id: `foe-${state.foes.length + 1}`,
-      name: "海峽巨影",
-      hp: 5,
-      maxHp: 5,
-      atk: 2,
-      realm: seat.realm,
-      x: seat.x,
-      y: seat.y,
-      token: "峽",
-    });
-    log(state, "海峽巨影出現在這塊陸地上。");
-  } else return { ok: false, reason: "沒有這個選擇。" };
-  state.storiesResolved.odyssey = choiceId;
-  state.pendingStory = null;
-  state.phase = state.winner ? "over" : "act";
-  return { ok: true, choiceId };
-}
-
-export function continueHaunt(state) {
-  if (!state.haunt.pause) return { ok: false, reason: "現在沒有待揭曉的作祟。" };
-  state.haunt.pause = false;
-  return { ok: true };
-}
-
-export function publicTraitor(state, seat) {
-  if (!state.haunt.revealed) return null;
-  return seat.traitor;
-}
+export { commandLesserDemon };
 
 export function createTable(options = {}) {
   const seatsIn = options.seats || [];
-  if (seatsIn.length < MIN_PLAYERS || seatsIn.length > MAX_PLAYERS) {
-    throw new Error("需要 4 到 6 位。");
+  const heroIds = seatsIn.map((seat) => seat.heroId);
+  if (seatsIn.length !== SEAT_COUNT || new Set(heroIds).size !== SEAT_COUNT || heroIds.some((id) => !heroById(id))) {
+    throw new Error("需要 6 位，且英雄不可重複。");
   }
   const rng = options.rng || Math.random;
-  const realms = [...new Set(seatsIn.map((seat) => (heroById(seat.heroId) || heroById("heracles")).realm))];
+  const story = storyById(options.story || options.storyId || "odyssey") || STORIES.odyssey;
+  const realms = [...new Set(seatsIn.map((seat) => heroById(seat.heroId).realm))];
   const cells = realms.map((realm) => startCell(realm));
   const baseSupply = options.supply || freshSupply();
   const takeSupply = (realm) => {
-    const list = baseSupply[realm] || [];
+    const list = (baseSupply[realm] || []).filter((tile) => tile && tile.terrain !== "sea");
     const ordered = options.supply ? list : shuffle(list, rng);
-    return ordered.map((tile) => supplyTile(realm, tile));
+    return ordered.map((tile) => supplyTile(realm, tile)).filter(Boolean);
   };
   const supply = { heaven: takeSupply("heaven"), mortal: takeSupply("mortal"), hell: takeSupply("hell") };
   const seats = seatsIn.map((seat, index) => {
-    const hero = heroById(seat.heroId) || heroById("heracles");
-    const race = RACES[hero.raceId];
+    const hero = heroById(seat.heroId);
     const start = cells.find((cell) => cell.realm === hero.realm && cell.role === "start");
     return {
       id: `s${index + 1}`,
@@ -1228,25 +1153,34 @@ export function createTable(options = {}) {
       realm: start.realm,
       x: start.x,
       y: start.y,
-      color: SEAT_COLORS[index],
-      hp: 6,
-      maxHp: 6,
-      atk: 2,
-      guard: 0,
+      color: SEAT_COLORS[index % SEAT_COLORS.length],
       speed: 0,
+      hand: [],
       items: [],
-      curses: [],
+      passage: [],
       traitor: false,
       defeated: false,
-      aegis: race.id === "deity",
-      aegisSpent: false,
-      ship: false,
       axes: { ...hero.axes },
-      gear: { weapon: null, armor: null },
+      rollMod: 0,
+      tideUsed: false,
+      gorgonUsed: false,
+      laborsUsed: false,
+      reflectUsed: false,
+      thunderUsed: false,
+      attacksThisTurn: 0,
+      revealedThisTurn: false,
+      gorgon: false,
+      zeroSteps: false,
     };
   });
-  const order = shuffle(seats.map((_, index) => index), rng);
-  for (const index of order.slice(0, traitorCount(seats.length))) seats[index].traitor = true;
+  if (Array.isArray(options.traitorIds)) {
+    for (const seat of seats) seat.traitor = options.traitorIds.includes(seat.id);
+  } else {
+    const order = shuffle(seats.map((_, index) => index), rng);
+    for (const index of order.slice(0, story.traitor)) seats[index].traitor = true;
+  }
+  const opener = seats[0];
+  opener.speed = Math.max(0, opener.axes.speed || 0);
 
   const state = {
     seats,
@@ -1256,10 +1190,14 @@ export function createTable(options = {}) {
     ...showcaseStandees(),
     active: 0,
     turn: 1,
-    phase: "roll",
+    phase: "act",
     dice: null,
     omen: 0,
     haunt: { revealed: false, pause: false },
+    storyId: story.id,
+    storyActive: false,
+    goal: null,
+    lesserDemons: lesserDemonStub(story),
     winner: null,
     deck: shuffle([...DECK_IDS], rng),
     discard: [],
@@ -1269,9 +1207,14 @@ export function createTable(options = {}) {
     storiesResolved: {},
     log: [],
     pendingPlace: null,
+    pendingHarm: null,
+    battle: null,
+    wisdomPending: false,
+    roll: null,
   };
-  log(state, "開局按在席的界揭開並鎖住起點。起點可以交錯封路，之後靠技能或詛咒再開。沿相連的網格翻板。身份未明。");
-  log(state, `輪到${seats[0].name}。`);
+  log(state, "六席開局。只揭三界起點。步數等於速度。預兆滿 6，由當前回合玩家擲睿智，總點達到 6 才啟動故事。故事未啟動，沒有對戰。");
+  log(state, `這一局的故事是${story.title}。小惡魔「${story.lesserDemon.name}」數量、出場與五維待 Martin 補，現在不登場。`);
+  log(state, `輪到${opener.name}。步數 ${opener.speed}。`);
   return state;
 }
 
@@ -1282,7 +1225,7 @@ function openFacing(cell, seat) {
   return { dir, x: cell.x + dx, y: cell.y + dy, back: OPPOSITE[dir] };
 }
 
-/** Fixed board for review: locked starts, item + curse glow, a dead end, and a 90° rotate. */
+/** Fixed board for review. Rules changed; the placed roads and glows stay. */
 export function stageBoardReview() {
   const state = createTable({
     seats: [
@@ -1290,6 +1233,8 @@ export function stageBoardReview() {
       { control: "ai", heroId: "perseus" },
       { control: "ai", heroId: "zeus" },
       { control: "ai", heroId: "hades" },
+      { control: "ai", heroId: "poseidon" },
+      { control: "ai", heroId: "athena" },
     ],
     rng: () => 0,
     supply: {
@@ -1310,8 +1255,9 @@ export function stageBoardReview() {
   beginPlace(state, "mortal", front.x, front.y);
   const turns = facing / HEX_TURN;
   for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
-  confirmPlace(state, () => 0.2);
+  confirmPlace(state, () => 0.95, { holdTurn: true });
   const placed = findCell(state, "mortal", front.x, front.y);
+  if (placed) placed.glow = placed.glow || "item";
   const openings = exitsAt(placed.shape, placed.rotation).flatMap((dir) => {
     if (!sealAllows(placed, dir, mortal)) return [];
     const [dx, dy] = STEP[dir];
@@ -1334,10 +1280,13 @@ export function stageBoardReview() {
     seals: [{ dir: "e", kind: "wall", flag: "break-wall" }],
     revealed: true,
     glow: "curse",
+    roadblock: false,
   });
   state.roll = null;
   state.phase = "act";
+  state.active = 0;
   mortal.speed = 4;
+  mortal.revealedThisTurn = false;
   beginPlace(state, "mortal", pendingSlot.x, pendingSlot.y);
   rotatePlace(state, 1);
   return state;

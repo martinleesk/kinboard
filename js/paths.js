@@ -109,6 +109,7 @@ export function pathsConnect(a, b, seat) {
   const dir = edgeDir(a, b);
   if (!dir || !a?.revealed || !b?.revealed) return false;
   if (a.terrain === "sea" || b.terrain === "sea") return false;
+  if (b.roadblock) return false;
   if (!hasExit(a, dir) || !hasExit(b, OPPOSITE[dir])) return false;
   if (!sealAllows(a, dir, seat) || !sealAllows(b, OPPOSITE[dir], seat)) return false;
   return true;

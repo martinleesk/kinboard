@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HEROES, heroById, passiveForHero } from "../js/heroes.js";
-import { endCampaignTurn, isExpandable, moveHero, placeTile } from "../js/map.js";
+import { isExpandable, moveHero, placeTile } from "../js/map.js";
 import { RACES } from "../js/races.js";
-import { commitRoll, tryAttack } from "../js/rules.js";
 import { createCampaign } from "../js/state.js";
-import { STORIES, applyStoryChoice } from "../js/stories.js";
-import { spawnFoe } from "../js/map.js";
+import { STORIES } from "../js/stories.js";
 import { TILE_LIST, TILES, realmAt } from "../js/tiles.js";
 import { EXPLORE, EXPLORE_LIST, cardForSymbol } from "../js/explore.js";
+import { freshSupply } from "../js/table.js";
 
 function sailed(heroId, discover, explore = ["ration", "salt"]) {
   const state = createCampaign({ heroId, discover, explore, rng: () => 0 });
@@ -73,8 +72,8 @@ test("tiles can only be placed on cells touching revealed land, in that row's re
 test("expanding a tile draws exploration loot, and only a story event opens the choice", () => {
   assert.equal(STORIES.odyssey.status, "playable");
   assert.deepEqual(
-    ["perseus", "troy", "underworld"].map((id) => STORIES[id].status),
-    ["stub", "stub", "stub"],
+    ["perseus", "troy", "underworld", "fleece", "titan"].map((id) => STORIES[id].status),
+    ["playable", "playable", "playable", "playable", "playable"],
   );
   assert.equal(STORIES.perseus.line, "monster");
   assert.equal(STORIES.troy.line, "siege");
@@ -86,7 +85,7 @@ test("expanding a tile draws exploration loot, and only a story event opens the 
 
   const buried = sailed("heracles", ["island"], ["ration", "salt", "beacon"]);
   assert.equal(placeTile(buried, 2, 0).exploreId, "beacon");
-  assert.equal(buried.pendingStory, "odyssey");
+  assert.equal(buried.pendingStory, null);
   assert.equal(buried.map["2,0"].typeId, "island");
 
   const plain = sailed("heracles", ["plain"], ["ration", "fog"]);
@@ -117,26 +116,13 @@ test("expanding a tile draws exploration loot, and only a story event opens the 
   placeTile(stub, 2, 0);
   assert.equal(stub.pendingStory, null);
   assert.equal(stub.lastExplore, "siegeDrum");
-  assert.ok(stub.log.some((entry) => entry.text.includes("還沒寫完")));
+  assert.ok(stub.log.some((entry) => entry.text.includes("擲睿智")));
 
   const state = sailed("zeus", ["island"], ["ration", "beacon"]);
-  state.units.player.hp = 4;
   assert.equal(placeTile(state, 2, 0).ok, true);
-  assert.equal(state.pendingStory, "odyssey");
-  assert.equal(state.phase, "story");
+  assert.equal(state.pendingStory, null);
   assert.equal(EXPLORE.beacon.kind, "event");
-  assert.equal(applyStoryChoice(state, "beacon", spawnFoe).ok, true);
-  assert.equal(state.units.player.hp, 6);
-  assert.ok(state.hand.includes("shield"));
-  assert.equal(state.storiesResolved.odyssey, "beacon");
-  assert.equal(state.phase, "act");
-
-  const fight = sailed("heracles", ["island"], ["beacon"]);
-  placeTile(fight, 2, 0);
-  applyStoryChoice(fight, "strait", spawnFoe);
-  assert.equal(fight.units.enemy.name, "海峽巨影");
-  assert.equal(fight.units.enemy.hp, 5);
-  assert.equal(fight.pendingStory, null);
+  assert.deepEqual(STORIES.odyssey.choices.map((choice) => choice.id), ["beacon", "strait"]);
 
   const recycled = sailed("heracles", ["plain"], []);
   recycled.exploreDiscard = ["fog"];
@@ -146,45 +132,33 @@ test("expanding a tile draws exploration loot, and only a story event opens the 
   assert.ok(recycled.log.some((entry) => entry.text.includes("洗回")));
 });
 
-test("each hero is bound to the existing bloodline passive", () => {
+test("each hero keeps a unique passive instead of a shared bloodline effect", () => {
   assert.deepEqual(HEROES.map((hero) => hero.raceId), ["mortal", "demigod", "deity", "demon", "deity", "deity"]);
-  assert.equal(passiveForHero(heroById("heracles")).healOnKill, 2);
-  assert.equal(passiveForHero(heroById("perseus")).bonusMove, 1);
-  assert.equal(passiveForHero(heroById("zeus")).id, "deity");
-  assert.equal(passiveForHero(heroById("hades")).lifesteal, 1);
-  assert.equal(passiveForHero(heroById("poseidon")).id, "deity");
-  assert.equal(passiveForHero(heroById("athena")).id, "deity");
+  assert.equal(passiveForHero(heroById("heracles")).id, "labors");
+  assert.equal(passiveForHero(heroById("perseus")).id, "aegis-shield");
+  assert.equal(passiveForHero(heroById("zeus")).id, "thunder");
+  assert.equal(passiveForHero(heroById("hades")).id, "styx-shade");
+  assert.equal(passiveForHero(heroById("poseidon")).id, "tide");
+  assert.equal(passiveForHero(heroById("athena")).id, "gorgon");
   assert.equal(heroById("poseidon").realm, "heaven");
   assert.equal(heroById("athena").realm, "heaven");
+  assert.deepEqual(heroById("poseidon").axes, { might: 5, guard: 4, speed: 3, spirit: 6, mind: 4 });
+  assert.deepEqual(heroById("athena").axes, { might: 4, guard: 5, speed: 3, spirit: 4, mind: 6 });
+  for (const race of Object.values(RACES)) assert.deepEqual(race.hooks, []);
 
   const heracles = createCampaign({ heroId: "heracles", rng: () => 0 });
   assert.equal(heracles.units.player.name, "赫拉克勒斯");
   assert.equal(heracles.units.player.raceId, "mortal");
-  assert.equal(RACES[heracles.units.player.raceId].hooks.includes("onKill"), true);
-
-  const zeus = createCampaign({ heroId: "zeus", rng: () => 0 });
-  assert.equal(zeus.units.player.aegis, true);
-  const poseidon = createCampaign({ heroId: "poseidon", rng: () => 0 });
-  assert.equal(poseidon.units.player.name, "波塞冬");
-  assert.equal(poseidon.units.player.raceId, "deity");
-  assert.equal(poseidon.units.player.aegis, true);
-  const athena = createCampaign({ heroId: "athena", rng: () => 0 });
-  assert.equal(athena.units.player.name, "雅典娜");
-  assert.equal(athena.units.player.aegis, true);
-  const perseus = createCampaign({ heroId: "perseus", rng: () => 0 });
-  assert.equal(perseus.units.player.extraMove, 1);
-  commitRoll(perseus, 2);
-  assert.equal(perseus.mp, 3);
-
-  const hades = sailed("hades", ["ruins"]);
-  placeTile(hades, 0, 1);
-  hades.units.player.hp = 3;
-  assert.equal(hades.units.enemy.name, "遺址殘影");
-  tryAttack(hades, "player");
-  assert.equal(hades.units.player.hp, 4);
 });
 
-test("advance only along connected land; ocean blocks passage and further expansion", () => {
+test("the live table does not deal sea tiles", () => {
+  const supply = freshSupply();
+  for (const realm of ["heaven", "mortal", "hell"]) {
+    assert.equal(supply[realm].some((tile) => tile.terrain === "sea"), false);
+  }
+});
+
+test("legacy chart data can still list sea art, and land remains the expandable route", () => {
   const state = sailed("heracles", {
     heaven: ["temple"],
     mortal: ["ocean", "plain"],
@@ -223,13 +197,3 @@ test("advance only along connected land; ocean blocks passage and further expans
   assert.equal(state.hero.y, -1);
 });
 
-test("a campaign turn can still attack and then end", () => {
-  const state = sailed("heracles", ["island"], ["beacon"]);
-  placeTile(state, -1, 0);
-  applyStoryChoice(state, "strait", spawnFoe);
-  const before = state.units.enemy.hp;
-  assert.equal(tryAttack(state, "player").ok, true);
-  assert.equal(state.units.enemy.hp, before - 2);
-  assert.equal(endCampaignTurn(state, () => 0).ok, true);
-  assert.equal(state.phase === "roll" || state.phase === "over", true);
-});
