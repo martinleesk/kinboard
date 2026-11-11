@@ -11,8 +11,9 @@ Outputs:
   assets/heroes/<id>.glb
   assets/heroes/<id>.board.glb
 
-Add a hero: drop the key art in assets/heroes/ref/<id>.jpg, add a RIM entry
-and the id to HEROES, add mesh paths in js/heroes.js, then run this script.
+Shipped meshes, including Poseidon and Athena, come from
+`python3 tools/import-fal-heroes.py`. This loft is the earlier silhouette
+builder and will overwrite a fal GLB if that id is listed below.
 """
 from __future__ import annotations
 

@@ -147,11 +147,15 @@ test("expanding a tile draws exploration loot, and only a story event opens the 
 });
 
 test("each hero is bound to the existing bloodline passive", () => {
-  assert.deepEqual(HEROES.map((hero) => hero.raceId), ["mortal", "demigod", "deity", "demon"]);
+  assert.deepEqual(HEROES.map((hero) => hero.raceId), ["mortal", "demigod", "deity", "demon", "deity", "deity"]);
   assert.equal(passiveForHero(heroById("heracles")).healOnKill, 2);
   assert.equal(passiveForHero(heroById("perseus")).bonusMove, 1);
   assert.equal(passiveForHero(heroById("zeus")).id, "deity");
   assert.equal(passiveForHero(heroById("hades")).lifesteal, 1);
+  assert.equal(passiveForHero(heroById("poseidon")).id, "deity");
+  assert.equal(passiveForHero(heroById("athena")).id, "deity");
+  assert.equal(heroById("poseidon").realm, "heaven");
+  assert.equal(heroById("athena").realm, "heaven");
 
   const heracles = createCampaign({ heroId: "heracles", rng: () => 0 });
   assert.equal(heracles.units.player.name, "赫拉克勒斯");
@@ -160,6 +164,13 @@ test("each hero is bound to the existing bloodline passive", () => {
 
   const zeus = createCampaign({ heroId: "zeus", rng: () => 0 });
   assert.equal(zeus.units.player.aegis, true);
+  const poseidon = createCampaign({ heroId: "poseidon", rng: () => 0 });
+  assert.equal(poseidon.units.player.name, "波塞冬");
+  assert.equal(poseidon.units.player.raceId, "deity");
+  assert.equal(poseidon.units.player.aegis, true);
+  const athena = createCampaign({ heroId: "athena", rng: () => 0 });
+  assert.equal(athena.units.player.name, "雅典娜");
+  assert.equal(athena.units.player.aegis, true);
   const perseus = createCampaign({ heroId: "perseus", rng: () => 0 });
   assert.equal(perseus.units.player.extraMove, 1);
   commitRoll(perseus, 2);

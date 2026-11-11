@@ -724,7 +724,7 @@ function profileScreen(app) {
         ]),
         h("section", { class: "roster-board" }, [
           h("h2", {}, ["可以遊玩角色"]),
-          h("p", { class: "lede" }, ["這一版四位都已解鎖，可以揀去出戰。"]),
+          h("p", { class: "lede" }, ["這一版六位都已解鎖，可以揀去出戰。"]),
           h("div", { class: "playable" }, HEROES.map((hero) => h("button", {
             type: "button",
             class: "playable-card",

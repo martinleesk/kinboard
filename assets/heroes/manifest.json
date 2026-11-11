@@ -61,6 +61,34 @@
       "bytes": 1605316,
       "triangles": 20000,
       "source": "https://v3b.fal.media/files/b/0ab1c681/8ocjKB0o1LFw1iuuTMTe2_model.glb"
+    },
+    {
+      "id": "poseidon",
+      "level": "showcase",
+      "bytes": 6862668,
+      "triangles": 90000,
+      "source": "https://v3b.fal.media/files/b/0ab1f882/k92AQJUFvUOrONLRGafuT_model.glb"
+    },
+    {
+      "id": "poseidon",
+      "level": "board",
+      "bytes": 1978972,
+      "triangles": 20000,
+      "source": "https://v3b.fal.media/files/b/0ab1f882/k92AQJUFvUOrONLRGafuT_model.glb"
+    },
+    {
+      "id": "athena",
+      "level": "showcase",
+      "bytes": 7288880,
+      "triangles": 89999,
+      "source": "https://v3b.fal.media/files/b/0ab1ffc6/23aQfZ_2MpKXm-G0SBhor_model.glb"
+    },
+    {
+      "id": "athena",
+      "level": "board",
+      "bytes": 2046072,
+      "triangles": 20000,
+      "source": "https://v3b.fal.media/files/b/0ab1ffc6/23aQfZ_2MpKXm-G0SBhor_model.glb"
     }
   ]
 }

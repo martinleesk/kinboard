@@ -12,8 +12,8 @@ export const STAT_AXES = [
 ];
 
 /**
- * One illustrated hero for each bloodline. Passives stay on the race.
- * `mesh` / `meshBoard` are the fal Hunyuan GLBs from `assets/heroes/fal/`,
+ * Illustrated heroes. A bloodline can seat more than one; passives stay on the race.
+ * `mesh` / `meshBoard` are the fal GLBs from `assets/heroes/fal/`,
  * rigged with idle and walk by `python3 tools/import-fal-heroes.py`.
  * `boardYaw` is a slight 3/4 turn so the stride reads on a 112px tile.
  */
@@ -101,6 +101,48 @@ export const HEROES = [
     stats: { hp: 6, atk: 2, guard: 0 },
     skillName: "冥河汲取",
     skill: "攻擊 2 點。打中對手時，血脈會取回 1 點生命。",
+  },
+  {
+    id: "poseidon",
+    name: "波塞冬",
+    english: "Poseidon",
+    epithet: "海王",
+    token: "波",
+    raceId: "deity",
+    realm: "heaven",
+    portrait: "./assets/heroes/poseidon.jpg",
+    pawn: "./assets/heroes/poseidon.jpg",
+    figure: "./assets/pieces/poseidon.png",
+    mesh: "./assets/heroes/poseidon.glb",
+    meshBoard: "./assets/heroes/poseidon.board.glb",
+    boardYaw: 0.2,
+    standeeFace: "48% 18%",
+    blurb: "短藍袍配上海綠披風，三叉戟斜持。",
+    axes: { might: 5, guard: 4, speed: 3, spirit: 6, mind: 4 },
+    stats: { hp: 6, atk: 2, guard: 0 },
+    skillName: "潮湧",
+    skill: "攻擊 2 點。本局第一次受到的傷害會被血脈擋下。",
+  },
+  {
+    id: "athena",
+    name: "雅典娜",
+    english: "Athena",
+    epithet: "智慧",
+    token: "雅",
+    raceId: "deity",
+    realm: "heaven",
+    portrait: "./assets/heroes/athena.jpg",
+    pawn: "./assets/heroes/athena.jpg",
+    figure: "./assets/pieces/athena.png",
+    mesh: "./assets/heroes/athena.glb",
+    meshBoard: "./assets/heroes/athena.board.glb",
+    boardYaw: -0.18,
+    standeeFace: "42% 16%",
+    blurb: "橄欖冠與長袍，盾心是一整面青銅戈耳工。",
+    axes: { might: 4, guard: 5, speed: 3, spirit: 4, mind: 6 },
+    stats: { hp: 6, atk: 2, guard: 0 },
+    skillName: "戈耳工",
+    skill: "攻擊 2 點。本局第一次受到的傷害會被血脈擋下。",
   },
 ];
 

@@ -63,7 +63,7 @@ test("login, hub, mode, character, then play stay in Martin's order", async () =
   assert.equal(readyStart(session).ok, false);
   assert.equal(confirmSelection(session).ok, true);
   assert.equal(session.screen, "select");
-  assert.deepEqual(heroesForRace("deity").map((hero) => hero.id), ["zeus"]);
+  assert.deepEqual(heroesForRace("deity").map((hero) => hero.id), ["zeus", "poseidon", "athena"]);
 
   assert.equal(readyStart(session, () => 0).ok, true);
   assert.equal(session.screen, "play");
@@ -97,8 +97,10 @@ test("codex filters, pentagon, and a saved player name", () => {
   const session = createSession();
   assert.equal(setCodexFilter(session, "mortal").ok, true);
   assert.deepEqual(heroesForCodex(session).map((hero) => hero.id), ["heracles"]);
+  assert.equal(setCodexFilter(session, "deity").ok, true);
+  assert.deepEqual(heroesForCodex(session).map((hero) => hero.id), ["zeus", "poseidon", "athena"]);
   assert.equal(setCodexFilter(session, "all").ok, true);
-  assert.equal(heroesForCodex(session).length, 4);
+  assert.equal(heroesForCodex(session).length, 6);
   assert.equal(setCodexSize(session, 100).ok, false);
   assert.equal(setCodexSize(session, 240).size, 240);
 
@@ -199,7 +201,7 @@ test("人類 rename, confirm gate, and menu screens", async () => {
 });
 
 test("lobby fill skips heroes already seated, and leaving the match clears the table", async () => {
-  for (const heroId of ["heracles", "perseus", "zeus", "hades"]) {
+  for (const heroId of HEROES.map((hero) => hero.id)) {
     const session = createSession();
     session.heroId = heroId;
     session.count = 4;
@@ -209,7 +211,9 @@ test("lobby fill skips heroes already seated, and leaving the match clears the t
     assert.equal(seats.filter((seat) => seat.heroId === heroId).length, 1);
     session.count = 6;
     const six = buildMatchSeats(session);
-    assert.equal(six.length, 0);
+    assert.equal(six.length, 6);
+    assert.equal(new Set(six.map((seat) => seat.heroId)).size, 6);
+    assert.equal(six.filter((seat) => seat.heroId === heroId).length, 1);
     const held = (session.roster || []).map((seat) => seat.heroId).filter(Boolean);
     assert.equal(held.filter((id) => id === heroId).length, 1);
     assert.equal(new Set(held).size, held.length);
@@ -296,24 +300,45 @@ test("a claimed hero stays locked until that seat changes, in solo and online", 
   }
 });
 
-test("five and six seats cannot start by repeating a hero", async () => {
+test("a six-seat match starts with six unique heroes, and a taken hero stays locked", async () => {
   const login = await loginSteam();
-  for (const count of [5, 6]) {
-    const session = createSession();
-    loginSession(session, login.user);
-    beginMode(session);
-    chooseMode(session, "solo");
-    assert.equal(setMatchCount(session, count).ok, true);
-    selectRace(session, "mortal");
-    selectHero(session, "heracles");
-    confirmSelection(session);
-    const blocked = readyStart(session, () => 0);
-    assert.equal(blocked.ok, false);
-    assert.match(blocked.reason, /不能重複/);
-    assert.equal(session.screen, "select");
-    assert.equal(session.table, null);
-    const ids = session.roster.map((seat) => seat.heroId).filter(Boolean);
-    assert.equal(new Set(ids).size, ids.length);
-    assert.equal(ids.includes("heracles"), true);
-  }
+  const session = createSession();
+  loginSession(session, login.user);
+  beginMode(session);
+  chooseMode(session, "solo");
+  assert.equal(setMatchCount(session, 6).ok, true);
+  assert.equal(selectRace(session, "deity").ok, true);
+  assert.equal(selectHero(session, "poseidon").ok, true);
+  assert.equal(confirmSelection(session).ok, true);
+  const started = readyStart(session, () => 0);
+  assert.equal(started.ok, true);
+  assert.equal(session.screen, "play");
+  const ids = session.seats.map((seat) => seat.heroId);
+  assert.deepEqual(ids.slice().sort(), HEROES.map((hero) => hero.id).slice().sort());
+  assert.equal(new Set(ids).size, 6);
+  assert.equal(session.seats.find((seat) => seat.id === "s1").heroId, "poseidon");
+  assert.equal(session.seats.find((seat) => seat.id === "s1").control, "human");
+  assert.equal(session.seats.filter((seat) => seat.heroId === "poseidon").length, 1);
+  assert.equal(session.table.seats.length, 6);
+  assert.equal(session.seats.filter((seat) => seat.control === "ai").length, 5);
+
+  const again = createSession();
+  loginSession(again, login.user);
+  beginMode(again);
+  chooseMode(again, "solo");
+  assert.equal(setMatchCount(again, 6).ok, true);
+  assert.equal(claimHero(again, "s2", "athena").ok, true);
+  assert.equal(selectRace(again, "deity").ok, true);
+  const taken = selectHero(again, "athena");
+  assert.equal(taken.ok, false);
+  assert.match(taken.reason, /已被選走/);
+  assert.equal(selectHero(again, "zeus").ok, true);
+  assert.equal(confirmSelection(again).ok, true);
+  const filled = readyStart(again, () => 0);
+  assert.equal(filled.ok, true);
+  const filledIds = again.seats.map((seat) => seat.heroId);
+  assert.equal(new Set(filledIds).size, 6);
+  assert.equal(again.seats.filter((seat) => seat.heroId === "athena").length, 1);
+  assert.equal(again.seats.filter((seat) => seat.heroId === "zeus").length, 1);
+  assert.equal(again.seats.find((seat) => seat.id === "s1").heroId, "zeus");
 });
