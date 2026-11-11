@@ -2,7 +2,8 @@ import { heroById } from "./heroes.js";
 import { showcaseStandees } from "./standees.js";
 import { shuffle } from "./cards.js";
 import { applyGoalMove, createGoal, evaluateGoal, goalMoves, onSeatDied, onSeatMoved } from "./goals.js";
-import { STORIES, commandLesserDemon, lesserDemonStub, storyById } from "./stories.js";
+import { commandLesserDemon as prepareDemonCommand, demonOrders, refreshControlledDemons, spawnLesserDemons } from "./demons.js";
+import { STORIES, lesserDemonPack, storyById } from "./stories.js";
 import {
   HEX_STEP,
   HEX_TURN,
@@ -384,6 +385,7 @@ function markDefeated(state, seat, why) {
   if (!seat || seat.defeated) return;
   seat.defeated = true;
   seat.speed = 0;
+  if (seat.kind === "lesser-demon") seat.hp = 0;
   const cards = seat.hand || [];
   if (cards.length) {
     state.discard.push(...cards);
@@ -501,7 +503,14 @@ function activateStory(state) {
     state.phase = "act";
     state.haunt.pause = true;
   }
+  for (const note of spawnLesserDemons(state)) log(state, note);
   checkWin(state);
+}
+
+function unitById(state, id) {
+  return state.seats.find((seat) => seat.id === id)
+    || (state.foes || []).find((foe) => foe.id === id)
+    || null;
 }
 
 export function applyStory(state, choiceId) {
@@ -559,6 +568,7 @@ export function playCard(state, cardId, rng = Math.random) {
     const cell = state.cells.find((item) => item.roadblock);
     cell.roadblock = false;
     notes.push(`清除了路障`);
+    for (const note of spawnLesserDemons(state)) notes.push(note);
   }
   if (card.rollMod) {
     seat.rollMod = (seat.rollMod || 0) + card.rollMod;
@@ -633,7 +643,12 @@ export function legalMoves(state, seat = currentSeat(state)) {
       if (other.defeated || other.id === seat.id || other.traitor === seat.traitor) continue;
       if (sameCell(seat, other)) moves.push({ type: "attack", targetId: other.id });
     }
+    for (const foe of state.foes || []) {
+      if (foe.defeated || foe.hp <= 0 || foe.traitor === seat.traitor) continue;
+      if (sameCell(seat, foe)) moves.push({ type: "attack-foe", foeId: foe.id });
+    }
   }
+  if (!seat.gorgon) moves.push(...demonOrders(state, seat));
   if (seat.heroId === "poseidon" && !seat.tideUsed && state.cells.some((cell) => cell.roadblock)) {
     const cell = state.cells.find((item) => item.roadblock);
     moves.push({ type: "tide", realm: cell.realm, x: cell.x, y: cell.y });
@@ -680,7 +695,7 @@ function linkedGate(state, cell) {
 function autoAssign(state) {
   let guard = 40;
   while (state.pendingHarm && state.pendingHarm.left > 0 && guard-- > 0) {
-    const seat = state.seats.find((item) => item.id === state.pendingHarm.seatId);
+    const seat = unitById(state, state.pendingHarm.seatId);
     if (!seat || seat.defeated) break;
     const safe = AXIS_KEYS.filter((key) => seat.axes[key] > 1).sort((a, b) => seat.axes[b] - seat.axes[a]);
     const key = safe[0] || AXIS_KEYS.slice().sort((a, b) => seat.axes[b] - seat.axes[a])[0];
@@ -692,7 +707,7 @@ export function assignHarm(state, axis) {
   const harm = state.pendingHarm;
   if (!harm || harm.left <= 0) return { ok: false, reason: "沒有待分配的傷害。" };
   if (!AXIS_LABEL[axis]) return { ok: false, reason: "沒有這項屬性。" };
-  const seat = state.seats.find((item) => item.id === harm.seatId);
+  const seat = unitById(state, harm.seatId);
   if (!seat) return { ok: false, reason: "找不到敗方。" };
   adjustAxis(state, seat, axis, -1);
   if (!state.pendingHarm) return { ok: true, left: 0 };
@@ -710,8 +725,8 @@ function concludeCombat(state) {
     state.phase = "over";
     return;
   }
-  const attacker = state.seats.find((seat) => seat.id === battle?.attackerId);
-  const defender = state.seats.find((seat) => seat.id === battle?.defenderId);
+  const attacker = unitById(state, battle?.attackerId);
+  const defender = unitById(state, battle?.defenderId);
   if (attacker?.heroId === "heracles" && !attacker.laborsUsed && attacker.attacksThisTurn === 1 && defender && !defender.defeated) {
     attacker.laborsUsed = true;
     log(state, `${attacker.name}的十二試煉：這一擊沒有擊倒，可以再攻一次。`);
@@ -843,6 +858,9 @@ export function perform(state, action, rng = Math.random) {
 
   const allowed = legalMoves(state, seat).find((move) => {
     if (action.type === "attack") return move.type === "attack" && move.targetId === action.targetId;
+    if (action.type === "attack-foe") return move.type === "attack-foe" && move.foeId === action.foeId;
+    if (action.type === "demon-attack") return move.type === "demon-attack" && move.demonId === action.demonId && move.targetId === action.targetId;
+    if (action.type === "demon-move") return move.type === "demon-move" && move.demonId === action.demonId && move.realm === action.realm && move.x === action.x && move.y === action.y;
     if (action.type === "gorgon") return move.type === "gorgon" && move.targetId === action.targetId;
     if (action.type === "tide") return move.type === "tide";
     if (move.type === "ignite" || move.type === "defeat-monster" || move.type === "take-fleece" || move.type === "return-fleece" || move.type === "seal-titan") {
@@ -857,6 +875,26 @@ export function perform(state, action, rng = Math.random) {
     const axis = action.axis || seat.contestAxis || "might";
     seat.contestAxis = null;
     return beginContest(state, seat, target, axis, rng);
+  }
+  if (allowed.type === "attack-foe") {
+    const target = unitById(state, allowed.foeId);
+    const axis = action.axis || seat.contestAxis || "might";
+    seat.contestAxis = null;
+    return beginContest(state, seat, target, axis, rng);
+  }
+  if (allowed.type === "demon-attack") {
+    const demon = unitById(state, allowed.demonId);
+    const target = unitById(state, allowed.targetId);
+    return beginContest(state, demon, target, "might", rng);
+  }
+  if (allowed.type === "demon-move") {
+    const demon = unitById(state, allowed.demonId);
+    demon.speed -= 1;
+    demon.realm = allowed.realm;
+    demon.x = allowed.x;
+    demon.y = allowed.y;
+    log(state, `${seat.name}令${demon.name}走到已開的鄰格。剩餘 ${demon.speed} 步。`);
+    return { ok: true, type: "demon-move" };
   }
   if (allowed.type === "gorgon") {
     const target = state.seats.find((item) => item.id === allowed.targetId);
@@ -873,6 +911,7 @@ export function perform(state, action, rng = Math.random) {
     cell.roadblock = false;
     seat.tideUsed = true;
     log(state, `${seat.name}的潮湧清掉了一個路障。`);
+    for (const note of spawnLesserDemons(state)) log(state, note);
     return { ok: true, type: "tide" };
   }
   if (goalMoves(state, seat).some((move) => move.type === allowed.type)) {
@@ -1009,6 +1048,7 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
     : `${seat.name}揭開板塊並踏入。餘下步數作廢，這一回合不能再交戰。`);
   if (card) log(state, `${seat.name}抽到${card.typeLabel}「${card.name}」。`);
   else log(state, "牌堆已經空了。");
+  for (const note of spawnLesserDemons(state)) log(state, note);
   if (!options.holdTurn && !state.winner) endTurn(state);
   return {
     ok: true,
@@ -1084,6 +1124,7 @@ function beginSeatTurn(state, index) {
     seat.speed = Math.max(0, seat.axes.speed || 0);
   }
   state.turn += 1;
+  refreshControlledDemons(state, seat);
   log(state, `輪到${seat.name}。步數 ${seat.speed}。`);
   if (state.wisdomPending && state.omen >= OMEN_THRESHOLD && !state.storyActive) armWisdom(state);
 }
@@ -1118,7 +1159,11 @@ export function endTurn(state) {
   return { ok: false, reason: "沒有人還站著。" };
 }
 
-export { commandLesserDemon };
+export function commandLesserDemon(state, demonId, order = {}, rng = Math.random) {
+  const ready = prepareDemonCommand(state, demonId, order);
+  if (!ready.ok) return ready;
+  return perform(state, ready.order, rng);
+}
 
 export function createTable(options = {}) {
   const seatsIn = options.seats || [];
@@ -1197,7 +1242,7 @@ export function createTable(options = {}) {
     storyId: story.id,
     storyActive: false,
     goal: null,
-    lesserDemons: lesserDemonStub(story),
+    lesserDemons: lesserDemonPack(story),
     winner: null,
     deck: shuffle([...DECK_IDS], rng),
     discard: [],
@@ -1213,7 +1258,7 @@ export function createTable(options = {}) {
     roll: null,
   };
   log(state, "六席開局。只揭三界起點。步數等於速度。預兆滿 6，由當前回合玩家擲睿智，總點達到 6 才啟動故事。故事未啟動，沒有對戰。");
-  log(state, `這一局的故事是${story.title}。小惡魔「${story.lesserDemon.name}」數量、出場與五維待 Martin 補，現在不登場。`);
+  log(state, `這一局的故事是${story.title}。小惡魔「${story.lesserDemon.name}」共 ${story.lesserDemon.count} 隻，五維 ${story.lesserDemon.axes.might}/${story.lesserDemon.axes.guard}/${story.lesserDemon.axes.speed}/${story.lesserDemon.axes.spirit}/${story.lesserDemon.axes.mind}。`);
   log(state, `輪到${opener.name}。步數 ${opener.speed}。`);
   return state;
 }

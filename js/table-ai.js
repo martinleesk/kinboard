@@ -35,14 +35,14 @@ export function pickAction(state, seat) {
   const gorgon = moves.find((move) => move.type === "gorgon");
   if (gorgon) return gorgon;
   if (state.storyActive) {
-    const attack = moves.find((move) => move.type === "attack");
+    const attack = moves.find((move) => move.type === "attack" || move.type === "attack-foe" || move.type === "demon-attack");
     if (attack) return attack;
     const aimed = goalStep(state, seat, moves);
     if (aimed) return aimed;
   }
   const develop = moves.find((move) => move.type === "develop");
   if (develop && !state.storyActive) return develop;
-  const walk = moves.find((move) => move.type === "move" || move.type === "cross");
+  const walk = moves.find((move) => move.type === "move" || move.type === "cross" || move.type === "demon-move");
   if (walk) return walk;
   if (develop) return develop;
   return { type: "end" };
@@ -57,11 +57,11 @@ export function playAiTurn(state, rng = Math.random) {
       continue;
     }
     if (state.pendingHarm) {
-      const loser = state.seats.find((seat) => seat.id === state.pendingHarm.seatId);
-      if (loser?.control === "human") return;
-      const seat = loser;
+      const loser = state.seats.find((seat) => seat.id === state.pendingHarm.seatId)
+        || state.foes?.find((foe) => foe.id === state.pendingHarm.seatId);
+      if (!loser || loser.control === "human") return;
       const keys = ["might", "guard", "speed", "spirit", "mind"];
-      const key = keys.filter((item) => seat.axes[item] > 1).sort((a, b) => seat.axes[b] - seat.axes[a])[0] || "guard";
+      const key = keys.filter((item) => loser.axes[item] > 1).sort((a, b) => loser.axes[b] - loser.axes[a])[0] || "guard";
       assignHarm(state, key);
       continue;
     }
@@ -96,7 +96,7 @@ export function playAiTurn(state, rng = Math.random) {
       endTurn(state);
       return;
     }
-    if (result.type === "attack" && state.pendingHarm) return;
+    if ((result.type === "attack" || result.type === "attack-foe" || result.type === "demon-attack") && state.pendingHarm) return;
     if (result.type === "develop" || result.ended || result.stopped) return;
   }
 }

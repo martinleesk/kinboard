@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { HEROES, STAT_AXES, heroById } from "../js/heroes.js";
 import { HEX_STEP, HEX_TURN, OPPOSITE, exitsAt, hasExit, pathsConnect, rotationFacing, sealAllows } from "../js/paths.js";
-import { STORIES, commandLesserDemon } from "../js/stories.js";
+import { STORIES } from "../js/stories.js";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -15,6 +15,7 @@ import {
   assignHarm,
   attackSeat,
   attributeDiceCount,
+  commandLesserDemon,
   confirmPlace,
   continueHaunt,
   createTable,
@@ -107,11 +108,11 @@ test("a match is six unique heroes, and the locked axes stay", () => {
   assert.equal(state.seats[0].speed, state.seats[0].axes.speed);
   assert.equal(state.storyActive, false);
   assert.equal(publicTraitor(state, state.seats[5]), null);
-  assert.equal(state.lesserDemons.count, 0);
-  assert.equal(state.lesserDemons.spawn, null);
-  assert.equal(state.lesserDemons.axes, null);
-  assert.match(state.lesserDemons.note, /待 Martin 補/);
-  assert.equal(commandLesserDemon().ok, false);
+  assert.equal(state.lesserDemons.count, 2);
+  assert.equal(state.lesserDemons.spawn, "homecoming");
+  assert.deepEqual(state.lesserDemons.axes, { might: 4, guard: 3, speed: 3, spirit: 2, mind: 1 });
+  assert.equal(state.lesserDemons.units.length, 0);
+  assert.equal(commandLesserDemon(state, "demon-1", { type: "move" }).ok, false);
   for (const realm of ["heaven", "mortal", "hell"]) {
     assert.equal(freshSupply()[realm].some((tile) => tile.terrain === "sea"), false);
     assert.equal(state.supply[realm].some((tile) => tile?.terrain === "sea"), false);
@@ -374,9 +375,9 @@ test("the six stories resolve on their own win lines", () => {
   assert.equal(traitorCount("titan"), 2);
   for (const story of Object.values(STORIES)) {
     assert.equal(story.status, "playable");
-    assert.equal(story.lesserDemon.count, 0);
-    assert.equal(story.lesserDemon.axes, null);
-    assert.equal(story.lesserDemon.spawn, null);
+    assert.equal(story.lesserDemon.count, 2);
+    assert.deepEqual(Object.keys(story.lesserDemon.axes), ["might", "guard", "speed", "spirit", "mind"]);
+    assert.ok(story.lesserDemon.spawn);
   }
   assert.deepEqual(STORIES.odyssey.choices.map((choice) => choice.id), ["beacon", "strait"]);
 
@@ -553,4 +554,75 @@ test("an idle ai ends the turn, and the review board still shows both glows", ()
   assert.equal(review.pendingPlace.rotation, 90);
   assert.equal(review.cells.filter((cell) => cell.role === "start" && cell.locked).length, 3);
   assert.equal(presentRoll(() => 0, 3).join(","), "1,1,1");
+});
+
+function revealFront(state, realm) {
+  const seat = state.seats.find((item) => item.realm === realm && !item.defeated) || state.seats[0];
+  act(state, state.seats.indexOf(seat));
+  const slot = frontOf(state, realm);
+  const begun = step(state, realm, slot.x, slot.y);
+  assert.equal(begun.pending, true);
+  const need = rotationFacing(state.pendingPlace.tile.shape, slot.back);
+  const turns = ((need - state.pendingPlace.rotation + 360) % 360) / HEX_TURN;
+  for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
+  const placed = confirmPlace(state, () => 0.95);
+  assert.equal(placed.ok, true);
+  return slot;
+}
+
+test("lesser demons use the locked count, spawn, axes, and control", () => {
+  const shades = awaken("underworld", ["s6"]);
+  assert.equal(shades.seats.length, 6);
+  assert.equal(shades.lesserDemons.units.length, 2);
+  assert.deepEqual(shades.lesserDemons.units[0].axes, { might: 2, guard: 2, speed: 3, spirit: 5, mind: 3 });
+  const hell = startOf(shades, "hell");
+  assert.ok(shades.lesserDemons.units.every((unit) => unit.x === hell.x && unit.y === hell.y && unit.realm === "hell"));
+  const boss = shades.seats.find((seat) => seat.traitor);
+  assert.deepEqual(shades.lesserDemons.units[0].controllerIds, [boss.id]);
+  const loyal = shades.seats.find((seat) => !seat.traitor);
+  act(shades, shades.seats.indexOf(loyal));
+  assert.match(commandLesserDemon(shades, "demon-1", { type: "move", realm: "hell", x: hell.x, y: hell.y }).reason, /操控/);
+
+  const hunt = awaken("perseus", ["s6"]);
+  assert.equal(hunt.goal.monster.axes, null);
+  assert.equal(hunt.lesserDemons.units.length, 2);
+  assert.deepEqual(hunt.lesserDemons.units[0].axes, { might: 3, guard: 2, speed: 4, spirit: 3, mind: 2 });
+  const mortal = startOf(hunt, "mortal");
+  assert.ok(hunt.lesserDemons.units.every((unit) => unit.x === mortal.x && unit.y === mortal.y));
+
+  const home = awaken("odyssey", ["s6"]);
+  assert.equal(home.lesserDemons.units.length, 0);
+  const opened = revealFront(home, "mortal");
+  assert.equal(home.lesserDemons.units.length, 2);
+  assert.deepEqual(home.lesserDemons.units[0].axes, { might: 4, guard: 3, speed: 3, spirit: 2, mind: 1 });
+  assert.ok(home.lesserDemons.units.every((unit) => !(unit.x === home.goal.home.x && unit.y === home.goal.home.y)));
+  assert.equal(home.lesserDemons.units[0].x, opened.x);
+  const captain = home.seats.find((seat) => seat.traitor);
+  act(home, home.seats.indexOf(captain));
+  home.lesserDemons.units[0].speed = home.lesserDemons.units[0].axes.speed;
+  const sailed = commandLesserDemon(home, "demon-1", {
+    type: "move",
+    realm: home.goal.home.realm,
+    x: home.goal.home.x,
+    y: home.goal.home.y,
+  });
+  assert.equal(sailed.ok, true);
+  assert.equal(home.lesserDemons.units[0].x, home.goal.home.x);
+
+  const siege = awaken("troy", ["s5", "s6"]);
+  assert.equal(siege.lesserDemons.units.length, 0);
+  revealFront(siege, "mortal");
+  assert.equal(siege.lesserDemons.units.length, 2);
+  assert.deepEqual(siege.lesserDemons.units[0].axes, { might: 3, guard: 4, speed: 2, spirit: 2, mind: 1 });
+  const traitors = siege.seats.filter((seat) => seat.traitor).map((seat) => seat.id);
+  assert.deepEqual(siege.lesserDemons.units[0].controllerIds, traitors);
+  assert.deepEqual(siege.lesserDemons.units[1].controllerIds, traitors);
+  assert.notEqual(siege.lesserDemons.units[0].assignedTo, siege.lesserDemons.units[1].assignedTo);
+
+  const fleece = awaken("fleece", ["s6"]);
+  assert.equal(fleece.lesserDemons.units.length, 0);
+  const sky = awaken("titan", ["s1", "s2"]);
+  if (!sky.winner) assert.equal(sky.lesserDemons.units.length, 0);
+  assert.deepEqual(STORIES.fleece.lesserDemon.axes, { might: 4, guard: 4, speed: 2, spirit: 3, mind: 1 });
+  assert.deepEqual(STORIES.titan.lesserDemon.axes, { might: 5, guard: 4, speed: 2, spirit: 3, mind: 2 });
 });

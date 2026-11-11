@@ -33,7 +33,7 @@
 
 歸航可以選「點燃烽火」或「航向怪物海峽」。金羊毛與神戰已經接上。
 
-小惡魔可以當叛徒的額外棋子，但不佔六席。數量、出場時機、五維都還沒鎖定，程式裡預設數量 0、不出場、五維空白，註明待 Martin 補。
+小惡魔不佔六席。每一則 2 隻，五維順序是力量、護體、速度、靈魄、睿智。5 對 1 由那名叛徒操控；4 對 2 由兩名叛徒分派，並且兩人都可以下令。歸航的海怪殘影是 4／3／3／2／1，出在已經開通、不是歸鄉格的歸航路上，否則等該格揭開。斬怪的幫手是 3／2／4／3／2，出在指定怪物的已開鄰格。圍城守軍是 3／4／2／2／1，出在城門格。冥途陰魂是 2／2／3／5／3，出在冥界起點或已開鄰格。金羊毛守衛是 4／4／2／3／1，出在羊毛格。神戰殘軍是 5／4／2／3／2，出在泰坦格。斬怪要擊倒的怪物仍是故事目標，沒有另外一組五維。
 
 ## 現在能玩什麼
 
@@ -79,7 +79,8 @@ index.html          頁面
 css/styles.css      介面
 js/main.js          畫面事件與電腦回合
 js/table.js         六席對局、移動、交戰、作祟
-js/stories.js       六則故事與小惡魔 stub
+js/stories.js       六則故事與小惡魔數值
+js/demons.js        小惡魔出場與操控
 js/goals.js         各則勝敗
 js/heroes.js        六位英雄與專屬被動
 js/flow.js          選角與開局
@@ -111,7 +112,7 @@ Poseidon is might 5 / guard 4 / speed 3 / spirit 6 / mind 4. Athena is might 4 /
 - There is no hand limit. A new tile draws an item, an event, or a curse.
 - Passives belong to each hero, not to a shared bloodline.
 
-Stories: homecoming, monster, siege, underworld, fleece, and titan war. Homecoming still offers the beacon or the monster strait. Fleece and the titan war are included. Lesser-demon count, spawn timing, and axes are stubbed for Martin.
+Stories: homecoming, monster, siege, underworld, fleece, and titan war. Each story fields two lesser demons with locked axes. They do not take a hero seat. A 5-versus-1 demon is controlled by that traitor; a 4-versus-2 demon is assigned between the traitors and either may command it. The monster in the slayer story is still only an objective.
 
 ## Run locally
 

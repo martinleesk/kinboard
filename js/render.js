@@ -1188,16 +1188,54 @@ function strikeButtons(state, seat) {
   if (!state.storyActive || state.phase !== "act" || state.haunt.pause || state.pendingHarm) return [];
   const actor = state.seats[state.active];
   if (!actor || actor.control !== "human" || actor.id !== seat.id) return [];
-  return legalMoves(state, actor).filter((move) => move.type === "attack").map((move) => {
-    const other = state.seats.find((item) => item.id === move.targetId);
-    if (!other) return null;
-    return h("button", {
-      type: "button",
-      class: "ghost tiny",
-      "data-action": "attack",
-      "data-seat": other.id,
-    }, [`攻擊 ${other.name}`]);
-  }).filter(Boolean);
+  return legalMoves(state, actor).flatMap((move) => {
+    if (move.type === "attack") {
+      const other = state.seats.find((item) => item.id === move.targetId);
+      if (!other) return [];
+      return [h("button", {
+        type: "button",
+        class: "ghost tiny",
+        "data-action": "attack",
+        "data-seat": other.id,
+      }, [`攻擊 ${other.name}`])];
+    }
+    if (move.type === "attack-foe") {
+      const foe = state.foes?.find((item) => item.id === move.foeId);
+      if (!foe) return [];
+      return [h("button", {
+        type: "button",
+        class: "ghost tiny",
+        "data-action": "attack-foe",
+        "data-foe": foe.id,
+      }, [`攻擊 ${foe.name}`])];
+    }
+    if (move.type === "demon-attack") {
+      const foe = state.foes?.find((item) => item.id === move.demonId);
+      const other = state.seats.find((item) => item.id === move.targetId);
+      if (!foe || !other) return [];
+      return [h("button", {
+        type: "button",
+        class: "ghost tiny",
+        "data-action": "demon-attack",
+        "data-demon": foe.id,
+        "data-seat": other.id,
+      }, [`${foe.name}攻擊 ${other.name}`])];
+    }
+    if (move.type === "demon-move") {
+      const foe = state.foes?.find((item) => item.id === move.demonId);
+      if (!foe) return [];
+      return [h("button", {
+        type: "button",
+        class: "ghost tiny",
+        "data-action": "demon-move",
+        "data-demon": foe.id,
+        "data-realm": move.realm,
+        "data-x": move.x,
+        "data-y": move.y,
+      }, [`${foe.name}走到鄰格`])];
+    }
+    return [];
+  });
 }
 
 function cardStage(state) {

@@ -55,6 +55,7 @@ import {
   attackSeat,
   cancelPlace,
   closeSurrender,
+  commandLesserDemon,
   confirmPlace,
   continueHaunt,
   dismissBattle,
@@ -100,7 +101,8 @@ function canAiAct() {
   if (aiLock || !table || app.screen !== "play" || table.winner || table.phase === "over") return false;
   if (table.pendingPlace || table.haunt?.pause || table.phase === "story" || table.pendingStory || table.surrender?.open) return false;
   if (table.pendingHarm) {
-    const loser = table.seats.find((seat) => seat.id === table.pendingHarm.seatId);
+    const loser = table.seats.find((seat) => seat.id === table.pendingHarm.seatId)
+      || table.foes?.find((foe) => foe.id === table.pendingHarm.seatId);
     return loser?.control === "ai";
   }
   if (table.roll?.status === "armed") return table.seats[table.active]?.control === "ai";
@@ -136,7 +138,8 @@ function kickAi() {
   }
   const seat = table.seats[table.active];
   if (table.pendingHarm) {
-    const loser = table.seats.find((item) => item.id === table.pendingHarm.seatId);
+    const loser = table.seats.find((item) => item.id === table.pendingHarm.seatId)
+      || table.foes?.find((foe) => foe.id === table.pendingHarm.seatId);
     const keys = ["might", "guard", "speed", "spirit", "mind"];
     const key = keys.filter((item) => loser.axes[item] > 1).sort((a, b) => loser.axes[b] - loser.axes[a])[0] || "guard";
     assignHarm(table, key);
@@ -265,7 +268,8 @@ function expireTurn() {
   if (table.battle) dismissBattle(table);
   if (table.roll?.status === "armed") throwRoll(table);
   if (table.pendingHarm) {
-    const loser = table.seats.find((seat) => seat.id === table.pendingHarm.seatId);
+    const loser = table.seats.find((seat) => seat.id === table.pendingHarm.seatId)
+      || table.foes?.find((foe) => foe.id === table.pendingHarm.seatId);
     const keys = ["might", "guard", "speed", "spirit", "mind"];
     const key = keys.filter((item) => (loser?.axes[item] || 0) > 1).sort((a, b) => loser.axes[b] - loser.axes[a])[0] || "guard";
     assignHarm(table, key);
@@ -452,6 +456,8 @@ function onClick(event) {
   else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
   else if (action === "attack") apply(attackSeat(app.table, trigger.dataset.seat));
   else if (action === "attack-foe") apply(perform(app.table, { type: "attack-foe", foeId: trigger.dataset.foe }));
+  else if (action === "demon-attack") apply(commandLesserDemon(app.table, trigger.dataset.demon, { type: "attack", targetId: trigger.dataset.seat }));
+  else if (action === "demon-move") apply(commandLesserDemon(app.table, trigger.dataset.demon, { type: "move", realm: trigger.dataset.realm, x: Number(trigger.dataset.x), y: Number(trigger.dataset.y) }));
   else if (action === "invoke-item") apply(invokeGear(app.table, "item"));
   else if (action === "invoke-curse") apply(invokeGear(app.table, "curse"));
   else if (action === "story") apply(applyStory(app.table, trigger.dataset.choice));
