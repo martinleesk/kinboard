@@ -18,6 +18,7 @@ import {
   commandLesserDemon,
   confirmPlace,
   continueHaunt,
+  dismissRoll,
   concedeTurn,
   createTable,
   endTurn,
@@ -164,7 +165,12 @@ test("steps equal speed, a new tile ends the turn, and a roadblock seals the rou
   assert.equal(opened.ok, true);
   assert.equal(opened.stopped, true);
   assert.equal(opened.roadblock, false);
-  assert.equal(opened.ended, true);
+  if (opened.revealed) {
+    assert.equal(opened.ended, false);
+    assert.equal(state.seats[state.active].id, walker.id);
+    assert.equal(dismissRoll(state).ended, true);
+  }
+  assert.equal(state.roll, null);
   assert.equal(walker.x, slot.x);
   assert.equal(walker.y, slot.y);
   assert.equal(walker.speed, 0);

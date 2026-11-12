@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { clone as cloneSkeleton } from "three/addons/utils/SkeletonUtils.js";
-import { fallenCorrection } from "./heroes.js";
+import { fallenCorrection, showcaseFraming } from "./heroes.js";
 
 const pool = new Map();
 const cache = new Map();
@@ -172,10 +172,12 @@ function createView(slot) {
     holder: null,
     ringMat: null,
     poster: slot.querySelector(".hero-poster"),
-    center: new THREE.Vector3(),
-    size: new THREE.Vector3(1, 2, 1),
-    radius: 3.2,
+    center: new THREE.Vector3(0, 0.94, 0),
+    size: new THREE.Vector3(1.2, 1.88, 0.8),
+    radius: 5.64,
+    lookY: 0.94,
     focus: new THREE.Vector3(0, 1.55, 0),
+    poseFit: false,
     moveSlot: null,
     walkUntil: 0,
     loading: false,
@@ -196,6 +198,10 @@ function ensureCamera(view) {
 
 function fit(view) {
   if (!view.holder || !view.camera) return;
+  view.model?.traverse((node) => {
+    if (node.isSkinnedMesh) node.boundingBox = null;
+  });
+  view.holder.updateWorldMatrix(true, true);
   const box = new THREE.Box3().setFromObject(view.holder);
   const size = box.getSize(view.size);
   const center = box.getCenter(view.center);
@@ -217,8 +223,18 @@ function fit(view) {
     view.camera.fov = 30;
     view.camera.aspect = aspect;
   } else {
-    const fov = 27 * Math.PI / 180;
-    view.radius = (Math.max(size.y, size.x * 0.9) * 0.72) / Math.tan(fov / 2);
+    const head = view.model?.getObjectByName("head");
+    let headY = null;
+    if (head) {
+      head.getWorldPosition(view.focus);
+      headY = view.focus.y + 0.16;
+    }
+    const framed = showcaseFraming(
+      { x: size.x, y: size.y, centerY: center.y },
+      { headY, feetY: box.min.y },
+    );
+    view.radius = framed.radius;
+    view.lookY = framed.lookY;
     view.camera.fov = 27;
     view.camera.aspect = aspect;
   }
@@ -303,6 +319,7 @@ async function mountModel(view) {
     view.walk.setEffectiveWeight(0);
   }
   view.walking = false;
+  view.poseFit = false;
   const bolt = model.getObjectByName("lightning");
   if (bolt) {
     const light = new THREE.PointLight(0xb7e4ff, view.mode === "board" ? 1.4 : 5, 3.2, 2);
@@ -372,12 +389,13 @@ function frameCamera(view, now) {
     const locked = view.slot.dataset.heroLocked === "1";
     const sway = locked ? 0 : Math.sin(now * 0.00032) * 0.12;
     const yaw = Number(view.slot.dataset.heroYaw || 0.28) + sway;
+    const lookY = Number.isFinite(view.lookY) ? view.lookY : view.center.y;
     view.camera.position.set(
       view.center.x + Math.sin(yaw) * view.radius,
-      view.center.y + view.size.y * 0.02,
+      lookY,
       view.center.z + Math.cos(yaw) * view.radius,
     );
-    view.camera.lookAt(view.center.x, view.center.y - view.size.y * 0.02, view.center.z);
+    view.camera.lookAt(view.center.x, lookY, view.center.z);
   } else if (view.mode === "bust") {
     const sway = Math.sin(now * 0.00045) * 0.1;
     view.camera.position.set(view.focus.x + 0.16 + sway, view.focus.y + 0.03, view.focus.z + 0.82);
@@ -421,6 +439,10 @@ function frame() {
       view.ringMat.emissiveIntensity = active ? 0.85 : 0;
     }
     view.mixer?.update(delta);
+    if (view.mode === "showcase" && view.model && !view.poseFit) {
+      fit(view);
+      view.poseFit = true;
+    }
     frameCamera(view, now);
     view.renderer.render(view.scene, view.camera);
     if (view.model && view.poster) {

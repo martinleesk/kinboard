@@ -1305,13 +1305,14 @@ function cardTray(state) {
   const seat = state.seats[state.active];
   if (!seat) return null;
   const shown = (seat.hand || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
-  const mine = state.seats[state.active]?.id === seat.id && seat.control === "human" && !state.winner;
+  const mine = seat.control === "human" && !state.winner;
+  const ownedDraw = state.lastCardSeatId === seat.id ? state.lastCard : null;
   return h("div", { class: "card-tray" }, [
-    h("p", { class: "tray-label" }, [`${seat.name}的手牌 · ${shown.length}`]),
+    h("p", { class: "tray-label" }, [`${seat.name}的牌 · ${shown.length}`]),
     shown.length
       ? h("div", { class: "tray-row" }, shown.map((card) => h("figure", { class: `tray-card kind-${card.kind}` }, [
         h("img", { src: card.art, alt: "" }),
-        h("figcaption", {}, [`${card.typeLabel} · ${card.name}`]),
+        h("figcaption", {}, [ownedDraw === card.id ? `剛抽出 · ${card.name}` : `${card.typeLabel} · ${card.name}`]),
         mine ? h("button", { type: "button", class: "ghost tiny", "data-action": "play-card", "data-card": card.id }, ["打出"]) : null,
       ])))
       : h("p", { class: "empty-slot" }, ["手牌是空的。揭開新板塊會隨機抽一張。"]),

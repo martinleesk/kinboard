@@ -345,8 +345,11 @@ export function dismissRoll(state) {
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
   if (state.roll.status === "armed") return { ok: false, reason: "先擲骰。" };
   if (state.roll.status === "rolling") return { ok: false, reason: "骰子還在轉。" };
+  const endsTurn = Boolean(state.roll.endsTurn);
   state.roll = null;
-  return { ok: true };
+  if (!endsTurn) return { ok: true, ended: false };
+  const ended = endTurn(state);
+  return { ok: true, ended: Boolean(ended?.ok), turn: state.turn };
 }
 
 export function rollSpeed(state) {
@@ -369,7 +372,24 @@ function drawToHand(state, seat, rng) {
   if (!seat.hand) seat.hand = [];
   seat.hand.push(id);
   state.lastCard = id;
+  state.lastCardSeatId = seat.id;
   return id;
+}
+
+function presentReveal(state, seat, card, rng) {
+  const faces = presentRoll(rng, cardDiceCount(card));
+  const total = contestTotal(faces);
+  showRoll(state, seat, {
+    kind: card.kind,
+    title: card.typeLabel,
+    name: card.name,
+    summary: card.text,
+    dice: faces.length,
+    faces,
+    total,
+    effect: `${seat.name}抽到${card.typeLabel}「${card.name}」。餘下腳步作廢。`,
+    endsTurn: true,
+  });
 }
 
 export function adjustAxis(state, seat, key, delta) {
@@ -550,6 +570,7 @@ export function playCard(state, cardId, rng = Math.random) {
   if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
   if (state.pendingPlace) return { ok: false, reason: "先確認或取消手上呢塊板。" };
+  if (state.roll?.endsTurn) return { ok: false, reason: "先看完揭開的牌。" };
   if (state.phase !== "act" && state.phase !== "omen" && !state.pendingHarm && !state.battle) {
     return { ok: false, reason: "而家不能出牌。" };
   }
@@ -563,6 +584,7 @@ export function playCard(state, cardId, rng = Math.random) {
   hand.splice(index, 1);
   state.discard.push(cardId);
   state.lastCard = cardId;
+  state.lastCardSeatId = seat.id;
   const notes = [];
   if (card.clearRoadblock) {
     const cell = state.cells.find((item) => item.roadblock);
@@ -1049,7 +1071,9 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
   if (card) log(state, `${seat.name}抽到${card.typeLabel}「${card.name}」。`);
   else log(state, "牌堆已經空了。");
   for (const note of spawnLesserDemons(state)) log(state, note);
-  if (!options.holdTurn && !state.winner) endTurn(state);
+  const shown = Boolean(card && (card.kind === "event" || card.kind === "curse") && !options.holdTurn && !state.winner);
+  if (shown) presentReveal(state, seat, card, rng);
+  else if (!options.holdTurn && !state.winner) endTurn(state);
   return {
     ok: true,
     type: "develop",
@@ -1058,7 +1082,8 @@ export function confirmPlace(state, rng = Math.random, options = {}) {
     role: cell.role,
     roadblock: blocked,
     stopped: true,
-    ended: !options.holdTurn,
+    ended: !options.holdTurn && !shown,
+    revealed: shown,
   };
 }
 
@@ -1151,6 +1176,7 @@ export function endTurn(state) {
   for (let hop = 1; hop <= count; hop += 1) {
     const index = (state.active + hop) % count;
     if (!state.seats[index].defeated) {
+      if (state.roll?.status === "settled") state.roll = null;
       beginSeatTurn(state, index);
       return { ok: true };
     }
@@ -1296,6 +1322,7 @@ export function createTable(options = {}) {
     deck: shuffle([...DECK_IDS], rng),
     discard: [],
     lastCard: null,
+    lastCardSeatId: null,
     lastRoll: null,
     pendingStory: null,
     storiesResolved: {},

@@ -16,6 +16,14 @@ export function turnBudgetSeconds(turn, settingsSeconds = TURN_SECONDS_DEFAULT) 
   return seconds;
 }
 
+/** Keep the running clock unless the seat or the turn actually changed. */
+export function syncTurnClock(clock, seatId, turn, seconds, force = false) {
+  if (!seatId || turn == null) return clock || null;
+  if (!force && clock && clock.seatId === seatId && clock.turn === turn) return clock;
+  const budget = Math.max(0, Number(seconds) || 0);
+  return { seatId, turn, left: budget * 1000 };
+}
+
 export function defaultSettings() {
   return { audio: true, language: "zh-Hant", fullscreen: false, turnSeconds: TURN_SECONDS_DEFAULT };
 }

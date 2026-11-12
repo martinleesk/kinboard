@@ -21,6 +21,7 @@ import {
   selectRace,
   setMatchCount,
   setTurnSeconds,
+  syncTurnClock,
   toggleSetting,
   turnBudgetSeconds,
 } from "../js/flow.js";
@@ -47,6 +48,11 @@ test("login, hub, mode, character, then play stay in Martin's order", async () =
   assert.equal(turnBudgetSeconds(1, 30), 45);
   assert.equal(turnBudgetSeconds(2, 30), 30);
   assert.equal(turnBudgetSeconds(1, 60), 60);
+  const running = syncTurnClock({ seatId: "s2", turn: 2, left: 21000 }, "s2", 2, 30, false);
+  assert.equal(running.left, 21000);
+  assert.equal(syncTurnClock(running, "s2", 2, 30, false), running);
+  assert.equal(syncTurnClock(running, "s3", 2, 30, false).left, 30000);
+  assert.equal(syncTurnClock(running, "s2", 2, 30, true).left, 30000);
   assert.equal(beginSelect(session).ok, false);
 
   const login = await loginSteam();
