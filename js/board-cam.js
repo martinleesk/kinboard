@@ -1,4 +1,4 @@
-const HOME = { x: 0, y: 18, zoom: 1.7, yaw: 16, pitch: 52 };
+const HOME = { x: 0, y: 28, zoom: 2.35, yaw: 16, pitch: 52 };
 
 let cam = { ...HOME };
 let drag = null;
@@ -58,8 +58,10 @@ export function onBoardPointerDown(event) {
     oy: cam.y,
     oyaw: cam.yaw,
     moved: false,
+    captured: false,
   };
-  stage.setPointerCapture?.(event.pointerId);
+  // Capture only after a real drag. Capturing on pointerdown retargets the
+  // click to the stage, so the tile and its button never receive it.
 }
 
 export function onBoardPointerMove(event) {
@@ -67,6 +69,10 @@ export function onBoardPointerMove(event) {
   const dx = event.clientX - drag.sx;
   const dy = event.clientY - drag.sy;
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+  if (!drag.captured) {
+    drag.stage.setPointerCapture?.(event.pointerId);
+    drag.captured = true;
+  }
   drag.moved = true;
   drag.stage.classList.add("is-panning");
   if (drag.button === 2 || event.shiftKey) cam.yaw = drag.oyaw + dx * 0.45;

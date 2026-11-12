@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { HEROES, heroMeshUrl } from "../js/heroes.js";
+import { HEROES, fallenCorrection, heroMeshUrl, listedAbilities } from "../js/heroes.js";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -25,6 +25,19 @@ function triangles(json) {
   }
   return count;
 }
+
+test("matching skill and passive text is listed once, and a side-lying mesh is the one that gets turned", () => {
+  for (const hero of HEROES) {
+    const lines = listedAbilities(hero);
+    assert.equal(lines.length, 1, hero.id);
+    assert.equal(lines[0].label, "技能");
+    assert.equal(lines[0].name, hero.skillName);
+    assert.equal(lines[0].text, hero.skill);
+  }
+  assert.equal(fallenCorrection({ x: 1.31, y: 1.88, z: 0.76 }), null);
+  assert.deepEqual(fallenCorrection({ x: 1.88, y: 0.7, z: 0.6 }), { axis: "z", turns: -1 });
+  assert.deepEqual(fallenCorrection({ x: 0.6, y: 0.7, z: 1.88 }), { axis: "x", turns: 1 });
+});
 
 test("fal heroes stand upright with their feet on the ground", () => {
   for (const hero of HEROES) {

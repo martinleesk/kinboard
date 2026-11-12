@@ -22,6 +22,7 @@ import {
   setMatchCount,
   setTurnSeconds,
   toggleSetting,
+  turnBudgetSeconds,
 } from "../js/flow.js";
 import { RACES } from "../js/races.js";
 import { HEROES, STAT_AXES, heroById } from "../js/heroes.js";
@@ -43,6 +44,9 @@ test("login, hub, mode, character, then play stay in Martin's order", async () =
   const session = createSession();
   assert.equal(session.screen, "start");
   assert.equal(session.settings.turnSeconds, 30);
+  assert.equal(turnBudgetSeconds(1, 30), 45);
+  assert.equal(turnBudgetSeconds(2, 30), 30);
+  assert.equal(turnBudgetSeconds(1, 60), 60);
   assert.equal(beginSelect(session).ok, false);
 
   const login = await loginSteam();
