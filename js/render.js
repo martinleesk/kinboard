@@ -1,5 +1,5 @@
 import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon, takenHeroIds } from "./flow.js";
-import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, passiveForHero } from "./heroes.js";
+import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, listedAbilities, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
 import { STORIES } from "./stories.js";
 import { glassBoard } from "./board-view.js";
@@ -38,6 +38,11 @@ function heroOf(id) {
 }
 
 function heroSlot(hero, mode, key, className = "") {
+  if (mode === "bust" && String(key).startsWith("pick-")) {
+    return h("span", { class: "pick-portrait" }, [
+      h("img", { src: hero.portrait, alt: hero.name }),
+    ]);
+  }
   const src = heroMeshUrl(hero, mode);
   if (!src) return null;
   return h("div", {
@@ -46,7 +51,8 @@ function heroSlot(hero, mode, key, className = "") {
     "data-hero-mode": mode,
     "data-hero-key": key,
     "data-hero-src": src,
-    "data-hero-fallback": hero.figure,
+    "data-hero-fallback": hero.portrait || hero.figure,
+    "data-hero-poster": hero.portrait,
     "data-hero-yaw": hero.boardYaw ?? 0.4,
   });
 }
@@ -498,7 +504,7 @@ function selectScreen(app) {
             unavailable ? h("em", { class: "taken-flag" }, ["已選"]) : null,
           ]);
         })),
-        roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物先會出現。"]) : null,
+        roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物才會出現。"]) : null,
       ]),
       ready ? selectDetail(picked) : h("aside", { class: "select-detail is-empty" }, [
         h("p", {}, ["選定人物後，右側顯示大肖像、力量、護體、速度、靈魄、睿智，同專屬被動。"]),
@@ -539,12 +545,11 @@ function selectDetail(hero) {
       h("h2", {}, [hero.name]),
       h("p", { class: "lede" }, [hero.blurb]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
-      h("div", { class: "passive-block" }, [
-        h("p", { class: "eyebrow" }, ["技能"]),
-        h("strong", {}, [hero.skillName]),
-        h("p", {}, [hero.skill]),
-      ]),
-      passiveBlock(passive),
+      ...listedAbilities(hero).map((block) => h("div", { class: "passive-block" }, [
+        h("p", { class: "eyebrow" }, [block.label]),
+        h("strong", {}, [block.name]),
+        h("p", {}, [block.text]),
+      ])),
     ]),
   ]);
 }

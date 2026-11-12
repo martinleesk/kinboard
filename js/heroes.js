@@ -188,6 +188,38 @@ export function passiveForHero(hero) {
   return hero?.passive || null;
 }
 
+/**
+ * Select cards were printing 技能 and 被動技能 with the same name and text.
+ * Keep both only when the lines actually differ.
+ */
+export function listedAbilities(hero) {
+  const passive = passiveForHero(hero);
+  const skill = hero?.skillName
+    ? { label: "技能", name: hero.skillName, text: hero.skill || "" }
+    : null;
+  const passiveLine = passive
+    ? { label: "被動技能", name: passive.passiveName || passive.name || "", text: passive.hint || "" }
+    : null;
+  if (skill && passiveLine && skill.name === passiveLine.name && skill.text === passiveLine.text) {
+    return [skill];
+  }
+  return [skill, passiveLine].filter(Boolean);
+}
+
+/**
+ * Bind-pose extents are Y-up. A mesh stored on its side (longest axis across
+ * the floor) needs one quarter turn so the feet point down. An upright mesh
+ * returns null and is left alone.
+ */
+export function fallenCorrection(size) {
+  const x = Math.abs(Number(size?.x) || 0);
+  const y = Math.abs(Number(size?.y) || 0);
+  const z = Math.abs(Number(size?.z) || 0);
+  if (y >= x && y >= z) return null;
+  if (x >= z) return { axis: "z", turns: -1 };
+  return { axis: "x", turns: 1 };
+}
+
 /** Showcase glTF, or the board LOD when `mode` is `"board"`. */
 export function heroMeshUrl(hero, mode = "showcase") {
   if (!hero) return "";

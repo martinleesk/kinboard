@@ -23,6 +23,7 @@ import {
   setStory,
   setTurnSeconds,
   toggleSetting,
+  turnBudgetSeconds,
 } from "./flow.js";
 import { pickAction } from "./table-ai.js";
 import { browserStore, loadDossier, saveDossier, updateIdentity } from "./profile.js";
@@ -59,6 +60,7 @@ import {
   confirmPlace,
   continueHaunt,
   dismissBattle,
+  concedeTurn,
   dismissRoll,
   endTurn,
   invokeGear,
@@ -89,7 +91,7 @@ let aiLock = false;
 function syncClock(force) {
   const table = app.table;
   const seat = table?.seats?.[table.active];
-  const seconds = Number(app.settings?.turnSeconds) || 30;
+  const seconds = turnBudgetSeconds(table?.turn, app.settings?.turnSeconds);
   if (!table || !seat || table.winner || table.phase === "over") return;
   if (force || !app.clock || app.clock.seatId !== seat.id || app.clock.turn !== table.turn) {
     app.clock = { seatId: seat.id, turn: table.turn, left: seconds * 1000 };
@@ -260,22 +262,18 @@ function beginThrow(result) {
 function expireTurn() {
   const table = app.table;
   if (!table || table.winner || aiLock || app.screen !== "play") return;
-  app.message = "回合時間到。";
   if (table.surrender?.open || table.phase === "story" || table.pendingStory || table.haunt?.pause) return;
-  if (table.roll?.status === "rolling") return;
-  if (table.pendingGear) resolveGear(table, "discard");
-  if (table.pendingPlace) cancelPlace(table);
-  if (table.battle) dismissBattle(table);
-  if (table.roll?.status === "armed") throwRoll(table);
-  if (table.pendingHarm) {
-    const loser = table.seats.find((seat) => seat.id === table.pendingHarm.seatId)
-      || table.foes?.find((foe) => foe.id === table.pendingHarm.seatId);
-    const keys = ["might", "guard", "speed", "spirit", "mind"];
-    const key = keys.filter((item) => (loser?.axes[item] || 0) > 1).sort((a, b) => loser.axes[b] - loser.axes[a])[0] || "guard";
-    assignHarm(table, key);
+  const beforeId = table.seats[table.active]?.id;
+  const beforeTurn = table.turn;
+  const result = concedeTurn(table);
+  const advanced = Boolean(result?.ok) && (table.turn !== beforeTurn || table.seats[table.active]?.id !== beforeId);
+  if (!advanced) {
+    app.message = "回合時間到。";
+    if (app.clock) app.clock.left = 1000;
+    paint();
+    return;
   }
-  if (table.roll?.status === "settled") dismissRoll(table);
-  if (table.phase === "act") endTurn(table);
+  app.message = "";
   app.clock = null;
   syncClock(true);
   paint();
@@ -344,6 +342,7 @@ function onClick(event) {
   }
   if (action === "ready") {
     resetMapPans();
+    resetCamera();
     app.clock = null;
     apply(readyStart(app));
     document.documentElement.requestFullscreen?.().catch(() => {});

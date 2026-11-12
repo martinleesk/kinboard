@@ -18,6 +18,7 @@ import {
   commandLesserDemon,
   confirmPlace,
   continueHaunt,
+  concedeTurn,
   createTable,
   endTurn,
   findCell,
@@ -73,6 +74,25 @@ function act(state, index) {
   seat.speed = seat.axes.speed;
   return seat;
 }
+
+test("a timed-out turn hands off and does not keep the same seat", () => {
+  const state = make();
+  const opener = state.seats[0];
+  assert.equal(opener.heroId, "heracles");
+  assert.equal(state.turn, 1);
+  const slot = frontOf(state, "mortal");
+  assert.equal(step(state, "mortal", slot.x, slot.y).ok, true);
+  assert.ok(state.pendingPlace);
+  const result = concedeTurn(state);
+  assert.equal(result.ok, true);
+  assert.equal(state.pendingPlace, null);
+  assert.equal(state.turn, 2);
+  assert.notEqual(state.seats[state.active].id, opener.id);
+  assert.equal(state.phase, "act");
+  state.phase = "story";
+  assert.equal(concedeTurn(state).ok, false);
+  assert.equal(state.turn, 2);
+});
 
 test("a match is six unique heroes, and the locked axes stay", () => {
   assert.equal(SEAT_COUNT, 6);

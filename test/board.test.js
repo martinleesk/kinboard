@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { resetCamera } from "../js/board-cam.js";
 import { axialToPixel, hexDisk, hexDistance } from "../js/hex-layout.js";
 import { sceneryPlan } from "../js/scenery.js";
 import { dioramaHtml } from "../js/diorama.js";
@@ -7,6 +8,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SCENERY_GLB } from "../js/scenery-stage.js";
+
+test("the opening camera is closer than the wide 1.7 shot and still reads 16 degrees of yaw", () => {
+  const cam = resetCamera();
+  assert.ok(cam.zoom >= 2.2 && cam.zoom <= 2.6);
+  assert.equal(Math.round(cam.yaw), 16);
+});
 
 test("a wire net is a square grid and north sits above the origin", () => {
   assert.equal(hexDisk(0).length, 1);

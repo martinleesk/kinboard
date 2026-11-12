@@ -192,6 +192,20 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   text-align: left;
 }
 .hero-pick img { width: 100%; height: 92px; object-fit: cover; border-radius: 8px; }
+.hero-pick .pick-portrait {
+  display: block;
+  height: 132px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #14110e;
+}
+.hero-pick .pick-portrait img {
+  width: 100%;
+  height: 132px;
+  object-fit: cover;
+  object-position: center 12%;
+  border-radius: 8px;
+}
 .pick-frame { position: relative; display: block; }
 .hero-pick .mini-piece { width: 42px; height: 56px; object-fit: contain; border-radius: 0; }
 .mini-piece {
@@ -1837,16 +1851,16 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   min-height: 0;
 }
 .hub-portrait {
+  position: relative;
   width: 100%;
   height: 100%;
   min-height: 180px;
-  display: grid;
-  place-items: end center;
+  display: block;
   overflow: hidden;
   border-radius: 18px;
   border: 3px solid #e6c56a;
   background:
-    radial-gradient(circle at 50% 18%, rgba(255, 244, 214, 0.2), transparent 42%),
+    url("../assets/pieces/zeus.png") center 18% / cover no-repeat,
     linear-gradient(180deg, #2a241c, #100e0c 70%);
   box-shadow:
     inset 0 1px 0 rgba(255, 248, 220, 0.7),
@@ -1857,10 +1871,13 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
     0 16px 20px rgba(0, 0, 0, 0.45);
 }
 .hub-portrait img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  max-width: none;
   object-fit: cover;
-  object-position: center 12%;
+  object-position: center 18%;
 }
 .hub-portrait.is-photo img { object-position: center 20%; }
 .hub-mark {
@@ -2549,6 +2566,18 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   display: block;
   width: 100%;
   height: 100%;
+  pointer-events: none;
+}
+.hero-slot canvas { position: relative; z-index: 1; }
+.hero-slot .hero-poster {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: center 16%;
   pointer-events: none;
 }
 .hero-slot .hero-fallback {

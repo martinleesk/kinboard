@@ -1159,6 +1159,55 @@ export function endTurn(state) {
   return { ok: false, reason: "沒有人還站著。" };
 }
 
+function drainHarm(state) {
+  let guard = 8;
+  while (state.pendingHarm && guard-- > 0) {
+    const loser = state.seats.find((seat) => seat.id === state.pendingHarm.seatId)
+      || state.foes?.find((foe) => foe.id === state.pendingHarm.seatId);
+    if (!loser?.axes) {
+      state.pendingHarm = null;
+      break;
+    }
+    const keys = ["might", "guard", "speed", "spirit", "mind"];
+    const key = keys.filter((item) => (loser.axes[item] || 0) > 1).sort((a, b) => loser.axes[b] - loser.axes[a])[0] || "guard";
+    const result = assignHarm(state, key);
+    if (!result?.ok) break;
+  }
+}
+
+/**
+ * Turn timer. Drop a half-placed tile or an armed roll, then hand the seat
+ * to the next player. A failed handoff must not look like a fresh turn.
+ */
+export function concedeTurn(state) {
+  if (!state || state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
+  if (state.phase === "story" || state.pendingStory || state.haunt?.pause || state.surrender?.open) {
+    return { ok: false, reason: "先看完眼前這一幕。" };
+  }
+  if (state.pendingPlace) cancelPlace(state);
+  if (state.battle && !state.pendingHarm) state.battle = null;
+  if (state.roll?.status === "rolling") return { ok: false, reason: "骰子還在轉。" };
+  if (state.phase === "omen" || state.roll?.kind === "wisdom" || state.roll?.status === "armed") {
+    state.wisdomPending = state.omen >= OMEN_THRESHOLD && !state.storyActive;
+    state.roll = null;
+    if (state.phase === "omen" || state.phase === "roll") state.phase = "act";
+  }
+  if (state.roll?.status === "settled") state.roll = null;
+  const beforeTurn = state.turn;
+  const beforeId = state.seats[state.active]?.id;
+  drainHarm(state);
+  if (state.winner || state.phase === "over") return { ok: true, turn: state.turn };
+  if (state.turn !== beforeTurn || state.seats[state.active]?.id !== beforeId) {
+    return { ok: true, turn: state.turn };
+  }
+  const result = endTurn(state);
+  if (!result?.ok) return result;
+  if (state.turn === beforeTurn && state.seats[state.active]?.id === beforeId) {
+    return { ok: false, reason: "回合沒有交出。" };
+  }
+  return { ok: true, turn: state.turn };
+}
+
 export function commandLesserDemon(state, demonId, order = {}, rng = Math.random) {
   const ready = prepareDemonCommand(state, demonId, order);
   if (!ready.ok) return ready;

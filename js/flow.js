@@ -8,6 +8,14 @@ export const SCREEN_ORDER = ["start", "hub", "mode", "select", "match", "play", 
 export const MENU_SCREENS = ["profile", "codex", "dice", "settings", "friends", "mail", "record", "tutorial", "events", "shop"];
 export const TURN_SECONDS_DEFAULT = 30;
 
+/** First look at the board gets a little longer than the later-turn setting. */
+export function turnBudgetSeconds(turn, settingsSeconds = TURN_SECONDS_DEFAULT) {
+  const base = Math.round(Number(settingsSeconds));
+  const seconds = Number.isFinite(base) && base >= 10 ? base : TURN_SECONDS_DEFAULT;
+  if (turn === 1) return Math.max(seconds, 45);
+  return seconds;
+}
+
 export function defaultSettings() {
   return { audio: true, language: "zh-Hant", fullscreen: false, turnSeconds: TURN_SECONDS_DEFAULT };
 }

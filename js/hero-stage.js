@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { clone as cloneSkeleton } from "three/addons/utils/SkeletonUtils.js";
+import { fallenCorrection } from "./heroes.js";
 
 const pool = new Map();
 const cache = new Map();
@@ -39,13 +40,45 @@ function marbleMap() {
 }
 
 function showFallback(slot) {
-  const src = slot.dataset.heroFallback;
+  if (slot.querySelector(".hero-poster, .hero-fallback")) return;
+  const src = slot.dataset.heroPoster || slot.dataset.heroFallback;
   if (!src) return;
   const image = document.createElement("img");
   image.className = "hero-fallback";
   image.alt = "";
   image.src = src;
   slot.replaceChildren(image);
+}
+
+function ensurePoster(view, slot) {
+  if ((slot.dataset.heroMode || "") === "board") {
+    view.poster?.remove();
+    view.poster = null;
+    return;
+  }
+  const src = slot.dataset.heroPoster || "";
+  if (!src) return;
+  let image = view.poster;
+  if (!image) {
+    image = document.createElement("img");
+    image.className = "hero-poster";
+    image.alt = "";
+    view.poster = image;
+  }
+  if (image.getAttribute("src") !== src) image.src = src;
+  image.hidden = Boolean(view.model);
+  if (image.parentElement !== slot) slot.prepend(image);
+}
+
+function standIfFallen(model) {
+  model.updateWorldMatrix(true, true);
+  const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+  const fix = fallenCorrection(size);
+  if (!fix) return;
+  model.rotation[fix.axis] = fix.turns * Math.PI / 2;
+  model.updateWorldMatrix(true, true);
+  const stood = new THREE.Box3().setFromObject(model);
+  if (stood.min.y < -0.02 || stood.min.y > 0.08) model.position.y -= stood.min.y;
 }
 
 function addLights(scene) {
@@ -119,6 +152,7 @@ function createView(slot) {
     // Directional lights still shade the figure if the room probe fails.
   }
   slot.replaceChildren(canvas);
+  ensurePoster({ poster: null, model: null }, slot);
   return {
     failed: false,
     dead: false,
@@ -137,6 +171,7 @@ function createView(slot) {
     model: null,
     holder: null,
     ringMat: null,
+    poster: slot.querySelector(".hero-poster"),
     center: new THREE.Vector3(),
     size: new THREE.Vector3(1, 2, 1),
     radius: 3.2,
@@ -232,6 +267,7 @@ async function mountModel(view) {
       if (material.emissiveMap) material.emissiveIntensity = 0.42;
     }
   });
+  standIfFallen(model);
   const holder = new THREE.Group();
   const yaw = Number(view.slot.dataset.heroYaw || 0);
   if (view.mode === "board") {
@@ -285,7 +321,10 @@ function retarget(view, slot) {
   view.slot = slot;
   view.mode = mode;
   if (!view.failed && view.canvas && view.canvas.parentElement !== slot) slot.replaceChildren(view.canvas);
-  if (view.src === src && (view.model || view.loading)) return;
+  if (view.src === src && (view.model || view.loading)) {
+    ensurePoster(view, slot);
+    return;
+  }
   view.src = src;
   view.loading = Boolean(src);
   view.token += 1;
@@ -298,6 +337,7 @@ function retarget(view, slot) {
     view.idle = null;
     view.walk = null;
   }
+  ensurePoster(view, slot);
   if (!view.camera) ensureCamera(view);
   if (src) mountModel(view);
 }
@@ -383,6 +423,10 @@ function frame() {
     view.mixer?.update(delta);
     frameCamera(view, now);
     view.renderer.render(view.scene, view.camera);
+    if (view.model && view.poster) {
+      view.poster.remove();
+      view.poster = null;
+    }
   }
   requestAnimationFrame(frame);
 }
