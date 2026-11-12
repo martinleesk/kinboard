@@ -220,6 +220,30 @@ export function fallenCorrection(size) {
   return { axis: "x", turns: 1 };
 }
 
+/**
+ * Showcase camera. The geometry box can miss the posed head (a short or
+ * ground-only box aims at the feet and crops the face). The head bone and
+ * the feet expand that box, and the same 27° fit still keeps a full figure
+ * inside the frame when the box was already complete.
+ */
+export function showcaseFraming(box, focus = {}) {
+  const sizeX = Math.abs(Number(box?.x) || 0);
+  const sizeY = Math.abs(Number(box?.y) || 0);
+  const mid = Number.isFinite(Number(box?.centerY)) ? Number(box.centerY) : 0;
+  const boxTop = mid + sizeY / 2;
+  const boxBottom = mid - sizeY / 2;
+  const headY = Number(focus?.headY);
+  const feetY = Number(focus?.feetY);
+  const top = Number.isFinite(headY) ? Math.max(boxTop, headY) : boxTop;
+  const bottom = Number.isFinite(feetY) ? Math.min(boxBottom, feetY) : boxBottom;
+  const body = Math.max(top - bottom, 0.5);
+  const span = Math.max(body, sizeX * 0.9);
+  const lookY = bottom + body / 2;
+  const fov = 27 * Math.PI / 180;
+  const radius = (span * 0.72) / Math.tan(fov / 2);
+  return { radius, lookY, span, top, bottom, visibleHalf: radius * Math.tan(fov / 2) };
+}
+
 /** Showcase glTF, or the board LOD when `mode` is `"board"`. */
 export function heroMeshUrl(hero, mode = "showcase") {
   if (!hero) return "";

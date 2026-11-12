@@ -1,4 +1,4 @@
-import { TABLE_CARDS, applyStory, assignHarm, continueHaunt, endTurn, legalMoves, perform, playCard, throwRoll } from "./table.js";
+import { TABLE_CARDS, applyStory, assignHarm, continueHaunt, dismissRoll, endTurn, legalMoves, perform, playCard, throwRoll } from "./table.js";
 
 function goalStep(state, seat, moves) {
   const goal = state.goal;
@@ -65,6 +65,10 @@ export function playAiTurn(state, rng = Math.random) {
       assignHarm(state, key);
       continue;
     }
+    if (state.roll?.status === "settled" && state.roll.endsTurn) {
+      dismissRoll(state);
+      return;
+    }
     if (state.roll?.status === "armed") {
       throwRoll(state, rng);
       continue;
@@ -97,6 +101,9 @@ export function playAiTurn(state, rng = Math.random) {
       return;
     }
     if ((result.type === "attack" || result.type === "attack-foe" || result.type === "demon-attack") && state.pendingHarm) return;
-    if (result.type === "develop" || result.ended || result.stopped) return;
+    if (result.type === "develop" || result.ended || result.stopped) {
+      if (state.roll?.endsTurn) dismissRoll(state);
+      return;
+    }
   }
 }

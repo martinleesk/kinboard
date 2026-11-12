@@ -23,6 +23,7 @@ import {
   setStory,
   setTurnSeconds,
   toggleSetting,
+  syncTurnClock,
   turnBudgetSeconds,
 } from "./flow.js";
 import { pickAction } from "./table-ai.js";
@@ -91,11 +92,9 @@ let aiLock = false;
 function syncClock(force) {
   const table = app.table;
   const seat = table?.seats?.[table.active];
-  const seconds = turnBudgetSeconds(table?.turn, app.settings?.turnSeconds);
   if (!table || !seat || table.winner || table.phase === "over") return;
-  if (force || !app.clock || app.clock.seatId !== seat.id || app.clock.turn !== table.turn) {
-    app.clock = { seatId: seat.id, turn: table.turn, left: seconds * 1000 };
-  }
+  const seconds = turnBudgetSeconds(table.turn, app.settings?.turnSeconds);
+  app.clock = syncTurnClock(app.clock, seat.id, table.turn, seconds, force);
 }
 
 function canAiAct() {
@@ -123,6 +122,21 @@ function gearScore(card) {
 }
 
 function kickAi() {
+  const pendingReveal = app.table?.roll?.status === "settled" && app.table.roll.endsTurn;
+  if (pendingReveal) {
+    const seat = app.table.seats[app.table.active];
+    if (seat?.control === "ai" && !aiLock) {
+      aiLock = true;
+      window.setTimeout(() => {
+        if (app.table?.roll?.endsTurn) dismissRoll(app.table);
+        aiLock = false;
+        syncClock(false);
+        paint();
+        kickAi();
+      }, 700);
+    }
+    return;
+  }
   if (!canAiAct()) {
     if (app.table?.winner && app.screen === "play") settle();
     return;
