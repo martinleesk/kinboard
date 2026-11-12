@@ -18,6 +18,7 @@ import {
   sealAllows,
   turnDir,
   CURSE_ROAD,
+  curseOpensRoad,
 } from "./paths.js";
 
 const STEP = HEX_STEP;
@@ -586,6 +587,13 @@ export function playCard(state, cardId, rng = Math.random) {
   state.lastCard = cardId;
   state.lastCardSeatId = seat.id;
   const notes = [];
+  if (curseOpensRoad(cardId)) {
+    if (!seat.curses) seat.curses = [];
+    seat.curses.push(cardId);
+    const roadAlready = seat.passage?.includes(CURSE_ROAD);
+    grantPassage(seat, CURSE_ROAD);
+    if (!roadAlready) notes.push("咒封開了");
+  }
   if (card.clearRoadblock) {
     const cell = state.cells.find((item) => item.roadblock);
     cell.roadblock = false;

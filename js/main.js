@@ -26,7 +26,7 @@ import {
   syncTurnClock,
   turnBudgetSeconds,
 } from "./flow.js";
-import { pickAction } from "./table-ai.js";
+import { dismissOwnContinue, pickAction } from "./table-ai.js";
 import { browserStore, loadDossier, saveDossier, updateIdentity } from "./profile.js";
 import {
   applyMapPans,
@@ -122,13 +122,21 @@ function gearScore(card) {
 }
 
 function kickAi() {
-  const pendingReveal = app.table?.roll?.status === "settled" && app.table.roll.endsTurn;
-  if (pendingReveal) {
-    const seat = app.table.seats[app.table.active];
-    if (seat?.control === "ai" && !aiLock) {
+  const table = app.table;
+  const roll = table?.roll;
+  if (roll?.status === "settled") {
+    const seat = table.seats?.[table.active];
+    const ownAi = Boolean(
+      seat
+      && seat.control === "ai"
+      && (!roll.seatId || roll.seatId === seat.id)
+      && table.phase !== "story"
+      && !table.pendingStory,
+    );
+    if (ownAi && !aiLock) {
       aiLock = true;
       window.setTimeout(() => {
-        if (app.table?.roll?.endsTurn) dismissRoll(app.table);
+        dismissOwnContinue(app.table);
         aiLock = false;
         syncClock(false);
         paint();
@@ -141,7 +149,6 @@ function kickAi() {
     if (app.table?.winner && app.screen === "play") settle();
     return;
   }
-  const table = app.table;
   if (table.pendingGear) {
     const pending = table.pendingGear;
     const holder = table.seats.find((seat) => seat.id === pending.seatId);

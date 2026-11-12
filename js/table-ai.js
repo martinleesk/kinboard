@@ -1,5 +1,20 @@
 import { TABLE_CARDS, applyStory, assignHarm, continueHaunt, dismissRoll, endTurn, legalMoves, perform, playCard, throwRoll } from "./table.js";
 
+/**
+ * A computer seat clears its own settled 「繼續」 during its turn.
+ * An endsTurn reveal still ends that turn. A curse or event that does not
+ * end the turn leaves the same seat, the same clock, and the remaining steps.
+ */
+export function dismissOwnContinue(state) {
+  const roll = state?.roll;
+  if (!roll || roll.status !== "settled") return { ok: false, reason: "而家沒有繼續。" };
+  if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  const seat = state.seats?.[state.active];
+  if (!seat || seat.control !== "ai") return { ok: false, reason: "這一席不是電腦。" };
+  if (roll.seatId && roll.seatId !== seat.id) return { ok: false, reason: "繼續留在出牌嗰席。" };
+  return dismissRoll(state);
+}
+
 function goalStep(state, seat, moves) {
   const goal = state.goal;
   const spot = !state.storyActive || !goal
@@ -65,9 +80,14 @@ export function playAiTurn(state, rng = Math.random) {
       assignHarm(state, key);
       continue;
     }
-    if (state.roll?.status === "settled" && state.roll.endsTurn) {
-      dismissRoll(state);
-      return;
+    if (state.roll?.status === "settled") {
+      const endsTurn = Boolean(state.roll.endsTurn);
+      const cleared = dismissOwnContinue(state);
+      if (cleared.ok) {
+        if (endsTurn) return;
+        continue;
+      }
+      if (endsTurn) return;
     }
     if (state.roll?.status === "armed") {
       throwRoll(state, rng);

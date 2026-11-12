@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HEROES, STAT_AXES, heroById } from "../js/heroes.js";
-import { HEX_STEP, HEX_TURN, OPPOSITE, exitsAt, hasExit, pathsConnect, rotationFacing, sealAllows } from "../js/paths.js";
+import { HEX_STEP, HEX_TURN, OPPOSITE, exitsAt, hasExit, pathsConnect, rotationFacing, sealAllows, worldSeals } from "../js/paths.js";
+import {
+  beginMode,
+  chooseMode,
+  confirmMatch,
+  confirmSelection,
+  createSession,
+  loginSession,
+  selectHero,
+  selectRace,
+  setStory,
+} from "../js/flow.js";
 import { STORIES } from "../js/stories.js";
 import {
   MAX_PLAYERS,
@@ -651,4 +662,132 @@ test("lesser demons use the locked count, spawn, axes, and control", () => {
   if (!sky.winner) assert.equal(sky.lesserDemons.units.length, 0);
   assert.deepEqual(STORIES.fleece.lesserDemon.axes, { might: 4, guard: 4, speed: 2, spirit: 3, mind: 1 });
   assert.deepEqual(STORIES.titan.lesserDemon.axes, { might: 5, guard: 4, speed: 2, spirit: 3, mind: 2 });
+});
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function cardBag(state) {
+  return [...state.deck, ...state.discard, ...state.seats.flatMap((seat) => seat.hand || [])].sort();
+}
+
+function southCurse(state) {
+  const mortal = startOf(state, "mortal");
+  const south = worldSeals(mortal).find((seal) => seal.dir === "s");
+  assert.equal(south?.kind, "curse");
+  assert.equal(south?.flag, "open-road");
+  return mortal;
+}
+
+test("holding or playing 鹽風, 鏽蝕, or 冥霧 opens the open-road curse seal", () => {
+  const state = make();
+  const holder = state.seats[0];
+  const mortal = southCurse(state);
+  const hell = startOf(state, "hell");
+  assert.equal(sealAllows(mortal, "s", holder), false);
+  assert.equal(sealAllows(hell, "e", holder), false);
+
+  for (const id of ["salt", "rust", "fog"]) {
+    holder.hand = [id];
+    holder.curses = [];
+    holder.passage = [];
+    assert.equal(sealAllows(mortal, "s", holder), true, id);
+    assert.equal(sealAllows(hell, "e", holder), true, id);
+    assert.equal(sealAllows(mortal, "w", holder), false, id);
+    assert.equal(sealAllows(hell, "n", holder), false, id);
+  }
+
+  holder.hand = ["salt", "rust", "fog"];
+  holder.curses = [];
+  holder.passage = [];
+  assert.equal(legalMoves(state).some((move) => move.type === "develop" && move.x === 1 && move.y === 1), true);
+
+  for (const id of ["salt", "rust", "fog"]) {
+    const played = make();
+    const seat = act(played, 0);
+    const before = cardBag(played);
+    const taken = played.deck.splice(played.deck.indexOf(id), 1);
+    seat.hand = taken;
+    seat.curses = [];
+    seat.passage = [];
+    assert.deepEqual(cardBag(played), before);
+    const result = playCard(played, id, () => 0.2);
+    assert.equal(result.ok, true, id);
+    assert.deepEqual(seat.hand, []);
+    assert.ok(seat.curses.includes(id), id);
+    assert.ok(seat.passage.includes("open-road"), id);
+    assert.deepEqual(cardBag(played), before, id);
+    assert.equal(sealAllows(southCurse(played), "s", seat), true, id);
+    assert.equal(sealAllows(startOf(played, "hell"), "e", seat), true, id);
+    assert.equal(sealAllows(startOf(played, "mortal"), "w", seat), false, id);
+    assert.match(played.log.map((entry) => entry.text).join("\n"), /咒封開了/);
+  }
+
+  const plain = make();
+  const walker = act(plain, 0);
+  walker.hand = ["spear"];
+  assert.equal(sealAllows(startOf(plain, "mortal"), "s", walker), false);
+  assert.equal(playCard(plain, "spear").ok, true);
+  assert.ok(!(walker.passage || []).includes("open-road"));
+  assert.equal(sealAllows(startOf(plain, "mortal"), "s", walker), false);
+});
+
+test("solo seed 20260405 opens the mortal south seal while 波塞冬 holds 冥霧 before 作祟", () => {
+  const session = createSession();
+  assert.equal(loginSession(session, { name: "QA", steamid: "qa" }).ok, true);
+  assert.equal(beginMode(session).ok, true);
+  assert.equal(chooseMode(session, "solo").ok, true);
+  assert.equal(selectRace(session, "demigod").ok, true);
+  assert.equal(selectHero(session, "perseus").ok, true);
+  assert.equal(confirmSelection(session).ok, true);
+  assert.equal(setStory(session, "perseus").ok, true);
+  const started = confirmMatch(session, mulberry32(20260405));
+  assert.equal(started.ok, true);
+  const state = session.table;
+  const poseidon = state.seats.find((seat) => seat.heroId === "poseidon");
+  const human = state.seats.find((seat) => seat.control === "human");
+  assert.equal(human.heroId, "perseus");
+  assert.equal(poseidon.control, "ai");
+  assert.equal(state.storyId, "perseus");
+  assert.equal(state.storyActive, false);
+  const mortal = southCurse(state);
+  assert.equal(sealAllows(mortal, "s", poseidon), false);
+
+  const before = cardBag(state);
+  const fogAt = state.deck.lastIndexOf("fog");
+  assert.ok(fogAt >= 0);
+  poseidon.hand.push(state.deck.splice(fogAt, 1)[0]);
+  state.omen = 3;
+  assert.equal(state.storyActive, false);
+  assert.equal(state.omen, 3);
+  assert.ok(poseidon.hand.includes("fog"));
+  assert.deepEqual(cardBag(state), before);
+  assert.equal(sealAllows(mortal, "s", poseidon), true);
+  assert.equal(sealAllows(mortal, "w", poseidon), false);
+
+  for (const seed of [20262442, 20262830]) {
+    const dealt = createTable({ seats: seats(), rng: mulberry32(seed), story: "odyssey" });
+    const opened = cardBag(dealt);
+    assert.equal(opened.filter((id) => id === "salt").length, 3);
+    assert.equal(opened.filter((id) => id === "rust").length, 2);
+    assert.equal(opened.filter((id) => id === "fog").length, 3);
+    const seat = dealt.seats.find((item) => item.heroId === "poseidon");
+    dealt.active = dealt.seats.indexOf(seat);
+    dealt.phase = "act";
+    const saltAt = dealt.deck.indexOf("salt");
+    seat.hand = [dealt.deck.splice(saltAt, 1)[0]];
+    assert.deepEqual(cardBag(dealt), opened);
+    assert.equal(playCard(dealt, "salt", () => 0.2).ok, true);
+    assert.deepEqual(cardBag(dealt), opened);
+    assert.equal(sealAllows(southCurse(dealt), "s", seat), true);
+    assert.equal(dealt.storyActive, false);
+  }
 });

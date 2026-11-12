@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { dismissOwnContinue } from "../js/table-ai.js";
 import { createSession, syncTurnClock } from "../js/flow.js";
 import { HEX_STEP, HEX_TURN, OPPOSITE, exitsAt, rotationFacing, sealAllows } from "../js/paths.js";
-import { confirmPlace, createTable, dismissRoll, rotatePlace, step } from "../js/table.js";
+import { confirmPlace, createTable, dismissRoll, legalMoves, playCard, rotatePlace, step } from "../js/table.js";
 
 const HERO_IDS = ["heracles", "perseus", "zeus", "hades", "poseidon", "athena"];
 
@@ -187,4 +190,115 @@ test("the hand bar attributes 剛抽出 to the seat who revealed it", async () =
   session.clock.left = 21000;
   session.clock = syncTurnClock(session.clock, next.id, state.turn, 30, false);
   assert.equal(session.clock.left, 21000);
+});
+
+test("a computer playing 鹽風 dismisses 繼續 and keeps the remaining steps and clock", () => {
+  const state = make();
+  const seat = state.seats[0];
+  seat.control = "ai";
+  seat.hand = ["salt"];
+  seat.speed = 4;
+  const turn = state.turn;
+  const clock = syncTurnClock(null, seat.id, turn, 45);
+  clock.left = 12000;
+
+  const played = playCard(state, "salt", () => 0.2);
+  assert.equal(played.ok, true);
+  assert.equal(state.roll?.status, "settled");
+  assert.equal(state.roll.name, "鹽風");
+  assert.equal(state.roll.seatId, seat.id);
+  assert.equal(Boolean(state.roll.endsTurn), false);
+  assert.equal(seat.speed, 4);
+  assert.equal(state.seats[state.active].id, seat.id);
+  assert.equal(syncTurnClock(clock, seat.id, state.turn, 45, false).left, 12000);
+
+  const dismissed = dismissOwnContinue(state);
+  assert.equal(dismissed.ok, true);
+  assert.equal(dismissed.ended, false);
+  assert.equal(state.roll, null);
+  assert.equal(state.turn, turn);
+  assert.equal(state.seats[state.active].id, seat.id);
+  assert.equal(seat.speed, 4);
+  const kept = syncTurnClock(clock, seat.id, state.turn, 45, false);
+  assert.equal(kept, clock);
+  assert.equal(kept.left, 12000);
+  assert.equal(legalMoves(state, seat).some((move) => move.type === "develop" || move.type === "move"), true);
+
+  state.roll = {
+    status: "settled",
+    seatId: seat.id,
+    title: "事件",
+    name: "城牆鼓聲",
+    endsTurn: false,
+  };
+  const eventDismiss = dismissOwnContinue(state);
+  assert.equal(eventDismiss.ok, true);
+  assert.equal(eventDismiss.ended, false);
+  assert.equal(state.roll, null);
+  assert.equal(state.turn, turn);
+  assert.equal(seat.speed, 4);
+  assert.equal(syncTurnClock(clock, seat.id, state.turn, 30, false), clock);
+  assert.equal(clock.left, 12000);
+});
+
+test("a human 繼續 stays, and another seat's overlay is not taken", () => {
+  const state = make();
+  const seat = state.seats[0];
+  seat.hand = ["salt"];
+  assert.equal(seat.control, "human");
+  assert.equal(playCard(state, "salt", () => 0.2).ok, true);
+  assert.equal(dismissOwnContinue(state).ok, false);
+  assert.equal(state.roll.status, "settled");
+  assert.equal(Boolean(state.roll.endsTurn), false);
+  assert.equal(state.seats[state.active].id, seat.id);
+
+  const computer = make();
+  const ai = computer.seats[0];
+  ai.control = "ai";
+  computer.roll = {
+    status: "settled",
+    seatId: computer.seats[1].id,
+    title: "詛咒",
+    name: "鹽風",
+    endsTurn: false,
+  };
+  assert.equal(dismissOwnContinue(computer).ok, false);
+  assert.equal(computer.roll.seatId, computer.seats[1].id);
+  assert.equal(computer.seats[computer.active].id, ai.id);
+});
+
+test("a computer dismissing an endsTurn 繼續 still ends that turn without refilling early", () => {
+  const state = make();
+  const { seat } = placeSalt(state);
+  seat.control = "ai";
+  const turn = state.turn;
+  const clock = syncTurnClock(null, seat.id, turn, 45);
+  clock.left = 18000;
+  const opened = confirmPlace(state, () => 0.95);
+  assert.equal(opened.ended, false);
+  assert.equal(state.roll.endsTurn, true);
+  assert.equal(state.roll.seatId, seat.id);
+  assert.equal(syncTurnClock(clock, seat.id, state.turn, 45, false).left, 18000);
+
+  const dismissed = dismissOwnContinue(state);
+  assert.equal(dismissed.ended, true);
+  assert.equal(state.roll, null);
+  assert.notEqual(state.turn, turn);
+  const next = state.seats[state.active];
+  assert.notEqual(next.id, seat.id);
+  const nextClock = syncTurnClock(clock, next.id, state.turn, 30, false);
+  assert.equal(nextClock.left, 30000);
+  assert.notEqual(nextClock, clock);
+  nextClock.left = 21000;
+  assert.equal(syncTurnClock(nextClock, next.id, state.turn, 30, false).left, 21000);
+});
+
+test("the screen computer dismisses a settled 繼續 even when the card does not end the turn", () => {
+  const src = readFileSync(new URL("../js/main.js", import.meta.url), "utf8");
+  assert.match(src, /dismissOwnContinue\(app\.table\)/);
+  assert.match(src, /syncClock\(false\)/);
+  assert.doesNotMatch(src, /status === "settled" && app\.table\.roll\.endsTurn/);
+  assert.doesNotMatch(src, /if \(app\.table\?\.roll\?\.endsTurn\) dismissRoll\(app\.table\)/);
+  const checked = spawnSync(process.execPath, ["--check", new URL("../js/main.js", import.meta.url).pathname], { encoding: "utf8" });
+  assert.equal(checked.status, 0, checked.stderr);
 });
