@@ -30,6 +30,7 @@ import {
   confirmPlace,
   continueHaunt,
   dismissRoll,
+  armWalkRoll,
   concedeTurn,
   createTable,
   endTurn,
@@ -41,6 +42,7 @@ import {
   playCard,
   presentRoll,
   publicTraitor,
+  turnControls,
   resolveWisdom,
   rollSpeed,
   rotatePlace,
@@ -86,6 +88,90 @@ function act(state, index) {
   seat.speed = seat.axes.speed;
   return seat;
 }
+
+function zeusOpener() {
+  return createTable({
+    seats: [
+      { control: "human", heroId: "zeus" },
+      { control: "ai", heroId: "heracles" },
+      { control: "ai", heroId: "perseus" },
+      { control: "ai", heroId: "hades" },
+      { control: "ai", heroId: "poseidon" },
+      { control: "ai", heroId: "athena" },
+    ],
+    rng: () => 0.2,
+  });
+}
+
+test("the human can end a fresh turn with steps left, and dice stays unarmed", () => {
+  const state = zeusOpener();
+  const zeus = state.seats[0];
+  assert.equal(zeus.name, "宙斯");
+  assert.equal(zeus.speed, 4);
+  assert.equal(zeus.speed, zeus.axes.speed);
+  assert.equal(state.phase, "act");
+  assert.equal(state.roll, null);
+  assert.equal(armWalkRoll().ok, false);
+  assert.deepEqual(turnControls(state), { roll: false, end: true });
+
+  zeus.speed = 1;
+  assert.deepEqual(turnControls(state), { roll: false, end: true });
+  zeus.speed = 0;
+  assert.deepEqual(turnControls(state), { roll: false, end: true });
+  zeus.speed = 4;
+
+  const ended = endTurn(state);
+  assert.equal(ended.ok, true);
+  assert.equal(state.turn, 2);
+  assert.equal(state.seats[state.active].control, "ai");
+  assert.equal(state.phase, "act");
+  assert.deepEqual(turnControls(state), { roll: false, end: false });
+});
+
+test("an armed wisdom roll can be thrown, and the countdown still ends the turn", () => {
+  const state = zeusOpener();
+  state.omen = 6;
+  state.phase = "omen";
+  state.roll = { status: "armed", kind: "wisdom", dice: 5, title: "睿智" };
+  assert.deepEqual(turnControls(state), { roll: true, end: false });
+  const before = state.seats[state.active].id;
+  const beforeTurn = state.turn;
+  const conceded = concedeTurn(state);
+  assert.equal(conceded.ok, true);
+  assert.notEqual(state.seats[state.active].id, before);
+  assert.notEqual(state.turn, beforeTurn);
+  assert.equal(state.winner, null);
+  assert.notEqual(state.phase, "over");
+  const again = concedeTurn(state);
+  assert.equal(again.ok, true);
+  assert.notEqual(state.turn, conceded.turn);
+});
+
+test("繼續, placement, and another seat keep both turn actions off", () => {
+  const state = zeusOpener();
+  state.roll = { status: "settled", endsTurn: true, seatId: state.seats[0].id, name: "鹽風" };
+  assert.deepEqual(turnControls(state), { roll: false, end: false });
+  const before = state.turn;
+  const conceded = concedeTurn(state);
+  assert.equal(conceded.ok, true);
+  assert.notEqual(state.turn, before);
+  assert.equal(state.roll, null);
+  assert.equal(state.phase, "act");
+
+  const placing = zeusOpener();
+  placing.pendingPlace = { realm: "heaven", rotation: 0, tile: { shape: "dead" } };
+  assert.deepEqual(turnControls(placing), { roll: false, end: false });
+  placing.pendingPlace = null;
+  placing.battle = { margin: 0 };
+  assert.deepEqual(turnControls(placing), { roll: false, end: false });
+  placing.battle = null;
+  placing.roll = { status: "rolling", kind: "wisdom" };
+  assert.deepEqual(turnControls(placing), { roll: false, end: false });
+
+  const watching = zeusOpener();
+  watching.seats[0].control = "ai";
+  assert.deepEqual(turnControls(watching), { roll: false, end: false });
+});
 
 test("a timed-out turn hands off and does not keep the same seat", () => {
   const state = make();

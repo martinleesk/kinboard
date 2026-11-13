@@ -335,6 +335,40 @@ export function armWalkRoll() {
   return { ok: false, reason: "步數等於速度，不用擲骰。" };
 }
 
+/**
+ * Turn HUD. The human may end their own act even with steps left and no move
+ * yet. Dice is offered only while a roll is armed. An overlay that has to be
+ * dismissed first (繼續, placement, battle, story) keeps both off. Countdown
+ * expiry still goes through concedeTurn and does not read these flags.
+ */
+export function turnControls(state) {
+  const seat = state?.seats?.[state.active];
+  const human = Boolean(
+    seat
+    && seat.control === "human"
+    && !seat.defeated
+    && !state.winner
+    && state.phase !== "over",
+  );
+  const blocking = Boolean(
+    state?.pendingPlace
+    || state?.pendingStory
+    || state?.pendingGear
+    || state?.pendingHarm
+    || state?.battle
+    || state?.haunt?.pause
+    || state?.surrender?.open
+    || state?.phase === "story"
+    || state?.roll?.status === "settled"
+    || state?.roll?.status === "rolling",
+  );
+  const armed = state?.roll?.status === "armed";
+  return {
+    roll: Boolean(human && !blocking && armed),
+    end: Boolean(human && !blocking && state?.phase === "act" && !armed),
+  };
+}
+
 export function throwRoll(state, rng = Math.random) {
   if (!state.roll || state.roll.status !== "armed") return { ok: false, reason: "而家不是擲骰。" };
   if (state.roll.kind === "wisdom") return resolveWisdom(state, rng);

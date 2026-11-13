@@ -16,6 +16,7 @@ import {
   legalMoves,
   placementConnects,
   publicTraitor,
+  turnControls,
 } from "./table.js";
 
 const appRoot = () => document.querySelector("#app");
@@ -1019,6 +1020,7 @@ function table(app) {
   const state = app.table;
   const seat = state.seats[state.active];
   const human = seat?.control === "human";
+  const controls = turnControls(state);
   const moves = human ? legalMoves(state, seat) : [];
   const seconds = Math.max(0, Math.ceil((app.clock?.left ?? ((app.settings?.turnSeconds || TURN_SECONDS_DEFAULT) * 1000)) / 1000));
   const view = h("main", { class: "table-screen depth-table" }, [
@@ -1060,13 +1062,13 @@ function table(app) {
           type: "button",
           class: "go small",
           "data-action": "throw-roll",
-          disabled: !(human && state.roll?.status === "armed"),
+          disabled: controls.roll ? null : "disabled",
         }, ["擲睿智"]),
         h("button", {
           type: "button",
           class: "ghost",
           "data-action": "end",
-          disabled: !(human && state.phase === "act" && !state.haunt.pause && !state.pendingStory && !state.pendingGear),
+          disabled: controls.end ? null : "disabled",
         }, ["結束回合"]),
         h("p", { class: "speed" }, [speedRead(state, seat)]),
       ]),
@@ -1438,21 +1440,18 @@ function surrenderModal(state) {
 
 function boardRoll(state) {
   const seat = state.seats[state.active];
-  const prompt = state.phase === "roll"
-    && !state.winner
-    && !state.pendingPlace
-    && !state.pendingGear
-    && !state.pendingStory
-    && seat
-    && !seat.defeated;
   const roll = state.roll;
-  if (!roll && !(prompt && seat?.control === "human")) return null;
-  if (!roll || roll.status === "armed") {
-    if (seat?.control !== "human") return null;
-    const dice = roll?.dice || attributeDiceCount(seat, "wisdom");
+  if (!roll || seat?.control !== "human") return null;
+  if (roll.status === "armed") {
+    const dice = roll.dice || attributeDiceCount(seat, "wisdom");
     return h("div", { class: "board-roll is-armed" }, [
-      h("p", { class: "roll-chip" }, [`${roll?.title || "睿智"} ${dice} 顆`]),
-      h("button", { type: "button", class: "roll-fab", "data-action": "throw-roll" }, ["擲骰"]),
+      h("p", { class: "roll-chip" }, [`${roll.title || "睿智"} ${dice} 顆`]),
+      h("button", {
+        type: "button",
+        class: "roll-fab",
+        "data-action": "throw-roll",
+        disabled: turnControls(state).roll ? null : "disabled",
+      }, ["擲骰"]),
     ]);
   }
   if (state.pendingPlace && roll.status !== "rolling" && roll.status !== "settled") return null;
