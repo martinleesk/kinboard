@@ -1,7 +1,7 @@
 import {
   beginMode,
+  beginSelect,
   browseHero,
-  chooseStory,
   closeCodexHero,
   closeScreen,
   confirmSelection,
@@ -322,6 +322,7 @@ function onClick(event) {
   if (action === "enter-hub") return apply(enterHub(app));
   if (action === "begin-mode") return apply(beginMode(app));
   if (action === "choose-mode") return apply(previewMode(app, trigger.dataset.mode));
+  if (action === "confirm-mode") return apply(beginSelect(app));
   if (action === "back-mode") return apply(returnToMode(app));
   if (action === "race") return apply(selectRace(app, trigger.dataset.race));
   if (action === "hero") return apply(selectHero(app, trigger.dataset.hero));
@@ -355,9 +356,8 @@ function onClick(event) {
     return apply(result);
   }
   if (action === "count") return apply(setMatchCount(app, Number(trigger.dataset.count)));
-  if (action === "story-pick") return apply(chooseStory(app, trigger.dataset.story));
   if (action === "portrait-open") {
-    app.portraitOpen = true;
+    app.portraitOpen = !app.portraitOpen;
     paint();
     return;
   }

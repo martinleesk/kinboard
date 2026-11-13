@@ -4,7 +4,7 @@ import { RACES, RACE_LIST } from "./races.js";
 import { STORIES } from "./stories.js";
 import { createTable } from "./table.js";
 
-export const SCREEN_ORDER = ["start", "hub", "mode", "story", "select", "match", "play", "settle"];
+export const SCREEN_ORDER = ["start", "hub", "mode", "select", "match", "play", "settle"];
 export const MENU_SCREENS = ["profile", "codex", "dice", "settings", "friends", "mail", "record", "tutorial", "events", "shop"];
 export const TURN_SECONDS_DEFAULT = 30;
 
@@ -144,26 +144,15 @@ export function chooseMode(session, mode) {
   return { ok: true, message };
 }
 
-/** Mode card opens the story wall. chooseMode itself still lands on select for a direct start. */
+/** Highlight a mode and stay on the mode page. 確定 calls beginSelect. */
 export function previewMode(session, mode) {
-  const result = chooseMode(session, mode);
-  if (!result.ok) return result;
-  session.screen = "story";
+  if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
+  if (mode !== "solo" && mode !== "online") return { ok: false, reason: "先選單人遊戲或多人連線。" };
+  session.mode = mode;
+  session.screen = "mode";
   session.heroConfirmed = false;
-  return { ok: true, screen: "story", message: result.message };
-}
-
-export function chooseStory(session, storyId) {
-  if (session.mode !== "solo" && session.mode !== "online") {
-    return { ok: false, reason: "先選單人遊戲或多人連線。" };
-  }
-  const picked = setStory(session, storyId);
-  if (!picked.ok) return picked;
-  session.screen = "select";
-  session.heroConfirmed = false;
-  ensureRoster(session);
   session.message = "";
-  return { ok: true, storyId };
+  return { ok: true, mode };
 }
 
 export function beginSelect(session) {

@@ -2733,20 +2733,24 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .brand h1 { text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85); }
 
 .hub-hall {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: flex-start;
+  display: block;
+  height: 100dvh;
+  padding: 16px 20px 14px;
 }
 .hub-hall .hub-lobby {
   position: relative;
-  height: auto;
-  width: min(760px, 100%);
-  grid-template-columns: minmax(220px, 280px) minmax(260px, 420px);
-  grid-template-rows: auto auto auto;
-  align-content: end;
-  gap: 10px;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(80px, 1fr) minmax(230px, 300px);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 12px 18px;
+  align-items: end;
 }
+.hub-hall .hub-player { grid-column: 1; grid-row: 1; align-self: end; }
+.hub-hall .hub-side { grid-column: 3; grid-row: 1; align-self: end; }
+.hub-hall .hub-play { grid-column: 1 / -1; grid-row: 2; }
+.hub-hall .hub-rail { grid-column: 1 / -1; grid-row: 3; }
 .hub-hall .hub-player,
 .hub-hall .hub-slab,
 .hub-hall .hub-icon,
@@ -2815,35 +2819,53 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 }
 .hub-hall .hub-play strong { font-size: 1.65rem; letter-spacing: 0.08em; }
 .hub-hall .hub-icon { min-height: 68px; padding: 8px 4px; }
-.portrait-picker {
+.portrait-menu { position: relative; }
+.portrait-caret {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(8, 10, 18, 0.82);
+  color: #f6e7bc;
+  font-size: 0.75rem;
+}
+.portrait-drop {
   position: absolute;
   left: 0;
-  bottom: calc(100% + 12px);
-  z-index: 6;
-  width: min(680px, 92vw);
+  bottom: calc(100% + 8px);
+  z-index: 8;
+  width: 220px;
+  max-height: 360px;
+  overflow: auto;
   display: grid;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 18px;
-  border: 1px solid rgba(243, 221, 154, 0.6);
-  background: rgba(8, 10, 18, 0.92);
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+  gap: 2px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 221, 154, 0.75);
+  background: rgba(8, 10, 18, 0.96);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
 }
-.portrait-picker-head { display: flex; justify-content: space-between; align-items: center; }
-.portrait-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .portrait-choice {
   display: grid;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.03);
-  color: #f3e2a8;
-}
-.portrait-choice.is-on { border-color: #f3dd9a; }
-.portrait-choice img {
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
   width: 100%;
-  height: 72px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #f6e7bc;
+  text-align: left;
+}
+.portrait-choice.is-on { border-color: #f3dd9a; background: rgba(230, 197, 106, 0.12); }
+.portrait-choice img {
+  width: 36px;
+  height: 36px;
   object-fit: cover;
   object-position: center 14%;
   border-radius: 8px;
@@ -2853,7 +2875,7 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   object-position: center bottom;
   background: radial-gradient(ellipse at 50% 30%, #4a4036, #14110e 72%);
 }
-.portrait-choice span { font-size: 0.72rem; letter-spacing: 0.04em; }
+.portrait-choice span { font-size: 0.78rem; }
 
 .mode-hall .hall-body,
 .story-hall .hall-body {
@@ -2870,7 +2892,36 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
   background: none;
 }
-.scene-back { align-self: center; }
+.mode-actions,
+.select-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  width: min(980px, 100%);
+  margin: 0 auto;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(8, 10, 18, 0.92);
+  border: 1px solid rgba(243, 221, 154, 0.8);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
+}
+.mode-actions .ghost,
+.mode-actions .go,
+.select-actions .ghost,
+.select-actions .go {
+  padding: 12px 22px;
+  font-weight: 700;
+  font-size: 1rem;
+}
+.mode-actions .ghost,
+.select-actions .ghost {
+  background: #1c140e;
+  color: #f8efd4;
+  border: 1px solid #e6c56a;
+  box-shadow: 0 4px 0 #24180c;
+}
+.select-actions { width: 100%; position: relative; bottom: auto; }
 .poster-row {
   display: flex;
   flex: 0 0 auto;
@@ -2987,27 +3038,59 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .detail-overlay .gauges i { height: 12px; }
 
 .codex-hall .hall-body { min-height: 0; flex: 1; }
-.codex-hall .codex-body { height: 100%; align-items: stretch; }
-.codex-hall .codex-stage { height: 100%; }
-.codex-hall .hero-detail {
-  display: block;
+.codex-split {
+  display: grid;
+  grid-template-columns: minmax(340px, 44%) minmax(0, 56%);
+  gap: 14px;
+  min-height: 0;
+  height: 100%;
+}
+.codex-left {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+  align-items: start;
+}
+.codex-left .codex-grid {
+  max-height: min(72vh, 760px);
+  overflow: auto;
+}
+.codex-mesh {
   position: relative;
   height: 100%;
   min-height: 520px;
-  background: transparent;
-  box-shadow: none;
+  border-radius: 22px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 12%, rgba(255, 232, 186, 0.45), transparent 36%),
+    linear-gradient(180deg, #8d7b62 0%, #4a4034 42%, #171410 100%);
+  box-shadow: inset 0 0 0 1px rgba(243, 221, 154, 0.35);
 }
-.codex-hall .stage-scene { z-index: 0; }
-.codex-hall .codex-stage-view {
+.codex-mesh::before {
+  content: "";
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 16%;
+  height: 36px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.4), transparent 70%);
+  z-index: 1;
+  pointer-events: none;
+}
+.codex-mesh .codex-stage-view,
+.codex-mesh .hero-slot {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   width: 100%;
   height: 100%;
   min-height: 0;
   border: 0;
-  border-radius: 22px;
+  border-radius: 0;
   background: transparent;
 }
-.codex-hall .hero-slot { background: transparent; }
-.codex-hall .detail-overlay { max-height: 42%; }
+.codex-mesh .hero-poster,
+.codex-mesh .hero-fallback { display: none; }
+.codex-mesh .detail-overlay { z-index: 3; max-height: 38%; }

@@ -1,20 +1,5 @@
 import { HEROES } from "./heroes.js";
 
-const REALM_SCENE = {
-  heaven: "./assets/ui/board-heaven.jpg",
-  hell: "./assets/ui/board-hell.jpg",
-  mortal: "./assets/ui/board-mortal.jpg",
-};
-
-export const STORY_ART = {
-  odyssey: "./assets/tiles/harbor.jpg",
-  perseus: "./assets/tiles/labyrinth.jpg",
-  troy: "./assets/tiles/stronghold.jpg",
-  underworld: "./assets/tiles/underworld.jpg",
-  fleece: "./assets/tiles/grove.jpg",
-  titan: "./assets/ui/board-heaven.jpg",
-};
-
 export const MODE_ART = {
   solo: "./assets/heroes/heracles.jpg",
   online: "./assets/ui/board-heaven.jpg",
@@ -46,6 +31,3 @@ export function applyPortrait(dossier, portraitId, catalog) {
   return { ok: true, dossier: { ...dossier, portraitId: match.id } };
 }
 
-export function realmScene(realm) {
-  return REALM_SCENE[realm] || REALM_SCENE.mortal;
-}

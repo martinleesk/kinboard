@@ -1,7 +1,7 @@
 import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon, takenHeroIds } from "./flow.js";
 import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, listedAbilities, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
-import { MODE_ART, STORY_ART, portraitCatalog, realmScene, resolvePortrait } from "./portraits.js";
+import { MODE_ART, portraitCatalog, resolvePortrait } from "./portraits.js";
 import { STORIES } from "./stories.js";
 import { glassBoard } from "./board-view.js";
 import { SHAPES } from "./paths.js";
@@ -38,7 +38,7 @@ function heroOf(id) {
   return HEROES.find((hero) => hero.id === id) || HEROES[0];
 }
 
-function heroSlot(hero, mode, key, className = "") {
+function heroSlot(hero, mode, key, className = "", options = {}) {
   if (mode === "bust" && String(key).startsWith("pick-")) {
     return h("span", { class: "pick-portrait" }, [
       h("img", { src: hero.portrait, alt: hero.name }),
@@ -52,9 +52,9 @@ function heroSlot(hero, mode, key, className = "") {
     "data-hero-mode": mode,
     "data-hero-key": key,
     "data-hero-src": src,
-    "data-hero-fallback": hero.portrait || hero.figure,
-    "data-hero-poster": hero.portrait,
-    "data-hero-yaw": hero.boardYaw ?? 0.4,
+    "data-hero-fallback": options.poster === false ? null : (hero.portrait || hero.figure),
+    "data-hero-poster": options.poster === false ? null : hero.portrait,
+    "data-hero-yaw": options.yaw ?? hero.boardYaw ?? 0.55,
   });
 }
 
@@ -117,7 +117,6 @@ export function render(app) {
     start: startScreen,
     hub: hubScreen,
     mode: modeScreen,
-    story: storyScreen,
     select: selectScreen,
     match: matchScreen,
     play: table,
@@ -226,9 +225,8 @@ function hubScreen(app) {
   ];
   return h("main", { class: "hall depth-hall hub-hall" }, [
     h("div", { class: "hub-lobby" }, [
-      portraitPicker(app),
       h("section", { class: "hub-player" }, [
-        profilePortrait(app),
+        portraitMenu(app),
         h("button", {
           type: "button",
           class: "hub-id",
@@ -285,37 +283,31 @@ const HUB_ICONS = [
   { screen: "shop", icon: "shop", label: "商店" },
 ];
 
-function profilePortrait(app) {
+function portraitMenu(app) {
   const catalog = portraitCatalog(app.steam?.avatar);
   const portrait = resolvePortrait(catalog, app.profile?.portraitId || "zeus");
-  return h("button", {
-    type: "button",
-    class: `hub-portrait${portrait.kind === "marble" ? " is-marble" : ""}`,
-    "data-action": "portrait-open",
-    "aria-label": "選擇頭像",
-  }, [
-    h("img", { src: portrait.src, alt: portrait.label }),
-  ]);
-}
-
-function portraitPicker(app) {
-  if (!app.portraitOpen) return null;
-  const catalog = portraitCatalog(app.steam?.avatar);
-  const current = app.profile?.portraitId || "zeus";
-  return h("div", { class: "portrait-picker", role: "dialog", "aria-label": "選擇頭像" }, [
-    h("div", { class: "portrait-picker-head" }, [
-      h("strong", {}, ["選擇頭像"]),
-      h("button", { type: "button", class: "ghost", "data-action": "portrait-close" }, ["關閉"]),
-    ]),
-    h("div", { class: "portrait-grid" }, catalog.map((item) => h("button", {
+  const open = Boolean(app.portraitOpen);
+  return h("div", { class: `portrait-menu${open ? " is-open" : ""}` }, [
+    h("button", {
       type: "button",
-      class: `portrait-choice${item.kind === "marble" ? " is-marble" : ""}${current === item.id ? " is-on" : ""}`,
+      class: `hub-portrait${portrait.kind === "marble" ? " is-marble" : ""}`,
+      "data-action": "portrait-open",
+      "aria-expanded": open ? "true" : "false",
+      "aria-label": "選擇頭像",
+    }, [
+      h("img", { src: portrait.src, alt: portrait.label }),
+      h("span", { class: "portrait-caret" }, ["▾"]),
+    ]),
+    open ? h("div", { class: "portrait-drop", role: "listbox", "aria-label": "選擇頭像" }, catalog.map((item) => h("button", {
+      type: "button",
+      role: "option",
+      class: `portrait-choice${item.kind === "marble" ? " is-marble" : ""}${portrait.id === item.id ? " is-on" : ""}`,
       "data-action": "portrait-pick",
       "data-portrait": item.id,
     }, [
-      h("img", { src: item.src, alt: item.label }),
+      h("img", { src: item.src, alt: "" }),
       h("span", {}, [item.label]),
-    ]))),
+    ]))) : null,
   ]);
 }
 
@@ -466,11 +458,12 @@ function wallCard({ art, kicker, title, copy, on, extra }) {
 }
 
 function modeScreen(app) {
+  const online = app.mode === "online";
+  const armed = app.mode === "solo" || app.mode === "online";
   return hall(app, "mode-hall", [
     h("p", { class: "scene-kicker" }, ["先選怎麼開局"]),
     h("div", { class: "poster-row poster-modes" }, [
       wallCard({
-        action: "choose-mode",
         art: MODE_ART.solo,
         kicker: "Solo",
         title: "單人遊戲",
@@ -479,33 +472,35 @@ function modeScreen(app) {
         extra: { "data-action": "choose-mode", "data-mode": "solo" },
       }),
       wallCard({
-        action: "choose-mode",
         art: MODE_ART.online,
         kicker: "Online",
         title: "多人連線",
         copy: "邀請好友。這版未連上的席位仍由電腦代打。",
-        on: app.mode === "online",
+        on: online,
         extra: { "data-action": "choose-mode", "data-mode": "online" },
       }),
     ]),
-    h("button", { type: "button", class: "ghost scene-back", "data-action": "enter-hub" }, ["返回主畫面"]),
+    h("div", { class: "mode-actions" }, [
+      h("button", {
+        type: "button",
+        class: "ghost mode-action",
+        "data-action": "invite-friend",
+        disabled: online ? null : "disabled",
+        title: online ? "經 Steam 邀請好友" : "單人對局由電腦補滿空位，不設邀請。",
+      }, ["邀請好友"]),
+      h("p", { class: "invite-note" }, [online
+        ? "多人連線可以邀請好友。未入席的位子由電腦補上。"
+        : "單人對局由電腦補滿空位，邀請好友先不開放。"]),
+      h("span", { class: "action-spacer" }),
+      h("button", { type: "button", class: "ghost mode-action", "data-action": "enter-hub" }, ["返回主畫面"]),
+      h("button", {
+        type: "button",
+        class: "go mode-action",
+        "data-action": "confirm-mode",
+        disabled: armed ? null : "disabled",
+      }, ["確定"]),
+    ]),
     app.message ? h("p", { class: "hint" }, [app.message]) : null,
-  ]);
-}
-
-function storyScreen(app) {
-  return hall(app, "story-hall", [
-    h("p", { class: "scene-kicker" }, ["先選這一局的故事"]),
-    h("div", { class: "poster-row poster-stories" }, Object.values(STORIES).map((story) => wallCard({
-      action: "story-pick",
-      art: STORY_ART[story.id],
-      kicker: story.kicker,
-      title: story.title,
-      copy: story.myth,
-      on: app.storyId === story.id,
-      extra: { "data-action": "story-pick", "data-story": story.id },
-    }))),
-    h("button", { type: "button", class: "ghost scene-back", "data-action": "back-mode" }, ["返回模式"]),
   ]);
 }
 
@@ -794,50 +789,50 @@ function statCell(label, value) {
 }
 
 function codexScreen(app) {
-  const hero = app.codexHeroId ? heroOf(app.codexHeroId) : null;
-  const size = app.codexSize || 220;
-  const back = hero
-    ? h("button", { type: "button", class: "ghost", "data-action": "codex-back" }, ["返回"])
-    : h("button", { type: "button", class: "ghost", "data-action": "codex-lobby" }, ["返回大廳"]);
+  const roster = heroesForCodex(app);
+  const shown = roster.find((hero) => hero.id === app.codexHeroId) || roster[0] || null;
+  const size = app.codexSize || 180;
   return hall(app, "codex-hall", [
     h("div", { class: "codex-tools" }, [
-      back,
+      h("button", { type: "button", class: "ghost", "data-action": "codex-lobby" }, ["返回大廳"]),
       h("span", {}, ["圖像大小"]),
-      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "180" }, ["小"]),
-      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "240" }, ["中"]),
-      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "320" }, ["大"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "160" }, ["小"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "200" }, ["中"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "240" }, ["大"]),
       h("input", {
         type: "range",
         min: "160",
-        max: "340",
-        value: String(size),
+        max: "260",
+        value: String(Math.min(Math.max(size, 160), 260)),
         "data-action": "codex-size",
         "aria-label": "角色圖像大小",
       }),
       h("em", { class: "size-read" }, [`${size}`]),
     ]),
-    h("div", { class: "codex-body", style: `--card-h:${size}px` }, [
-      h("aside", { class: "codex-filters", "aria-label": "血脈" }, CODEX_FILTERS.map((filter) => h("button", {
-        type: "button",
-        class: app.codexFilter === filter.id ? "is-on" : "",
-        "data-action": "codex-filter",
-        "data-filter": filter.id,
-      }, [filter.name]))),
-      h("section", { class: "codex-stage" }, [
-        hero ? codexDetail(hero, size) : codexGrid(app),
+    h("div", { class: "codex-split", style: `--card-h:${Math.min(size, 220)}px` }, [
+      h("div", { class: "codex-left" }, [
+        h("aside", { class: "codex-filters", "aria-label": "血脈" }, CODEX_FILTERS.map((filter) => h("button", {
+          type: "button",
+          class: app.codexFilter === filter.id ? "is-on" : "",
+          "data-action": "codex-filter",
+          "data-filter": filter.id,
+        }, [filter.name]))),
+        codexGrid(app, shown),
       ]),
+      shown ? codexStage(shown) : h("p", { class: "hint" }, ["呢個血脈未有人物。"]),
     ]),
   ]);
 }
 
-function codexGrid(app) {
+function codexGrid(app, shown) {
   const roster = heroesForCodex(app);
   if (!roster.length) return h("p", { class: "hint" }, ["呢個血脈未有人物。"]);
   return h("div", { class: "codex-grid" }, roster.map((hero) => {
     const passive = passiveForHero(hero);
+    const on = shown && shown.id === hero.id;
     return h("button", {
       type: "button",
-      class: "codex-card",
+      class: `codex-card${on ? " is-on" : ""}`,
       "data-action": "codex-hero",
       "data-hero": hero.id,
     }, [
@@ -851,17 +846,15 @@ function codexGrid(app) {
   }));
 }
 
-function codexDetail(hero) {
+function codexStage(hero) {
   const passive = passiveForHero(hero);
-  return h("article", { class: "hero-detail hero-stage-pane" }, [
-    h("img", { class: "stage-scene", src: realmScene(hero.realm), alt: "" }),
-    heroSlot(hero, "showcase", `codex-${hero.id}`, "codex-stage-view"),
+  return h("aside", { class: "codex-mesh" }, [
+    heroSlot(hero, "showcase", `codex-${hero.id}`, "codex-stage-view", { poster: false, yaw: 0.72 }),
     h("div", { class: "select-copy detail-overlay" }, [
       h("p", { class: "eyebrow" }, [passive.name]),
       h("h2", {}, [hero.name]),
       h("p", { class: "lede" }, [hero.blurb]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
-      passiveBlock(passive),
     ]),
   ]);
 }

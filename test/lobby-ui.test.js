@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { heroById } from "../js/heroes.js";
-import { chooseStory, createSession, previewMode } from "../js/flow.js";
+import { beginSelect, createSession, previewMode } from "../js/flow.js";
 import { applyPortrait, portraitCatalog } from "../js/portraits.js";
 
 class Node {
@@ -89,10 +89,11 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   assert.match(portraitImg.attrs.src, /heroes\/zeus\.jpg$/);
   session.portraitOpen = true;
   render(session);
-  const picker = texts(root).join("\n");
-  assert.match(picker, /選擇頭像/);
-  assert.match(picker, /大理石·宙斯/);
-  assert.match(picker, /神諭/);
+  assert.equal(walk(root).some((node) => node.className.includes("portrait-drop")), true);
+  assert.equal(walk(root).some((node) => node.className.includes("portrait-picker")), false);
+  const menuText = texts(root).join("\n");
+  assert.match(menuText, /大理石·宙斯/);
+  assert.match(menuText, /神諭/);
   const picked = applyPortrait(session.profile, "heracles", portraitCatalog(null));
   assert.equal(picked.ok, true);
   assert.equal(picked.dossier.portraitId, "heracles");
@@ -113,21 +114,24 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   assert.equal(walk(root).some((node) => node.attrs["data-action"] === "count"), false);
   assert.equal(walk(root).some((node) => node.attrs["data-action"] === "story-pick"), false);
   assert.equal(walk(root).filter((node) => node.className.includes("poster-card")).length, 2);
+  assert.equal(modeText.includes("確定"), true);
+  assert.equal(modeText.includes("邀請好友"), true);
+  assert.equal(walk(root).find((node) => node.attrs["data-action"] === "confirm-mode").attrs.disabled, "disabled");
 
   session.mode = "solo";
-  session.screen = "story";
   render(session);
-  const storyCards = walk(root).filter((node) => node.attrs["data-action"] === "story-pick");
-  assert.deepEqual(storyCards.map((node) => texts(node).find((line) => ["歸航", "斬怪", "圍城", "冥途", "金羊毛", "神戰"].includes(line))), ["歸航", "斬怪", "圍城", "冥途", "金羊毛", "神戰"]);
-  assert.equal(texts(root).includes("返回模式"), true);
+  assert.equal(walk(root).find((node) => node.attrs["data-action"] === "confirm-mode").attrs.disabled, undefined);
+  assert.equal(walk(root).find((node) => node.attrs["data-action"] === "invite-friend").attrs.disabled, "disabled");
+  assert.match(texts(root).join("\n"), /邀請好友先不開放/);
 
   const routed = createSession();
   routed.steam = { name: "甲" };
   assert.equal(previewMode(routed, "solo").ok, true);
-  assert.equal(routed.screen, "story");
-  assert.equal(chooseStory(routed, "troy").ok, true);
+  assert.equal(routed.screen, "mode");
+  assert.equal(routed.mode, "solo");
+  assert.equal(routed.storyId || "odyssey", "odyssey");
+  assert.equal(beginSelect(routed).ok, true);
   assert.equal(routed.screen, "select");
-  assert.equal(routed.storyId, "troy");
 
   session.screen = "select";
   session.raceId = "deity";
@@ -145,17 +149,18 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   const cards = walk(root).filter((node) => node.className.includes("codex-card"));
   assert.equal(cards.length, 6);
   assert.equal(cards.every((card) => walk(card).some((node) => String(node.attrs.src || "").endsWith(".jpg"))), true);
-  assert.equal(cards.some((card) => walk(card).some((node) => node.attrs["data-hero-mode"] === "bust")), false);
+  assert.equal(walk(root).some((node) => node.attrs["data-hero-mode"] === "showcase"), true);
   const lobbyBack = walk(root).find((node) => node.attrs["data-action"] === "codex-lobby");
   assert.equal(texts(lobbyBack).join(""), "返回大廳");
-  assert.equal(texts(root).includes("返回"), false);
+  assert.equal(walk(root).some((node) => node.attrs["data-action"] === "codex-back"), false);
 
   session.codexHeroId = "zeus";
   render(session);
-  const back = walk(root).find((node) => node.attrs["data-action"] === "codex-back");
-  assert.equal(texts(back).join(""), "返回");
-  assert.equal(walk(root).some((node) => node.attrs["data-hero-mode"] === "showcase"), true);
-  assert.match(walk(root).find((node) => node.className.includes("stage-scene")).attrs.src, /board-/);
-  assert.equal(texts(root).includes("返回列表"), false);
-  assert.equal(texts(root).includes("返回大廳"), false);
+  assert.equal(walk(root).filter((node) => node.className.includes("codex-card")).length, 6);
+  const mesh = walk(root).find((node) => node.attrs["data-hero-mode"] === "showcase");
+  assert.equal(mesh.attrs["data-hero-view"], "zeus");
+  assert.equal(mesh.attrs["data-hero-poster"], undefined);
+  assert.match(mesh.attrs["data-hero-src"], /zeus\.glb/);
+  assert.equal(walk(root).some((node) => node.className.includes("stage-scene")), false);
+  assert.equal(texts(root).includes("返回大廳"), true);
 });
