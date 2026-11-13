@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { heroById } from "../js/heroes.js";
-import { createSession } from "../js/flow.js";
+import { chooseStory, createSession, previewMode } from "../js/flow.js";
+import { applyPortrait, portraitCatalog } from "../js/portraits.js";
 
 class Node {
   constructor() {
@@ -83,9 +84,20 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   const hubText = texts(root).join("\n");
   assert.match(hubText, /先選單人遊戲或多人連線，再選血脈同人物。/);
   assert.equal(hubText.includes("單一"), false);
-  assert.equal(walk(root).some((node) => node.className.includes("bust-well")), true);
-  assert.equal(walk(root).some((node) => node.className.includes("marble-bust")), true);
-  assert.equal(walk(root).some((node) => node.attrs["data-action"] === "count"), false);
+  const portrait = walk(root).find((node) => node.className.includes("hub-portrait"));
+  const portraitImg = walk(portrait).find((node) => node.tagName === "IMG");
+  assert.match(portraitImg.attrs.src, /heroes\/zeus\.jpg$/);
+  session.portraitOpen = true;
+  render(session);
+  const picker = texts(root).join("\n");
+  assert.match(picker, /選擇頭像/);
+  assert.match(picker, /大理石·宙斯/);
+  assert.match(picker, /神諭/);
+  const picked = applyPortrait(session.profile, "heracles", portraitCatalog(null));
+  assert.equal(picked.ok, true);
+  assert.equal(picked.dossier.portraitId, "heracles");
+  assert.equal(applyPortrait(session.profile, "nope", portraitCatalog(null)).ok, false);
+  session.portraitOpen = false;
   for (const label of ["玩家", "人物圖鑑", "骰仔設定", "系統設定", "開始遊戲", "好友", "郵箱", "戰績", "教學", "活動", "商店"]) {
     assert.equal(hubText.includes(label), true, label);
   }
@@ -99,12 +111,33 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   assert.equal(modeText.includes("單一"), false);
   assert.equal(modeText.some((line) => line === "4 人" || line === "5 人" || line === "6 人"), false);
   assert.equal(walk(root).some((node) => node.attrs["data-action"] === "count"), false);
+  assert.equal(walk(root).some((node) => node.attrs["data-action"] === "story-pick"), false);
+  assert.equal(walk(root).filter((node) => node.className.includes("poster-card")).length, 2);
 
   session.mode = "solo";
+  session.screen = "story";
+  render(session);
+  const storyCards = walk(root).filter((node) => node.attrs["data-action"] === "story-pick");
+  assert.deepEqual(storyCards.map((node) => texts(node).find((line) => ["歸航", "斬怪", "圍城", "冥途", "金羊毛", "神戰"].includes(line))), ["歸航", "斬怪", "圍城", "冥途", "金羊毛", "神戰"]);
+  assert.equal(texts(root).includes("返回模式"), true);
+
+  const routed = createSession();
+  routed.steam = { name: "甲" };
+  assert.equal(previewMode(routed, "solo").ok, true);
+  assert.equal(routed.screen, "story");
+  assert.equal(chooseStory(routed, "troy").ok, true);
+  assert.equal(routed.screen, "select");
+  assert.equal(routed.storyId, "troy");
+
   session.screen = "select";
+  session.raceId = "deity";
+  session.heroId = "zeus";
   render(session);
   assert.equal(texts(root).includes("單人遊戲"), true);
   assert.equal(texts(root).includes("單一"), false);
+  const stage = walk(root).find((node) => node.className.includes("select-portrait"));
+  assert.match(stage.attrs.src, /heroes\/zeus\.jpg$/);
+  assert.equal(walk(root).some((node) => node.className.includes("select-stage")), false);
 
   session.screen = "codex";
   session.codexHeroId = null;
@@ -122,6 +155,7 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   const back = walk(root).find((node) => node.attrs["data-action"] === "codex-back");
   assert.equal(texts(back).join(""), "返回");
   assert.equal(walk(root).some((node) => node.attrs["data-hero-mode"] === "showcase"), true);
+  assert.match(walk(root).find((node) => node.className.includes("stage-scene")).attrs.src, /board-/);
   assert.equal(texts(root).includes("返回列表"), false);
   assert.equal(texts(root).includes("返回大廳"), false);
 });

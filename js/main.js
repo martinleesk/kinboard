@@ -1,7 +1,7 @@
 import {
   beginMode,
   browseHero,
-  chooseMode,
+  chooseStory,
   closeCodexHero,
   closeScreen,
   confirmSelection,
@@ -12,6 +12,7 @@ import {
   openScreen,
   openSettlement,
   praisePlayer,
+  previewMode,
   readyStart,
   returnToMode,
   returnToSelect,
@@ -20,7 +21,6 @@ import {
   setCodexFilter,
   setCodexSize,
   setMatchCount,
-  setStory,
   setTurnSeconds,
   toggleSetting,
   syncTurnClock,
@@ -28,6 +28,7 @@ import {
 } from "./flow.js";
 import { dismissOwnContinue, pickAction } from "./table-ai.js";
 import { browserStore, loadDossier, saveDossier, updateIdentity } from "./profile.js";
+import { applyPortrait, portraitCatalog } from "./portraits.js";
 import {
   applyMapPans,
   onMapPointerDown,
@@ -320,7 +321,7 @@ function onClick(event) {
   }
   if (action === "enter-hub") return apply(enterHub(app));
   if (action === "begin-mode") return apply(beginMode(app));
-  if (action === "choose-mode") return apply(chooseMode(app, trigger.dataset.mode));
+  if (action === "choose-mode") return apply(previewMode(app, trigger.dataset.mode));
   if (action === "back-mode") return apply(returnToMode(app));
   if (action === "race") return apply(selectRace(app, trigger.dataset.race));
   if (action === "hero") return apply(selectHero(app, trigger.dataset.hero));
@@ -354,7 +355,28 @@ function onClick(event) {
     return apply(result);
   }
   if (action === "count") return apply(setMatchCount(app, Number(trigger.dataset.count)));
-  if (action === "story-pick") return apply(setStory(app, trigger.dataset.story));
+  if (action === "story-pick") return apply(chooseStory(app, trigger.dataset.story));
+  if (action === "portrait-open") {
+    app.portraitOpen = true;
+    paint();
+    return;
+  }
+  if (action === "portrait-close") {
+    app.portraitOpen = false;
+    paint();
+    return;
+  }
+  if (action === "portrait-pick") {
+    const catalog = portraitCatalog(app.steam?.avatar);
+    const result = applyPortrait(app.profile, trigger.dataset.portrait, catalog);
+    if (!result.ok) return apply(result);
+    app.profile = result.dossier;
+    saveDossier(browserStore(), app.profile);
+    app.portraitOpen = false;
+    app.message = "";
+    paint();
+    return;
+  }
   if (action === "invite-friend" || action === "invite") {
     inviteSteamFriend().then((result) => {
       app.message = result.message;

@@ -4,7 +4,7 @@ import { RACES, RACE_LIST } from "./races.js";
 import { STORIES } from "./stories.js";
 import { createTable } from "./table.js";
 
-export const SCREEN_ORDER = ["start", "hub", "mode", "select", "match", "play", "settle"];
+export const SCREEN_ORDER = ["start", "hub", "mode", "story", "select", "match", "play", "settle"];
 export const MENU_SCREENS = ["profile", "codex", "dice", "settings", "friends", "mail", "record", "tutorial", "events", "shop"];
 export const TURN_SECONDS_DEFAULT = 30;
 
@@ -142,6 +142,28 @@ export function chooseMode(session, mode) {
     : "多人連線。可以邀請好友；未入席的位子仍由電腦補上。";
   session.message = message;
   return { ok: true, message };
+}
+
+/** Mode card opens the story wall. chooseMode itself still lands on select for a direct start. */
+export function previewMode(session, mode) {
+  const result = chooseMode(session, mode);
+  if (!result.ok) return result;
+  session.screen = "story";
+  session.heroConfirmed = false;
+  return { ok: true, screen: "story", message: result.message };
+}
+
+export function chooseStory(session, storyId) {
+  if (session.mode !== "solo" && session.mode !== "online") {
+    return { ok: false, reason: "先選單人遊戲或多人連線。" };
+  }
+  const picked = setStory(session, storyId);
+  if (!picked.ok) return picked;
+  session.screen = "select";
+  session.heroConfirmed = false;
+  ensureRoster(session);
+  session.message = "";
+  return { ok: true, storyId };
 }
 
 export function beginSelect(session) {

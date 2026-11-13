@@ -10,6 +10,7 @@ export function emptyDossier() {
     wins: 0,
     losses: 0,
     recent: [],
+    portraitId: "zeus",
   };
 }
 
@@ -64,6 +65,7 @@ export function loadDossier(store) {
             : [],
         }))
         : [],
+      portraitId: typeof data.portraitId === "string" && data.portraitId ? data.portraitId.slice(0, 40) : "zeus",
     };
   } catch {
     return emptyDossier();

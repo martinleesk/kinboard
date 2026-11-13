@@ -1,6 +1,7 @@
 import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon, takenHeroIds } from "./flow.js";
 import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, listedAbilities, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
+import { MODE_ART, STORY_ART, portraitCatalog, realmScene, resolvePortrait } from "./portraits.js";
 import { STORIES } from "./stories.js";
 import { glassBoard } from "./board-view.js";
 import { SHAPES } from "./paths.js";
@@ -116,6 +117,7 @@ export function render(app) {
     start: startScreen,
     hub: hubScreen,
     mode: modeScreen,
+    story: storyScreen,
     select: selectScreen,
     match: matchScreen,
     play: table,
@@ -224,19 +226,22 @@ function hubScreen(app) {
   ];
   return h("main", { class: "hall depth-hall hub-hall" }, [
     h("div", { class: "hub-lobby" }, [
-      h("button", {
-        type: "button",
-        class: "hub-player",
-        "data-action": "menu",
-        "data-screen": "profile",
-      }, [
+      portraitPicker(app),
+      h("section", { class: "hub-player" }, [
         profilePortrait(app),
-        h("span", { class: "hub-mark" }, [lobbyIcon("player")]),
-        h("p", { class: "eyebrow" }, ["玩家"]),
-        h("strong", {}, [shownName(app)]),
-        h("em", {}, [shownTitle(app)]),
-        h("span", {}, [`${app.profile?.played || 0} 場 · ${app.profile?.wins || 0} 勝`]),
-        app.message ? h("span", { class: "hub-note" }, [app.message]) : null,
+        h("button", {
+          type: "button",
+          class: "hub-id",
+          "data-action": "menu",
+          "data-screen": "profile",
+        }, [
+          h("span", { class: "hub-mark" }, [lobbyIcon("player")]),
+          h("p", { class: "eyebrow" }, ["玩家"]),
+          h("strong", {}, [shownName(app)]),
+          h("em", {}, [shownTitle(app)]),
+          h("span", {}, [`${app.profile?.played || 0} 場 · ${app.profile?.wins || 0} 勝`]),
+          app.message ? h("span", { class: "hub-note" }, [app.message]) : null,
+        ]),
       ]),
       h("div", { class: "hub-side" }, side.map(([screen, icon, label, copy]) => h("button", {
         type: "button",
@@ -281,94 +286,36 @@ const HUB_ICONS = [
 ];
 
 function profilePortrait(app) {
-  const photo = app.steam?.avatar || "";
-  const image = h("img", {
-    class: "hub-photo",
-    alt: shownName(app) || "旅人",
-  });
-  const reveal = () => {
-    const frame = image.closest?.(".hub-portrait");
-    const wide = Number(image.naturalWidth) > 8 && Number(image.naturalHeight) > 8;
-    if (!wide) {
-      image.remove?.();
-      return;
-    }
-    frame?.classList?.add("is-filled");
-  };
-  image.onload = reveal;
-  image.onerror = () => {
-    image.remove?.();
-  };
-  image.src = photo || "./assets/pieces/zeus.png";
-  return h("span", { class: `hub-portrait${photo ? " is-photo" : ""}` }, [
-    h("span", { class: "bust-well" }, [
-      marbleBust(),
-      image,
-    ]),
+  const catalog = portraitCatalog(app.steam?.avatar);
+  const portrait = resolvePortrait(catalog, app.profile?.portraitId || "zeus");
+  return h("button", {
+    type: "button",
+    class: `hub-portrait${portrait.kind === "marble" ? " is-marble" : ""}`,
+    "data-action": "portrait-open",
+    "aria-label": "選擇頭像",
+  }, [
+    h("img", { src: portrait.src, alt: portrait.label }),
   ]);
 }
 
-function marbleBust() {
-  return svgEl("svg", {
-    class: "marble-bust",
-    viewBox: "0 0 360 460",
-    "aria-hidden": "true",
-  }, [
-    svgEl("defs", {}, [
-      svgEl("linearGradient", { id: "bust-stone", x1: "0", y1: "0", x2: "1", y2: "1" }, [
-        svgEl("stop", { offset: "0%", "stop-color": "#f8f4ee" }),
-        svgEl("stop", { offset: "48%", "stop-color": "#e3d9cc" }),
-        svgEl("stop", { offset: "100%", "stop-color": "#b3a898" }),
-      ]),
-      svgEl("linearGradient", { id: "bust-shade", x1: "0", y1: "0", x2: "0.15", y2: "1" }, [
-        svgEl("stop", { offset: "0%", "stop-color": "#fbf8f4" }),
-        svgEl("stop", { offset: "55%", "stop-color": "#ddd4c8" }),
-        svgEl("stop", { offset: "100%", "stop-color": "#9c9388" }),
-      ]),
-      svgEl("linearGradient", { id: "bust-bronze", x1: "0", y1: "0", x2: "0", y2: "1" }, [
-        svgEl("stop", { offset: "0%", "stop-color": "#f6e0b0" }),
-        svgEl("stop", { offset: "48%", "stop-color": "#b87432" }),
-        svgEl("stop", { offset: "100%", "stop-color": "#6a3c14" }),
-      ]),
+function portraitPicker(app) {
+  if (!app.portraitOpen) return null;
+  const catalog = portraitCatalog(app.steam?.avatar);
+  const current = app.profile?.portraitId || "zeus";
+  return h("div", { class: "portrait-picker", role: "dialog", "aria-label": "選擇頭像" }, [
+    h("div", { class: "portrait-picker-head" }, [
+      h("strong", {}, ["選擇頭像"]),
+      h("button", { type: "button", class: "ghost", "data-action": "portrait-close" }, ["關閉"]),
     ]),
-    svgEl("ellipse", { cx: "180", cy: "424", rx: "132", ry: "22", fill: "#cfc4b6" }),
-    svgEl("path", { d: "M64 348h232v58c0 22-52 34-116 34S64 428 64 406z", fill: "url(#bust-stone)" }),
-    svgEl("rect", { x: "72", y: "334", width: "216", height: "18", rx: "5", fill: "url(#bust-bronze)" }),
-    svgEl("path", {
-      d: "M86 292c16-52 46-86 94-86s78 34 94 86c10 34-8 78-42 102H128c-34-24-52-68-42-102z",
-      fill: "url(#bust-shade)",
-    }),
-    svgEl("path", {
-      d: "M124 248c18 46 14 96 4 140M168 230c8 54 2 108-10 156M214 240c-2 52 8 102 18 146",
-      fill: "none",
-      stroke: "rgba(110,98,86,0.4)",
-      "stroke-width": "3",
-      "stroke-linecap": "round",
-    }),
-    svgEl("path", { d: "M154 198h52l10 40h-72z", fill: "#f3ece3" }),
-    svgEl("ellipse", { cx: "180", cy: "150", rx: "54", ry: "62", fill: "url(#bust-shade)" }),
-    svgEl("path", {
-      d: "M126 154c-8-52 30-86 54-86s62 34 54 86c10 12 18 32 12 52-20 8-34 2-44-6-8 18-30 28-52 22-18-6-30-16-38-32 2-16 6-32 14-36z",
-      fill: "#d5ccc0",
-    }),
-    svgEl("path", {
-      d: "M138 172c10 32 20 52 42 58 24-6 36-28 44-58-12 12-26 18-44 18s-32-6-42-18z",
-      fill: "#b7aea2",
-    }),
-    svgEl("path", {
-      d: "M128 116c18-20 36-30 52-30s34 10 52 30",
-      fill: "none",
-      stroke: "url(#bust-bronze)",
-      "stroke-width": "7",
-      "stroke-linecap": "round",
-    }),
-    svgEl("path", {
-      d: "M174 142c10 8 10 20 2 28",
-      fill: "none",
-      stroke: "rgba(110,98,86,0.45)",
-      "stroke-width": "2.4",
-      "stroke-linecap": "round",
-    }),
+    h("div", { class: "portrait-grid" }, catalog.map((item) => h("button", {
+      type: "button",
+      class: `portrait-choice${item.kind === "marble" ? " is-marble" : ""}${current === item.id ? " is-on" : ""}`,
+      "data-action": "portrait-pick",
+      "data-portrait": item.id,
+    }, [
+      h("img", { src: item.src, alt: item.label }),
+      h("span", {}, [item.label]),
+    ]))),
   ]);
 }
 
@@ -502,45 +449,63 @@ function shopScreen() {
   ]);
 }
 
+function wallCard({ art, kicker, title, copy, on, extra }) {
+  return h("button", {
+    type: "button",
+    class: `poster-card${on ? " is-on" : ""}`,
+    style: `background-image:url("${art}")`,
+    ...extra,
+  }, [
+    h("span", { class: "poster-shade" }),
+    h("span", { class: "poster-copy" }, [
+      kicker ? h("p", { class: "eyebrow" }, [kicker]) : null,
+      h("strong", {}, [title]),
+      copy ? h("span", {}, [copy]) : null,
+    ]),
+  ]);
+}
+
 function modeScreen(app) {
   return hall(app, "mode-hall", [
-    h("header", { class: "lobby-head" }, [
-      h("p", { class: "eyebrow" }, ["模式"]),
-      h("h2", {}, ["先選怎麼開局"]),
-      h("p", { class: "lede" }, ["單人遊戲由電腦補滿空位。多人連線可以邀請好友，未入席的位子同樣由電腦補上。"]),
+    h("p", { class: "scene-kicker" }, ["先選怎麼開局"]),
+    h("div", { class: "poster-row poster-modes" }, [
+      wallCard({
+        action: "choose-mode",
+        art: MODE_ART.solo,
+        kicker: "Solo",
+        title: "單人遊戲",
+        copy: "你對電腦。固定六席，空位自動補上。",
+        on: app.mode === "solo",
+        extra: { "data-action": "choose-mode", "data-mode": "solo" },
+      }),
+      wallCard({
+        action: "choose-mode",
+        art: MODE_ART.online,
+        kicker: "Online",
+        title: "多人連線",
+        copy: "邀請好友。這版未連上的席位仍由電腦代打。",
+        on: app.mode === "online",
+        extra: { "data-action": "choose-mode", "data-mode": "online" },
+      }),
     ]),
-    h("div", { class: "mode-grid" }, [
-      h("button", {
-        type: "button",
-        class: `mode-card${app.mode === "solo" ? " is-on" : ""}`,
-        "data-action": "choose-mode",
-        "data-mode": "solo",
-      }, [
-        h("p", { class: "eyebrow" }, ["Solo"]),
-        h("strong", {}, ["單人遊戲"]),
-        h("span", {}, ["你對電腦。固定六席，空位自動補上。"]),
-      ]),
-      h("button", {
-        type: "button",
-        class: `mode-card${app.mode === "online" ? " is-on" : ""}`,
-        "data-action": "choose-mode",
-        "data-mode": "online",
-      }, [
-        h("p", { class: "eyebrow" }, ["Online"]),
-        h("strong", {}, ["多人連線"]),
-        h("span", {}, ["邀請好友。這版未連上的席位仍由電腦代打。"]),
-      ]),
-    ]),
-    h("div", { class: "mode-foot" }, [
-      h("div", { class: "count-row" }, Object.values(STORIES).map((story) => h("button", {
-        type: "button",
-        class: `count${app.storyId === story.id ? " is-on" : ""}`,
-        "data-action": "story-pick",
-        "data-story": story.id,
-      }, [story.title]))),
-      h("button", { type: "button", class: "ghost", "data-action": "enter-hub" }, ["返回主畫面"]),
-    ]),
+    h("button", { type: "button", class: "ghost scene-back", "data-action": "enter-hub" }, ["返回主畫面"]),
     app.message ? h("p", { class: "hint" }, [app.message]) : null,
+  ]);
+}
+
+function storyScreen(app) {
+  return hall(app, "story-hall", [
+    h("p", { class: "scene-kicker" }, ["先選這一局的故事"]),
+    h("div", { class: "poster-row poster-stories" }, Object.values(STORIES).map((story) => wallCard({
+      action: "story-pick",
+      art: STORY_ART[story.id],
+      kicker: story.kicker,
+      title: story.title,
+      copy: story.myth,
+      on: app.storyId === story.id,
+      extra: { "data-action": "story-pick", "data-story": story.id },
+    }))),
+    h("button", { type: "button", class: "ghost scene-back", "data-action": "back-mode" }, ["返回模式"]),
   ]);
 }
 
@@ -589,7 +554,7 @@ function selectScreen(app) {
         roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物才會出現。"]) : null,
       ]),
       ready ? selectDetail(picked) : h("aside", { class: "select-detail is-empty" }, [
-        h("p", {}, ["選定人物後，右側顯示大肖像、力量、護體、速度、靈魄、睿智，同專屬被動。"]),
+        h("p", { class: "scene-kicker" }, ["選定人物後，右側顯示大肖像同五維。"]),
       ]),
     ]),
     app.message ? h("p", { class: "hint" }, [app.message]) : null,
@@ -620,18 +585,13 @@ function selectScreen(app) {
 
 function selectDetail(hero) {
   const passive = passiveForHero(hero);
-  return h("aside", { class: "select-detail" }, [
-    heroSlot(hero, "showcase", `select-${hero.id}`, "select-stage"),
+  return h("aside", { class: "select-detail hero-stage-pane" }, [
+    h("img", { class: "select-portrait", src: hero.portrait, alt: hero.name }),
     h("div", { class: "select-copy" }, [
       h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet}`]),
       h("h2", {}, [hero.name]),
       h("p", { class: "lede" }, [hero.blurb]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
-      ...listedAbilities(hero).map((block) => h("div", { class: "passive-block" }, [
-        h("p", { class: "eyebrow" }, [block.label]),
-        h("strong", {}, [block.name]),
-        h("p", {}, [block.text]),
-      ])),
     ]),
   ]);
 }
@@ -891,18 +851,14 @@ function codexGrid(app) {
   }));
 }
 
-function codexDetail(hero, size) {
+function codexDetail(hero) {
   const passive = passiveForHero(hero);
-  const stage = heroSlot(hero, "showcase", `codex-${hero.id}`, "codex-stage-view");
-  if (stage) stage.style.height = `${Math.max(size, 420)}px`;
-  return h("article", { class: "hero-detail" }, [
-    h("div", { class: "detail-art" }, [
-      stage,
-    ]),
-    h("div", { class: "detail-rail" }, [
+  return h("article", { class: "hero-detail hero-stage-pane" }, [
+    h("img", { class: "stage-scene", src: realmScene(hero.realm), alt: "" }),
+    heroSlot(hero, "showcase", `codex-${hero.id}`, "codex-stage-view"),
+    h("div", { class: "select-copy detail-overlay" }, [
       h("p", { class: "eyebrow" }, [passive.name]),
       h("h2", {}, [hero.name]),
-      h("p", { class: "epithet" }, [hero.epithet]),
       h("p", { class: "lede" }, [hero.blurb]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
       passiveBlock(passive),
