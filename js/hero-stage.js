@@ -356,7 +356,48 @@ function retarget(view, slot) {
   }
   ensurePoster(view, slot);
   if (!view.camera) ensureCamera(view);
+  bindOrbit(view);
   if (src) mountModel(view);
+}
+
+function bindOrbit(view) {
+  const slot = view.slot;
+  if (slot.dataset.heroOrbit !== "1" || slot.dataset.orbitBound === "1") return;
+  slot.dataset.orbitBound = "1";
+  if (!Number.isFinite(view.orbitYaw)) view.orbitYaw = Number(slot.dataset.heroYaw || 0.4);
+  if (!Number.isFinite(view.orbitPitch)) view.orbitPitch = 0.16;
+  if (!Number.isFinite(view.orbitZoom)) view.orbitZoom = 1;
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  const stop = () => {
+    dragging = false;
+    slot.classList.remove("is-orbiting");
+  };
+  slot.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    dragging = true;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    slot.classList.add("is-orbiting");
+    slot.setPointerCapture?.(event.pointerId);
+  });
+  slot.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    view.orbitYaw -= dx * 0.01;
+    view.orbitPitch = Math.min(0.72, Math.max(0.06, view.orbitPitch + dy * 0.004));
+  });
+  slot.addEventListener("pointerup", stop);
+  slot.addEventListener("pointercancel", stop);
+  slot.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const step = event.deltaY > 0 ? 1.06 : 0.94;
+    view.orbitZoom = Math.min(1.35, Math.max(0.72, (view.orbitZoom || 1) * step));
+  }, { passive: false });
 }
 
 function destroy(view) {
@@ -385,7 +426,20 @@ function frameCamera(view, now) {
   if (!view.camera || !view.model) return;
   // Statues are glTF Y-up. Reset up every frame so a bad lookAt cannot roll the figure.
   view.camera.up.set(0, 1, 0);
-  if (view.mode === "showcase") {
+  if (view.mode === "showcase" && view.slot.dataset.heroOrbit === "1") {
+    const yaw = Number.isFinite(view.orbitYaw) ? view.orbitYaw : Number(view.slot.dataset.heroYaw || 0.4);
+    const pitch = Math.min(0.72, Math.max(0.06, view.orbitPitch || 0.16));
+    const radius = view.radius * (view.orbitZoom || 1);
+    const lookY = Number.isFinite(view.lookY) ? view.lookY : view.center.y;
+    const lift = Math.sin(pitch);
+    const reach = Math.cos(pitch);
+    view.camera.position.set(
+      view.center.x + Math.sin(yaw) * reach * radius,
+      lookY + lift * radius,
+      view.center.z + Math.cos(yaw) * reach * radius,
+    );
+    view.camera.lookAt(view.center.x, lookY, view.center.z);
+  } else if (view.mode === "showcase") {
     const locked = view.slot.dataset.heroLocked === "1";
     const sway = locked ? 0 : Math.sin(now * 0.00032) * 0.12;
     const yaw = Number(view.slot.dataset.heroYaw || 0.28) + sway;

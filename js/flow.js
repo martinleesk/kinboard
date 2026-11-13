@@ -132,7 +132,7 @@ export function beginMode(session) {
 
 export function chooseMode(session, mode) {
   if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
-  if (mode !== "solo" && mode !== "online") return { ok: false, reason: "先選單一或多人連線。" };
+  if (mode !== "solo" && mode !== "online") return { ok: false, reason: "先選單人遊戲或多人連線。" };
   session.mode = mode;
   session.screen = "select";
   session.heroConfirmed = false;
@@ -142,6 +142,17 @@ export function chooseMode(session, mode) {
     : "多人連線。可以邀請好友；未入席的位子仍由電腦補上。";
   session.message = message;
   return { ok: true, message };
+}
+
+/** Highlight a mode and stay on the mode page. 確定 calls beginSelect. */
+export function previewMode(session, mode) {
+  if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
+  if (mode !== "solo" && mode !== "online") return { ok: false, reason: "先選單人遊戲或多人連線。" };
+  session.mode = mode;
+  session.screen = "mode";
+  session.heroConfirmed = false;
+  session.message = "";
+  return { ok: true, mode };
 }
 
 export function beginSelect(session) {

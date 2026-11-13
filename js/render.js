@@ -1,6 +1,7 @@
 import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon, takenHeroIds } from "./flow.js";
 import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, listedAbilities, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
+import { MODE_ART, codexBackdrop, codexFace, portraitCatalog, resolvePortrait } from "./portraits.js";
 import { STORIES } from "./stories.js";
 import { glassBoard } from "./board-view.js";
 import { SHAPES } from "./paths.js";
@@ -37,7 +38,7 @@ function heroOf(id) {
   return HEROES.find((hero) => hero.id === id) || HEROES[0];
 }
 
-function heroSlot(hero, mode, key, className = "") {
+function heroSlot(hero, mode, key, className = "", options = {}) {
   if (mode === "bust" && String(key).startsWith("pick-")) {
     return h("span", { class: "pick-portrait" }, [
       h("img", { src: hero.portrait, alt: hero.name }),
@@ -51,9 +52,11 @@ function heroSlot(hero, mode, key, className = "") {
     "data-hero-mode": mode,
     "data-hero-key": key,
     "data-hero-src": src,
-    "data-hero-fallback": hero.portrait || hero.figure,
-    "data-hero-poster": hero.portrait,
-    "data-hero-yaw": hero.boardYaw ?? 0.4,
+    "data-hero-fallback": options.poster === false ? null : (hero.portrait || hero.figure),
+    "data-hero-poster": options.poster === false ? null : hero.portrait,
+    "data-hero-yaw": options.yaw ?? hero.boardYaw ?? 0.55,
+    "data-hero-orbit": options.orbit ? "1" : null,
+    "data-hero-locked": options.orbit ? "1" : null,
   });
 }
 
@@ -163,15 +166,8 @@ function settingsLauncher() {
 }
 
 function hallTop(app, options = {}) {
-  return h("header", { class: "hall-top" }, [
-    h("div", { class: "brand-stack" }, [
-      h("div", { class: "brand" }, [
-        h("p", { class: "eyebrow" }, ["Kinboard"]),
-        h("h1", {}, ["神裔棋盤"]),
-      ]),
-    ]),
-    options.settings === false ? null : settingsLauncher(),
-  ]);
+  if (options.settings === false) return null;
+  return h("header", { class: "hall-top" }, [settingsLauncher()]);
 }
 
 function dock(app) {
@@ -224,19 +220,21 @@ function hubScreen(app) {
   ];
   return h("main", { class: "hall depth-hall hub-hall" }, [
     h("div", { class: "hub-lobby" }, [
-      h("button", {
-        type: "button",
-        class: "hub-player",
-        "data-action": "menu",
-        "data-screen": "profile",
-      }, [
-        profilePortrait(app),
-        h("span", { class: "hub-mark" }, [lobbyIcon("player")]),
-        h("p", { class: "eyebrow" }, ["玩家"]),
-        h("strong", {}, [shownName(app)]),
-        h("em", {}, [shownTitle(app)]),
-        h("span", {}, [`${app.profile?.played || 0} 場 · ${app.profile?.wins || 0} 勝`]),
-        app.message ? h("span", { class: "hub-note" }, [app.message]) : null,
+      h("section", { class: "hub-player" }, [
+        portraitMenu(app),
+        h("button", {
+          type: "button",
+          class: "hub-id",
+          "data-action": "menu",
+          "data-screen": "profile",
+        }, [
+          h("span", { class: "hub-mark" }, [lobbyIcon("player")]),
+          h("p", { class: "eyebrow" }, ["玩家"]),
+          h("strong", {}, [shownName(app)]),
+          h("em", {}, [shownTitle(app)]),
+          h("span", {}, [`${app.profile?.played || 0} 場 · ${app.profile?.wins || 0} 勝`]),
+          app.message ? h("span", { class: "hub-note" }, [app.message]) : null,
+        ]),
       ]),
       h("div", { class: "hub-side" }, side.map(([screen, icon, label, copy]) => h("button", {
         type: "button",
@@ -255,7 +253,7 @@ function hubScreen(app) {
         h("span", { class: "hub-copy" }, [
           h("small", {}, ["開始對局"]),
           h("strong", {}, ["開始遊戲"]),
-          h("span", {}, ["先選單一或多人連線，再選血脈同人物。"]),
+          h("span", {}, ["先選單人遊戲或多人連線，再選血脈同人物。"]),
         ]),
       ]),
       h("nav", { class: "hub-rail", "aria-label": "大廳" }, HUB_ICONS.map((item) => h("button", {
@@ -280,13 +278,31 @@ const HUB_ICONS = [
   { screen: "shop", icon: "shop", label: "商店" },
 ];
 
-function profilePortrait(app) {
-  const photo = app.steam?.avatar || "";
-  return h("span", { class: `hub-portrait${photo ? " is-photo" : ""}` }, [
-    h("img", {
-      src: photo || "./assets/pieces/zeus.png",
-      alt: shownName(app),
-    }),
+function portraitMenu(app) {
+  const catalog = portraitCatalog(app.steam?.avatar);
+  const portrait = resolvePortrait(catalog, app.profile?.portraitId || "zeus");
+  const open = Boolean(app.portraitOpen);
+  return h("div", { class: `portrait-menu${open ? " is-open" : ""}` }, [
+    h("button", {
+      type: "button",
+      class: `hub-portrait${portrait.kind === "marble" ? " is-marble" : ""}`,
+      "data-action": "portrait-open",
+      "aria-expanded": open ? "true" : "false",
+      "aria-label": "選擇頭像",
+    }, [
+      h("img", { src: portrait.src, alt: portrait.label }),
+      h("span", { class: "portrait-caret" }, ["▾"]),
+    ]),
+    open ? h("div", { class: "portrait-drop", role: "listbox", "aria-label": "選擇頭像" }, catalog.map((item) => h("button", {
+      type: "button",
+      role: "option",
+      class: `portrait-choice${item.kind === "marble" ? " is-marble" : ""}${portrait.id === item.id ? " is-on" : ""}`,
+      "data-action": "portrait-pick",
+      "data-portrait": item.id,
+    }, [
+      h("img", { src: item.src, alt: "" }),
+      h("span", {}, [item.label]),
+    ]))) : null,
   ]);
 }
 
@@ -420,43 +436,64 @@ function shopScreen() {
   ]);
 }
 
+function wallCard({ art, kicker, title, copy, on, extra }) {
+  return h("button", {
+    type: "button",
+    class: `poster-card${on ? " is-on" : ""}`,
+    style: `background-image:url("${art}")`,
+    ...extra,
+  }, [
+    h("span", { class: "poster-shade" }),
+    h("span", { class: "poster-copy" }, [
+      kicker ? h("p", { class: "eyebrow" }, [kicker]) : null,
+      h("strong", {}, [title]),
+      copy ? h("span", {}, [copy]) : null,
+    ]),
+  ]);
+}
+
 function modeScreen(app) {
+  const online = app.mode === "online";
+  const armed = app.mode === "solo" || app.mode === "online";
   return hall(app, "mode-hall", [
-    h("header", { class: "lobby-head" }, [
-      h("p", { class: "eyebrow" }, ["模式"]),
-      h("h2", {}, ["先選怎麼開局"]),
-      h("p", { class: "lede" }, ["單一由電腦補滿空位。多人連線可以邀請好友，未入席的位子同樣由電腦補上。"]),
+    h("p", { class: "scene-kicker" }, ["先選怎麼開局"]),
+    h("div", { class: "poster-row poster-modes" }, [
+      wallCard({
+        art: MODE_ART.solo,
+        kicker: "Solo",
+        title: "單人遊戲",
+        copy: "你對電腦。固定六席，空位自動補上。",
+        on: app.mode === "solo",
+        extra: { "data-action": "choose-mode", "data-mode": "solo" },
+      }),
+      wallCard({
+        art: MODE_ART.online,
+        kicker: "Online",
+        title: "多人連線",
+        copy: "邀請好友。這版未連上的席位仍由電腦代打。",
+        on: online,
+        extra: { "data-action": "choose-mode", "data-mode": "online" },
+      }),
     ]),
-    h("div", { class: "mode-grid" }, [
+    h("div", { class: "mode-actions" }, [
       h("button", {
         type: "button",
-        class: `mode-card${app.mode === "solo" ? " is-on" : ""}`,
-        "data-action": "choose-mode",
-        "data-mode": "solo",
-      }, [
-        h("p", { class: "eyebrow" }, ["Solo"]),
-        h("strong", {}, ["單一"]),
-        h("span", {}, ["你對電腦。固定六席，空位自動補上。"]),
-      ]),
+        class: "ghost mode-action",
+        "data-action": "invite-friend",
+        disabled: online ? null : "disabled",
+        title: online ? "經 Steam 邀請好友" : "單人對局由電腦補滿空位，不設邀請。",
+      }, ["邀請好友"]),
+      h("p", { class: "invite-note" }, [online
+        ? "多人連線可以邀請好友。未入席的位子由電腦補上。"
+        : "單人對局由電腦補滿空位，邀請好友先不開放。"]),
+      h("span", { class: "action-spacer" }),
+      h("button", { type: "button", class: "ghost mode-action", "data-action": "enter-hub" }, ["返回主畫面"]),
       h("button", {
         type: "button",
-        class: `mode-card${app.mode === "online" ? " is-on" : ""}`,
-        "data-action": "choose-mode",
-        "data-mode": "online",
-      }, [
-        h("p", { class: "eyebrow" }, ["Online"]),
-        h("strong", {}, ["多人連線"]),
-        h("span", {}, ["邀請好友。這版未連上的席位仍由電腦代打。"]),
-      ]),
-    ]),
-    h("div", { class: "mode-foot" }, [
-      h("div", { class: "count-row" }, Object.values(STORIES).map((story) => h("button", {
-        type: "button",
-        class: `count${app.storyId === story.id ? " is-on" : ""}`,
-        "data-action": "story-pick",
-        "data-story": story.id,
-      }, [story.title]))),
-      h("button", { type: "button", class: "ghost", "data-action": "enter-hub" }, ["返回主畫面"]),
+        class: "go mode-action",
+        "data-action": "confirm-mode",
+        disabled: armed ? null : "disabled",
+      }, ["確定"]),
     ]),
     app.message ? h("p", { class: "hint" }, [app.message]) : null,
   ]);
@@ -472,7 +509,7 @@ function selectScreen(app) {
     h("div", { class: "select-layout" }, [
       h("section", { class: "select-main" }, [
         h("header", { class: "lobby-head" }, [
-          h("p", { class: "eyebrow" }, [app.mode === "online" ? "多人連線" : "單一"]),
+          h("p", { class: "eyebrow" }, [app.mode === "online" ? "多人連線" : "單人遊戲"]),
           h("h2", {}, ["先選血脈，再選人"]),
           h("p", { class: "lede" }, ["血脈在上，該血脈的人物在下面。已被其他席選走的人物仍可查看，但不能再選。"]),
         ]),
@@ -507,7 +544,7 @@ function selectScreen(app) {
         roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物才會出現。"]) : null,
       ]),
       ready ? selectDetail(picked) : h("aside", { class: "select-detail is-empty" }, [
-        h("p", {}, ["選定人物後，右側顯示大肖像、力量、護體、速度、靈魄、睿智，同專屬被動。"]),
+        h("p", { class: "scene-kicker" }, ["選定人物後，右側顯示大肖像同五維。"]),
       ]),
     ]),
     app.message ? h("p", { class: "hint" }, [app.message]) : null,
@@ -538,18 +575,13 @@ function selectScreen(app) {
 
 function selectDetail(hero) {
   const passive = passiveForHero(hero);
-  return h("aside", { class: "select-detail" }, [
-    heroSlot(hero, "showcase", `select-${hero.id}`, "select-stage"),
+  return h("aside", { class: "select-detail hero-stage-pane" }, [
+    h("img", { class: "select-portrait", src: hero.portrait, alt: hero.name }),
     h("div", { class: "select-copy" }, [
       h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet}`]),
       h("h2", {}, [hero.name]),
       h("p", { class: "lede" }, [hero.blurb]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
-      ...listedAbilities(hero).map((block) => h("div", { class: "passive-block" }, [
-        h("p", { class: "eyebrow" }, [block.label]),
-        h("strong", {}, [block.name]),
-        h("p", {}, [block.text]),
-      ])),
     ]),
   ]);
 }
@@ -752,52 +784,55 @@ function statCell(label, value) {
 }
 
 function codexScreen(app) {
-  const hero = app.codexHeroId ? heroOf(app.codexHeroId) : null;
-  const size = app.codexSize || 220;
+  const roster = heroesForCodex(app);
+  const shown = roster.find((hero) => hero.id === app.codexHeroId) || roster[0] || null;
+  const size = app.codexSize || 180;
   return hall(app, "codex-hall", [
     h("div", { class: "codex-tools" }, [
+      h("button", { type: "button", class: "ghost", "data-action": "codex-lobby" }, ["返回大廳"]),
       h("span", {}, ["圖像大小"]),
-      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "180" }, ["小"]),
-      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "240" }, ["中"]),
-      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "320" }, ["大"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "160" }, ["小"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "200" }, ["中"]),
+      h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "240" }, ["大"]),
       h("input", {
         type: "range",
         min: "160",
-        max: "340",
-        value: String(size),
+        max: "260",
+        value: String(Math.min(Math.max(size, 160), 260)),
         "data-action": "codex-size",
         "aria-label": "角色圖像大小",
       }),
       h("em", { class: "size-read" }, [`${size}`]),
     ]),
-      backButton(),
-      h("div", { class: "codex-body", style: `--card-h:${size}px` }, [
-      h("aside", { class: "codex-filters", "aria-label": "血脈" }, CODEX_FILTERS.map((filter) => h("button", {
-        type: "button",
-        class: app.codexFilter === filter.id ? "is-on" : "",
-        "data-action": "codex-filter",
-        "data-filter": filter.id,
-      }, [filter.name]))),
-      h("section", { class: "codex-stage" }, [
-        hero ? codexDetail(hero, size) : codexGrid(app),
+    h("div", { class: "codex-split", style: `--card-h:${Math.min(size, 220)}px` }, [
+      h("div", { class: "codex-left" }, [
+        h("aside", { class: "codex-filters", "aria-label": "血脈" }, CODEX_FILTERS.map((filter) => h("button", {
+          type: "button",
+          class: app.codexFilter === filter.id ? "is-on" : "",
+          "data-action": "codex-filter",
+          "data-filter": filter.id,
+        }, [filter.name]))),
+        codexGrid(app, shown),
       ]),
+      shown ? codexStage(shown) : h("p", { class: "hint" }, ["呢個血脈未有人物。"]),
     ]),
   ]);
 }
 
-function codexGrid(app) {
+function codexGrid(app, shown) {
   const roster = heroesForCodex(app);
   if (!roster.length) return h("p", { class: "hint" }, ["呢個血脈未有人物。"]);
   return h("div", { class: "codex-grid" }, roster.map((hero) => {
     const passive = passiveForHero(hero);
+    const on = shown && shown.id === hero.id;
     return h("button", {
       type: "button",
-      class: "codex-card",
+      class: `codex-card${on ? " is-on" : ""}`,
       "data-action": "codex-hero",
       "data-hero": hero.id,
     }, [
-      h("span", { class: "codex-art" }, [
-        heroSlot(hero, "bust", `codex-card-${hero.id}`),
+      h("span", { class: "codex-art", style: `--face:${codexFace(hero.id)}` }, [
+        h("img", { src: hero.portrait, alt: hero.name }),
       ]),
       h("strong", {}, [hero.name]),
       h("em", {}, [hero.epithet]),
@@ -806,22 +841,16 @@ function codexGrid(app) {
   }));
 }
 
-function codexDetail(hero, size) {
+function codexStage(hero) {
   const passive = passiveForHero(hero);
-  const stage = heroSlot(hero, "showcase", `codex-${hero.id}`, "codex-stage-view");
-  if (stage) stage.style.height = `${Math.max(size, 420)}px`;
-  return h("article", { class: "hero-detail" }, [
-    h("div", { class: "detail-art" }, [
-      stage,
-    ]),
-    h("div", { class: "detail-rail" }, [
+  return h("aside", { class: "codex-mesh" }, [
+    h("img", { class: "codex-backdrop", src: codexBackdrop(hero.id), alt: "" }),
+    heroSlot(hero, "showcase", `codex-${hero.id}`, "codex-stage-view", { poster: false, yaw: 0.45, orbit: true }),
+    h("div", { class: "select-copy detail-overlay" }, [
       h("p", { class: "eyebrow" }, [passive.name]),
       h("h2", {}, [hero.name]),
-      h("p", { class: "epithet" }, [hero.epithet]),
       h("p", { class: "lede" }, [hero.blurb]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
-      passiveBlock(passive),
-      h("button", { type: "button", class: "ghost", "data-action": "codex-back" }, ["返回列表"]),
     ]),
   ]);
 }
@@ -960,8 +989,6 @@ function lobby(app) {
 
   return h("main", { class: "lobby" }, [
     h("header", { class: "lobby-head" }, [
-      h("p", { class: "eyebrow" }, ["Kinboard"]),
-      h("h1", {}, ["神裔棋盤"]),
       h("p", { class: "lede" }, ["固定六席。同一界可以同坐。缺的位子由電腦補上。"]),
     ]),
     h("p", { class: "hint" }, ["固定六席。"]),
@@ -996,10 +1023,6 @@ function table(app) {
   const seconds = Math.max(0, Math.ceil((app.clock?.left ?? ((app.settings?.turnSeconds || TURN_SECONDS_DEFAULT) * 1000)) / 1000));
   const view = h("main", { class: "table-screen depth-table" }, [
     h("header", { class: "topbar" }, [
-      h("div", {}, [
-        h("p", { class: "eyebrow" }, ["Kinboard · 網格棋盤"]),
-        h("h1", {}, ["神裔棋盤"]),
-      ]),
       turnBanner(state, seat, human, seconds),
       omen(state),
       h("div", { class: "top-actions" }, [
