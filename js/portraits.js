@@ -5,6 +5,34 @@ export const MODE_ART = {
   online: "./assets/ui/board-heaven.jpg",
 };
 
+/** Scenic plate behind the codex mesh. Poseidon's sea is a still cropped from the world plate. */
+const CODEX_BACKDROP = {
+  zeus: "./assets/ui/board-heaven.jpg",
+  athena: "./assets/ui/board-heaven.jpg",
+  heracles: "./assets/ui/board-mortal.jpg",
+  perseus: "./assets/ui/board-mortal.jpg",
+  hades: "./assets/ui/board-hell.jpg",
+  poseidon: "./assets/ui/board-sea.jpg",
+};
+
+export function codexBackdrop(heroId) {
+  return CODEX_BACKDROP[heroId] || CODEX_BACKDROP.zeus;
+}
+
+/** One bust crop for every codex card, aimed at the painted face rather than the statue beside it. */
+const CODEX_FACE = {
+  heracles: "28% 24%",
+  perseus: "32% 18%",
+  zeus: "26% 20%",
+  hades: "38% 26%",
+  poseidon: "50% 8%",
+  athena: "44% 7%",
+};
+
+export function codexFace(heroId) {
+  return CODEX_FACE[heroId] || "center 18%";
+}
+
 /** Steam avatar, the six painted portraits, and the marble figures already in the repo. */
 export function portraitCatalog(steamAvatar) {
   const list = [];

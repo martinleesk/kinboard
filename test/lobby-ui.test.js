@@ -116,6 +116,8 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   assert.equal(walk(root).filter((node) => node.className.includes("poster-card")).length, 2);
   assert.equal(modeText.includes("確定"), true);
   assert.equal(modeText.includes("邀請好友"), true);
+  assert.equal(modeText.includes("神裔棋盤"), false);
+  assert.equal(modeText.includes("Kinboard"), false);
   assert.equal(walk(root).find((node) => node.attrs["data-action"] === "confirm-mode").attrs.disabled, "disabled");
 
   session.mode = "solo";
@@ -139,6 +141,7 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   render(session);
   assert.equal(texts(root).includes("單人遊戲"), true);
   assert.equal(texts(root).includes("單一"), false);
+  assert.equal(texts(root).includes("神裔棋盤"), false);
   const stage = walk(root).find((node) => node.className.includes("select-portrait"));
   assert.match(stage.attrs.src, /heroes\/zeus\.jpg$/);
   assert.equal(walk(root).some((node) => node.className.includes("select-stage")), false);
@@ -161,6 +164,24 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   assert.equal(mesh.attrs["data-hero-view"], "zeus");
   assert.equal(mesh.attrs["data-hero-poster"], undefined);
   assert.match(mesh.attrs["data-hero-src"], /zeus\.glb/);
+  assert.equal(mesh.attrs["data-hero-orbit"], "1");
+  assert.match(walk(root).find((node) => node.className.includes("codex-backdrop")).attrs.src, /board-heaven\.jpg$/);
   assert.equal(walk(root).some((node) => node.className.includes("stage-scene")), false);
   assert.equal(texts(root).includes("返回大廳"), true);
+  assert.equal(texts(root).includes("神裔棋盤"), false);
+  const faces = walk(root).filter((node) => node.className.includes("codex-art"));
+  assert.equal(faces.length, 6);
+  assert.equal(new Set(faces.map((node) => node.attrs.style)).size, 6);
+
+  session.codexHeroId = "hades";
+  render(session);
+  assert.match(walk(root).find((node) => node.className.includes("codex-backdrop")).attrs.src, /board-hell\.jpg$/);
+  session.codexHeroId = "poseidon";
+  render(session);
+  assert.match(walk(root).find((node) => node.className.includes("codex-backdrop")).attrs.src, /board-sea\.jpg$/);
+
+  session.screen = "start";
+  render(session);
+  assert.equal(texts(root).includes("神裔棋盤"), true);
+  assert.equal(texts(root).includes("Kinboard"), true);
 });

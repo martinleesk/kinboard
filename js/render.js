@@ -1,7 +1,7 @@
 import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon, takenHeroIds } from "./flow.js";
 import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, listedAbilities, passiveForHero } from "./heroes.js";
 import { shownName, shownTitle } from "./profile.js";
-import { MODE_ART, portraitCatalog, resolvePortrait } from "./portraits.js";
+import { MODE_ART, codexBackdrop, codexFace, portraitCatalog, resolvePortrait } from "./portraits.js";
 import { STORIES } from "./stories.js";
 import { glassBoard } from "./board-view.js";
 import { SHAPES } from "./paths.js";
@@ -55,6 +55,8 @@ function heroSlot(hero, mode, key, className = "", options = {}) {
     "data-hero-fallback": options.poster === false ? null : (hero.portrait || hero.figure),
     "data-hero-poster": options.poster === false ? null : hero.portrait,
     "data-hero-yaw": options.yaw ?? hero.boardYaw ?? 0.55,
+    "data-hero-orbit": options.orbit ? "1" : null,
+    "data-hero-locked": options.orbit ? "1" : null,
   });
 }
 
@@ -164,15 +166,8 @@ function settingsLauncher() {
 }
 
 function hallTop(app, options = {}) {
-  return h("header", { class: "hall-top" }, [
-    h("div", { class: "brand-stack" }, [
-      h("div", { class: "brand" }, [
-        h("p", { class: "eyebrow" }, ["Kinboard"]),
-        h("h1", {}, ["神裔棋盤"]),
-      ]),
-    ]),
-    options.settings === false ? null : settingsLauncher(),
-  ]);
+  if (options.settings === false) return null;
+  return h("header", { class: "hall-top" }, [settingsLauncher()]);
 }
 
 function dock(app) {
@@ -836,7 +831,7 @@ function codexGrid(app, shown) {
       "data-action": "codex-hero",
       "data-hero": hero.id,
     }, [
-      h("span", { class: "codex-art" }, [
+      h("span", { class: "codex-art", style: `--face:${codexFace(hero.id)}` }, [
         h("img", { src: hero.portrait, alt: hero.name }),
       ]),
       h("strong", {}, [hero.name]),
@@ -849,7 +844,8 @@ function codexGrid(app, shown) {
 function codexStage(hero) {
   const passive = passiveForHero(hero);
   return h("aside", { class: "codex-mesh" }, [
-    heroSlot(hero, "showcase", `codex-${hero.id}`, "codex-stage-view", { poster: false, yaw: 0.72 }),
+    h("img", { class: "codex-backdrop", src: codexBackdrop(hero.id), alt: "" }),
+    heroSlot(hero, "showcase", `codex-${hero.id}`, "codex-stage-view", { poster: false, yaw: 0.45, orbit: true }),
     h("div", { class: "select-copy detail-overlay" }, [
       h("p", { class: "eyebrow" }, [passive.name]),
       h("h2", {}, [hero.name]),
@@ -993,8 +989,6 @@ function lobby(app) {
 
   return h("main", { class: "lobby" }, [
     h("header", { class: "lobby-head" }, [
-      h("p", { class: "eyebrow" }, ["Kinboard"]),
-      h("h1", {}, ["神裔棋盤"]),
       h("p", { class: "lede" }, ["固定六席。同一界可以同坐。缺的位子由電腦補上。"]),
     ]),
     h("p", { class: "hint" }, ["固定六席。"]),
@@ -1029,10 +1023,6 @@ function table(app) {
   const seconds = Math.max(0, Math.ceil((app.clock?.left ?? ((app.settings?.turnSeconds || TURN_SECONDS_DEFAULT) * 1000)) / 1000));
   const view = h("main", { class: "table-screen depth-table" }, [
     h("header", { class: "topbar" }, [
-      h("div", {}, [
-        h("p", { class: "eyebrow" }, ["Kinboard · 網格棋盤"]),
-        h("h1", {}, ["神裔棋盤"]),
-      ]),
       turnBanner(state, seat, human, seconds),
       omen(state),
       h("div", { class: "top-actions" }, [

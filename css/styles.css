@@ -1225,17 +1225,20 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .codex-art {
   position: relative;
   display: block;
+  height: var(--card-h, 220px);
+  overflow: hidden;
   border-radius: 10px;
-  background:
-    radial-gradient(ellipse at 50% 24%, #f6f1e8, #d5cbbd 62%, #8f8578);
-  box-shadow: inset 0 0 0 1px rgba(243, 221, 154, 0.35);
+  background: #14110e;
+  box-shadow: inset 0 0 0 1px rgba(243, 221, 154, 0.45);
 }
 .codex-tools .ghost { flex: 0 0 auto; }
 .codex-card img {
   width: 100%;
-  height: var(--card-h, 220px);
+  height: 100%;
   object-fit: cover;
-  object-position: center top;
+  object-position: var(--face, center 18%);
+  transform: scale(2.35);
+  transform-origin: var(--face, center 18%);
   border-radius: 10px;
 }
 .codex-card .mini-piece {
@@ -2722,15 +2725,15 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   .select-detail .select-stage { min-height: 52vh; }
 }
 
-/* Title sits on the scenery. Settings stays a floating control. */
+/* Game name stays on the login screen. Other halls only keep the settings control. */
 .hall-top {
   background: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
-  width: auto;
+  width: 100%;
+  justify-content: flex-end;
   padding: 0;
 }
-.brand h1 { text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85); }
 
 .hub-hall {
   display: block;
@@ -3062,23 +3065,23 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   min-height: 520px;
   border-radius: 22px;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse at 50% 12%, rgba(255, 232, 186, 0.45), transparent 36%),
-    linear-gradient(180deg, #8d7b62 0%, #4a4034 42%, #171410 100%);
+  background: #14110e;
   box-shadow: inset 0 0 0 1px rgba(243, 221, 154, 0.35);
+  touch-action: none;
 }
-.codex-mesh::before {
-  content: "";
+.codex-backdrop {
   position: absolute;
-  left: 16%;
-  right: 16%;
-  bottom: 16%;
-  height: 36px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.4), transparent 70%);
-  z-index: 1;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
   pointer-events: none;
 }
+.codex-mesh .detail-overlay { pointer-events: none; }
+.codex-stage-view { cursor: grab; touch-action: none; }
+.codex-stage-view.is-orbiting { cursor: grabbing; }
 .codex-mesh .codex-stage-view,
 .codex-mesh .hero-slot {
   position: absolute;
