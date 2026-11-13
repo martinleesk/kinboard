@@ -255,7 +255,7 @@ function hubScreen(app) {
         h("span", { class: "hub-copy" }, [
           h("small", {}, ["開始對局"]),
           h("strong", {}, ["開始遊戲"]),
-          h("span", {}, ["先選單一或多人連線，再選血脈同人物。"]),
+          h("span", {}, ["先選單人遊戲或多人連線，再選血脈同人物。"]),
         ]),
       ]),
       h("nav", { class: "hub-rail", "aria-label": "大廳" }, HUB_ICONS.map((item) => h("button", {
@@ -282,10 +282,92 @@ const HUB_ICONS = [
 
 function profilePortrait(app) {
   const photo = app.steam?.avatar || "";
+  const image = h("img", {
+    class: "hub-photo",
+    alt: shownName(app) || "旅人",
+  });
+  const reveal = () => {
+    const frame = image.closest?.(".hub-portrait");
+    const wide = Number(image.naturalWidth) > 8 && Number(image.naturalHeight) > 8;
+    if (!wide) {
+      image.remove?.();
+      return;
+    }
+    frame?.classList?.add("is-filled");
+  };
+  image.onload = reveal;
+  image.onerror = () => {
+    image.remove?.();
+  };
+  image.src = photo || "./assets/pieces/zeus.png";
   return h("span", { class: `hub-portrait${photo ? " is-photo" : ""}` }, [
-    h("img", {
-      src: photo || "./assets/pieces/zeus.png",
-      alt: shownName(app),
+    h("span", { class: "bust-well" }, [
+      marbleBust(),
+      image,
+    ]),
+  ]);
+}
+
+function marbleBust() {
+  return svgEl("svg", {
+    class: "marble-bust",
+    viewBox: "0 0 360 460",
+    "aria-hidden": "true",
+  }, [
+    svgEl("defs", {}, [
+      svgEl("linearGradient", { id: "bust-stone", x1: "0", y1: "0", x2: "1", y2: "1" }, [
+        svgEl("stop", { offset: "0%", "stop-color": "#f8f4ee" }),
+        svgEl("stop", { offset: "48%", "stop-color": "#e3d9cc" }),
+        svgEl("stop", { offset: "100%", "stop-color": "#b3a898" }),
+      ]),
+      svgEl("linearGradient", { id: "bust-shade", x1: "0", y1: "0", x2: "0.15", y2: "1" }, [
+        svgEl("stop", { offset: "0%", "stop-color": "#fbf8f4" }),
+        svgEl("stop", { offset: "55%", "stop-color": "#ddd4c8" }),
+        svgEl("stop", { offset: "100%", "stop-color": "#9c9388" }),
+      ]),
+      svgEl("linearGradient", { id: "bust-bronze", x1: "0", y1: "0", x2: "0", y2: "1" }, [
+        svgEl("stop", { offset: "0%", "stop-color": "#f6e0b0" }),
+        svgEl("stop", { offset: "48%", "stop-color": "#b87432" }),
+        svgEl("stop", { offset: "100%", "stop-color": "#6a3c14" }),
+      ]),
+    ]),
+    svgEl("ellipse", { cx: "180", cy: "424", rx: "132", ry: "22", fill: "#cfc4b6" }),
+    svgEl("path", { d: "M64 348h232v58c0 22-52 34-116 34S64 428 64 406z", fill: "url(#bust-stone)" }),
+    svgEl("rect", { x: "72", y: "334", width: "216", height: "18", rx: "5", fill: "url(#bust-bronze)" }),
+    svgEl("path", {
+      d: "M86 292c16-52 46-86 94-86s78 34 94 86c10 34-8 78-42 102H128c-34-24-52-68-42-102z",
+      fill: "url(#bust-shade)",
+    }),
+    svgEl("path", {
+      d: "M124 248c18 46 14 96 4 140M168 230c8 54 2 108-10 156M214 240c-2 52 8 102 18 146",
+      fill: "none",
+      stroke: "rgba(110,98,86,0.4)",
+      "stroke-width": "3",
+      "stroke-linecap": "round",
+    }),
+    svgEl("path", { d: "M154 198h52l10 40h-72z", fill: "#f3ece3" }),
+    svgEl("ellipse", { cx: "180", cy: "150", rx: "54", ry: "62", fill: "url(#bust-shade)" }),
+    svgEl("path", {
+      d: "M126 154c-8-52 30-86 54-86s62 34 54 86c10 12 18 32 12 52-20 8-34 2-44-6-8 18-30 28-52 22-18-6-30-16-38-32 2-16 6-32 14-36z",
+      fill: "#d5ccc0",
+    }),
+    svgEl("path", {
+      d: "M138 172c10 32 20 52 42 58 24-6 36-28 44-58-12 12-26 18-44 18s-32-6-42-18z",
+      fill: "#b7aea2",
+    }),
+    svgEl("path", {
+      d: "M128 116c18-20 36-30 52-30s34 10 52 30",
+      fill: "none",
+      stroke: "url(#bust-bronze)",
+      "stroke-width": "7",
+      "stroke-linecap": "round",
+    }),
+    svgEl("path", {
+      d: "M174 142c10 8 10 20 2 28",
+      fill: "none",
+      stroke: "rgba(110,98,86,0.45)",
+      "stroke-width": "2.4",
+      "stroke-linecap": "round",
     }),
   ]);
 }
@@ -425,7 +507,7 @@ function modeScreen(app) {
     h("header", { class: "lobby-head" }, [
       h("p", { class: "eyebrow" }, ["模式"]),
       h("h2", {}, ["先選怎麼開局"]),
-      h("p", { class: "lede" }, ["單一由電腦補滿空位。多人連線可以邀請好友，未入席的位子同樣由電腦補上。"]),
+      h("p", { class: "lede" }, ["單人遊戲由電腦補滿空位。多人連線可以邀請好友，未入席的位子同樣由電腦補上。"]),
     ]),
     h("div", { class: "mode-grid" }, [
       h("button", {
@@ -435,7 +517,7 @@ function modeScreen(app) {
         "data-mode": "solo",
       }, [
         h("p", { class: "eyebrow" }, ["Solo"]),
-        h("strong", {}, ["單一"]),
+        h("strong", {}, ["單人遊戲"]),
         h("span", {}, ["你對電腦。固定六席，空位自動補上。"]),
       ]),
       h("button", {
@@ -472,7 +554,7 @@ function selectScreen(app) {
     h("div", { class: "select-layout" }, [
       h("section", { class: "select-main" }, [
         h("header", { class: "lobby-head" }, [
-          h("p", { class: "eyebrow" }, [app.mode === "online" ? "多人連線" : "單一"]),
+          h("p", { class: "eyebrow" }, [app.mode === "online" ? "多人連線" : "單人遊戲"]),
           h("h2", {}, ["先選血脈，再選人"]),
           h("p", { class: "lede" }, ["血脈在上，該血脈的人物在下面。已被其他席選走的人物仍可查看，但不能再選。"]),
         ]),
@@ -754,8 +836,12 @@ function statCell(label, value) {
 function codexScreen(app) {
   const hero = app.codexHeroId ? heroOf(app.codexHeroId) : null;
   const size = app.codexSize || 220;
+  const back = hero
+    ? h("button", { type: "button", class: "ghost", "data-action": "codex-back" }, ["返回"])
+    : h("button", { type: "button", class: "ghost", "data-action": "codex-lobby" }, ["返回大廳"]);
   return hall(app, "codex-hall", [
     h("div", { class: "codex-tools" }, [
+      back,
       h("span", {}, ["圖像大小"]),
       h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "180" }, ["小"]),
       h("button", { type: "button", class: "ctrl", "data-action": "codex-size-step", "data-size": "240" }, ["中"]),
@@ -770,8 +856,7 @@ function codexScreen(app) {
       }),
       h("em", { class: "size-read" }, [`${size}`]),
     ]),
-      backButton(),
-      h("div", { class: "codex-body", style: `--card-h:${size}px` }, [
+    h("div", { class: "codex-body", style: `--card-h:${size}px` }, [
       h("aside", { class: "codex-filters", "aria-label": "血脈" }, CODEX_FILTERS.map((filter) => h("button", {
         type: "button",
         class: app.codexFilter === filter.id ? "is-on" : "",
@@ -797,7 +882,7 @@ function codexGrid(app) {
       "data-hero": hero.id,
     }, [
       h("span", { class: "codex-art" }, [
-        heroSlot(hero, "bust", `codex-card-${hero.id}`),
+        h("img", { src: hero.portrait, alt: hero.name }),
       ]),
       h("strong", {}, [hero.name]),
       h("em", {}, [hero.epithet]),
@@ -821,7 +906,6 @@ function codexDetail(hero, size) {
       h("p", { class: "lede" }, [hero.blurb]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
       passiveBlock(passive),
-      h("button", { type: "button", class: "ghost", "data-action": "codex-back" }, ["返回列表"]),
     ]),
   ]);
 }

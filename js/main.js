@@ -331,6 +331,10 @@ function onClick(event) {
   if (action === "codex-filter") return apply(setCodexFilter(app, trigger.dataset.filter));
   if (action === "codex-hero") return apply(openCodexHero(app, trigger.dataset.hero));
   if (action === "codex-back") return apply(closeCodexHero(app));
+  if (action === "codex-lobby") {
+    closeCodexHero(app);
+    return apply(enterHub(app));
+  }
   if (action === "browse-hero") return apply(browseHero(app, trigger.dataset.hero));
   if (action === "codex-size-step") return apply(setCodexSize(app, trigger.dataset.size));
   if (action === "save-identity") {

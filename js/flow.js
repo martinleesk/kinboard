@@ -132,7 +132,7 @@ export function beginMode(session) {
 
 export function chooseMode(session, mode) {
   if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
-  if (mode !== "solo" && mode !== "online") return { ok: false, reason: "先選單一或多人連線。" };
+  if (mode !== "solo" && mode !== "online") return { ok: false, reason: "先選單人遊戲或多人連線。" };
   session.mode = mode;
   session.screen = "select";
   session.heroConfirmed = false;
