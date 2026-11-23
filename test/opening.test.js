@@ -16,7 +16,7 @@ import {
   setStory,
 } from "../js/flow.js";
 import { heroById } from "../js/heroes.js";
-import { layStoryMap } from "../js/story-maps.js";
+import { canStandOn, layStoryMap, scatterOpeningSpots } from "../js/story-maps.js";
 import { STORIES, STORY_LIST } from "../js/stories.js";
 import {
   beginPlace,
@@ -112,8 +112,8 @@ test("each story map is shown at once, with preset blocks, seals, and demons", (
       assert.equal(state.lesserDemons.units.length, 2, story.id);
       assert.equal(state.lesserDemons.count, story.lesserDemon.count);
       assert.deepEqual(state.lesserDemons.axes, story.lesserDemon.axes);
+      assert.equal(state.cells.some((cell) => cell.chest), true, story.id);
     }
-    assert.equal(state.cells.some((cell) => cell.chest), true, story.id);
   }
 });
 
@@ -155,6 +155,91 @@ test("a chest draws one match-deck card and can be placed again after it is open
   endTurn(state);
   assert.equal(cell.chest, true);
   assert.ok(state.cells.filter((item) => item.chest).length >= 2);
+});
+
+function spotKey(spot) {
+  return `${spot.realm}:${spot.x},${spot.y}`;
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test("opening seats scatter onto starts, then other land, and skip invalid tiles", () => {
+  const heavenHomes = ["zeus", "poseidon", "athena"];
+  const blocked = [
+    { realm: "heaven", x: 0, y: 0, role: "start", terrain: "land", revealed: true, roadblock: false },
+    { realm: "mortal", x: 1, y: 0, role: "start", terrain: "land", revealed: true, roadblock: false },
+    { realm: "mortal", x: 2, y: 0, role: "path", terrain: "land", revealed: true, roadblock: false },
+    { realm: "mortal", x: 4, y: 0, role: "block", terrain: "land", revealed: true, roadblock: true },
+    { realm: "mortal", x: 5, y: 0, role: "sea", terrain: "sea", revealed: true, roadblock: false },
+    { realm: "hell", x: 9, y: 9, role: "path", terrain: "land", revealed: false, roadblock: false },
+  ];
+  const three = scatterOpeningSpots(blocked, 3, () => 0.5);
+  assert.equal(three.length, 3);
+  assert.equal(new Set(three.map(spotKey)).size, 3);
+  assert.ok(three.some((spot) => spot.realm === "heaven" && spot.x === 0));
+  assert.ok(three.some((spot) => spot.realm === "mortal" && spot.x === 1));
+  assert.equal(three.some((spot) => spot.x === 4 || spot.x === 5 || spot.x === 9), false);
+  const stacked = scatterOpeningSpots(blocked, 6, () => 0.5);
+  assert.equal(stacked.length, 6);
+  assert.equal(new Set(stacked.map(spotKey)).size, 3);
+  assert.equal(stacked.some((spot) => spot.x === 4 || spot.x === 5 || spot.x === 9), false);
+
+  for (const story of STORY_LIST) {
+    const state = createTable({ seats: seats(), story: story.id, traitorIds: ["s1"], rng: () => 0.37 });
+    assert.equal(state.seats.length, 6, story.id);
+    const stand = state.cells.filter((cell) => canStandOn(cell));
+    const keys = state.seats.map(spotKey);
+    assert.equal(new Set(keys).size, Math.min(6, stand.length), story.id);
+    for (const seat of state.seats) {
+      const cell = state.cells.find((item) => item.realm === seat.realm && item.x === seat.x && item.y === seat.y);
+      assert.ok(cell, story.id);
+      assert.equal(canStandOn(cell), true, story.id);
+      assert.equal(seat.home, heroById(seat.heroId).realm, story.id);
+    }
+    for (const start of state.cells.filter((cell) => cell.role === "start")) {
+      assert.equal(keys.includes(spotKey(start)), true, story.id);
+    }
+    assert.equal(state.cells.filter((cell) => cell.roadblock).every((cell) => !keys.includes(spotKey(cell))), true, story.id);
+  }
+
+  const spread = createTable({ seats: seats(), story: "perseus", traitorIds: ["s6"], rng: () => 0.2 });
+  const heavenHeroes = spread.seats.filter((seat) => heavenHomes.includes(seat.heroId));
+  assert.equal(new Set(heavenHeroes.map(spotKey)).size, 3);
+  const heavenStart = spread.cells.find((cell) => cell.role === "start" && cell.realm === "heaven");
+  assert.equal(heavenHeroes.every((seat) => seat.realm === heavenStart.realm && seat.x === heavenStart.x && seat.y === heavenStart.y), false);
+  const other = createTable({ seats: seats(), story: "perseus", traitorIds: ["s6"], rng: () => 0.8 });
+  const layout = (state) => state.seats.map((seat) => `${seat.id}@${spotKey(seat)}`).join("|");
+  assert.notEqual(layout(spread), layout(other));
+
+  let titanHole = null;
+  let siegeHole = null;
+  for (let n = 1; n <= 80 && (!titanHole || !siegeHole); n += 1) {
+    if (!titanHole) {
+      const titan = createTable({ seats: seats(), story: "titan", traitorIds: ["s1", "s2"], rng: mulberry32(n) });
+      const heaven = titan.goal.heaven;
+      const traitorThere = titan.seats.some((seat) => seat.traitor && seat.realm === heaven.realm && seat.x === heaven.x && seat.y === heaven.y);
+      if (traitorThere) titanHole = titan;
+    }
+    if (!siegeHole) {
+      const troy = createTable({ seats: seats(), story: "troy", traitorIds: ["s5", "s6"], rng: mulberry32(1000 + n) });
+      const gate = troy.goal.troyGate;
+      const loyalThere = troy.seats.some((seat) => !seat.traitor && seat.realm === gate.realm && seat.x === gate.x && seat.y === gate.y);
+      if (loyalThere) siegeHole = troy;
+    }
+  }
+  assert.ok(titanHole);
+  assert.equal(titanHole.winner, "traitor");
+  assert.ok(siegeHole);
+  assert.equal(siegeHole.winner, "loyal");
 });
 
 test("teaching copy no longer starts a story by omens or by uncovering a tile", () => {

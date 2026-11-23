@@ -172,6 +172,10 @@ test("繼續, placement, and another seat keep both turn actions off", () => {
 test("a timed-out turn hands off and does not keep the same seat", () => {
   const state = make();
   const opener = state.seats[0];
+  const mortalStart = startOf(state, "mortal");
+  opener.realm = mortalStart.realm;
+  opener.x = mortalStart.x;
+  opener.y = mortalStart.y;
   assert.equal(opener.heroId, "heracles");
   assert.equal(state.turn, 1);
   const slot = frontOf(state, "mortal");
@@ -238,6 +242,10 @@ test("a match is six unique heroes, and the locked axes stay", () => {
 test("steps equal speed, a chest draws from the match deck, and a roadblock stays shut", () => {
   const state = make();
   const walker = state.seats[0];
+  const mortalStart = startOf(state, "mortal");
+  walker.realm = mortalStart.realm;
+  walker.x = mortalStart.x;
+  walker.y = mortalStart.y;
   assert.equal(rollSpeed(state).dice, 0);
   assert.equal(walker.speed, walker.axes.speed);
   assert.equal(attributeDiceCount(walker, "walk"), 0);
@@ -382,6 +390,7 @@ test("same-tile contests spend the margin on axes, and passives fire", () => {
   shade.storyActive = true;
   const hades = act(shade, 3);
   const soul = shade.seats[0];
+  hades.realm = "hell";
   soul.realm = "hell";
   soul.x = hades.x;
   soul.y = hades.y;
@@ -534,21 +543,33 @@ test("the six stories resolve on their own win lines", () => {
   loyal.realm = siege.goal.troyGate.realm;
   loyal.x = siege.goal.troyGate.x;
   loyal.y = siege.goal.troyGate.y;
+  siege.winner = null;
+  siege.phase = "act";
   assert.equal(settleScore(siege), "loyal");
 
   const camp = awaken("troy", ["s5", "s6"]);
   for (const seat of camp.seats.filter((item) => !item.traitor)) seat.defeated = true;
+  camp.winner = null;
+  camp.phase = "act";
   assert.equal(settleScore(camp), "traitor");
 
   const gate = awaken("troy", ["s1", "s2"]);
   const holder = gate.seats.find((seat) => seat.traitor);
   const otherTraitor = gate.seats.filter((seat) => seat.traitor)[1];
+  for (const seat of gate.seats) {
+    if (seat.traitor) continue;
+    seat.realm = "hell";
+    seat.x = 0;
+    seat.y = 1;
+  }
   holder.realm = gate.goal.troyGate.realm;
   holder.x = gate.goal.troyGate.x;
   holder.y = gate.goal.troyGate.y;
   otherTraitor.realm = gate.goal.greekCamp.realm;
   otherTraitor.x = gate.goal.greekCamp.x;
   otherTraitor.y = gate.goal.greekCamp.y;
+  gate.winner = null;
+  gate.phase = "act";
   assert.equal(settleScore(gate), "traitor");
 
   const descent = awaken("underworld", ["s6"]);
@@ -598,16 +619,32 @@ test("the six stories resolve on their own win lines", () => {
   const war = awaken("titan", ["s1", "s2"]);
   const god = war.seats.find((seat) => seat.heroId === "zeus");
   const sealer = war.seats.find((seat) => !seat.traitor && seat.heroId !== "zeus");
+  for (const seat of war.seats) {
+    if (!seat.traitor) continue;
+    seat.realm = "hell";
+    seat.x = 0;
+    seat.y = 1;
+  }
+  god.realm = war.goal.heaven.realm;
+  god.x = war.goal.heaven.x;
+  god.y = war.goal.heaven.y;
   sealer.realm = war.goal.titan.realm;
   sealer.x = war.goal.titan.x;
   sealer.y = war.goal.titan.y;
+  war.winner = null;
+  war.phase = "act";
   act(war, war.seats.indexOf(sealer));
-  assert.equal(god.realm, "heaven");
   assert.equal(perform(war, { type: "seal-titan" }).ok, true);
   assert.equal(war.winner, "loyal");
 
   const sky = awaken("titan", ["s3"]);
-  assert.equal(sky.winner, "traitor");
+  const planted = sky.seats.find((seat) => seat.traitor);
+  planted.realm = sky.goal.heaven.realm;
+  planted.x = sky.goal.heaven.x;
+  planted.y = sky.goal.heaven.y;
+  sky.winner = null;
+  sky.phase = "act";
+  assert.equal(settleScore(sky), "traitor");
 });
 
 test("the story map is already connected, and seals stay shut until granted", () => {
@@ -624,6 +661,9 @@ test("the story map is already connected, and seals stay shut until granted", ()
   const heaven = startOf(state, "heaven");
   const hell = startOf(state, "hell");
   const zeus = state.seats.find((seat) => seat.heroId === "zeus");
+  zeus.realm = heaven.realm;
+  zeus.x = heaven.x;
+  zeus.y = heaven.y;
   assert.equal(pathsConnect(heaven, hell, zeus), false);
   act(state, state.seats.indexOf(zeus));
   assert.equal(step(state, "hell", hell.x, hell.y).ok, false);
@@ -636,6 +676,10 @@ test("the story map is already connected, and seals stay shut until granted", ()
 test("an idle ai ends the turn, and the review board still shows both glows", () => {
   const state = make({ supply: { heaven: [], mortal: [], hell: [] } });
   const zeus = state.seats.find((seat) => seat.heroId === "zeus");
+  const heaven = startOf(state, "heaven");
+  zeus.realm = heaven.realm;
+  zeus.x = heaven.x;
+  zeus.y = heaven.y;
   for (const seat of state.seats) {
     if (seat.id !== zeus.id && seat.realm === zeus.realm && seat.x === zeus.x && seat.y === zeus.y) seat.x += 8;
   }

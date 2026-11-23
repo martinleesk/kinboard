@@ -23,7 +23,7 @@ import { shuffle } from "./cards.js";
 import { applyGoalMove, createGoal, evaluateGoal, goalMoves, onSeatDied, onSeatMoved } from "./goals.js";
 import { commandLesserDemon as prepareDemonCommand, demonOrders, refreshControlledDemons, spawnLesserDemons } from "./demons.js";
 import { spawnTurnChest } from "./chests.js";
-import { layStoryMap } from "./story-maps.js";
+import { layStoryMap, scatterOpeningSpots } from "./story-maps.js";
 import { STORIES, lesserDemonPack, storyById } from "./stories.js";
 import {
   HEX_STEP,
@@ -1198,9 +1198,10 @@ export function createTable(options = {}) {
   const laid = layStoryMap(story.id);
   const cells = laid.cells;
   const supply = { heaven: [], mortal: [], hell: [] };
+  const spots = scatterOpeningSpots(cells, seatsIn.length, rng);
   const seats = seatsIn.map((seat, index) => {
     const hero = heroById(seat.heroId);
-    const start = cells.find((cell) => cell.realm === hero.realm && cell.role === "start");
+    const spot = spots[index] || { realm: hero.realm, x: 0, y: 0 };
     return {
       id: `s${index + 1}`,
       control: seat.control === "human" ? "human" : "ai",
@@ -1211,9 +1212,9 @@ export function createTable(options = {}) {
       pawn: hero.pawn || hero.portrait,
       raceId: hero.raceId,
       home: hero.realm,
-      realm: start.realm,
-      x: start.x,
-      y: start.y,
+      realm: spot.realm,
+      x: spot.x,
+      y: spot.y,
       color: SEAT_COLORS[index % SEAT_COLORS.length],
       speed: 0,
       hand: [],
@@ -1284,7 +1285,7 @@ export function createTable(options = {}) {
     wisdomPending: false,
     roll: null,
   };
-  log(state, "六席開局。專用地圖已經攤開，路障和封印都在上面。步數等於速度。故事立刻開始。");
+  log(state, "六席開局。專用地圖已經攤開，角色散落在起始點。路障和封印都在上面。步數等於速度。故事立刻開始。");
   log(state, `這一局的故事是${story.title}。小惡魔「${story.lesserDemon.name}」共 ${story.lesserDemon.count} 隻，五維 ${story.lesserDemon.axes.might}/${story.lesserDemon.axes.guard}/${story.lesserDemon.axes.speed}/${story.lesserDemon.axes.spirit}/${story.lesserDemon.axes.mind}。`);
   activateStory(state);
   if (!state.winner) {
