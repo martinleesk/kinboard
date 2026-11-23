@@ -1,5 +1,6 @@
 /**
- * Codex groups only. Shared race passives are cancelled.
+ * Codex groups only. A race is not a loyal or traitor side.
+ * Shared race passives are cancelled.
  * Hero passives live on each hero and run from the table loop.
  */
 export const RACES = {

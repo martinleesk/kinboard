@@ -2524,7 +2524,7 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 @keyframes ray-pulse {
   50% { opacity: 0.35; }
 }
-.realm-tag, .gate-tag {
+.realm-tag, .gate-tag, .chest-tag, .block-tag {
   position: absolute;
   left: 50%;
   z-index: 6;
@@ -2538,8 +2538,9 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   color: #3a2a10;
 }
 .realm-tag { top: 6px; }
-.gate-tag, .dead-tag { bottom: 8px; }
-.dead-tag { background: rgba(40, 24, 16, 0.88); color: #ffb088; }
+.gate-tag, .dead-tag, .chest-tag, .block-tag { bottom: 8px; }
+.dead-tag, .block-tag { background: rgba(40, 24, 16, 0.88); color: #ffb088; }
+.chest-tag { background: #b8860b; color: #fff8e4; }
 .hex-anchor.is-pending .hex-top { outline: 2px solid #ffd56a; }
 .spin-ui {
   position: absolute;

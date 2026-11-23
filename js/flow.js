@@ -1,7 +1,7 @@
 import { HEROES, heroById } from "./heroes.js";
 import { emptyDossier, recordMatch } from "./profile.js";
 import { RACES, RACE_LIST } from "./races.js";
-import { STORIES } from "./stories.js";
+import { STORIES, STORY_LIST } from "./stories.js";
 import { createTable } from "./table.js";
 
 export const SCREEN_ORDER = ["start", "hub", "mode", "select", "match", "play", "settle"];
@@ -317,10 +317,18 @@ export function beginMatch(session) {
   return { ok: true };
 }
 
+/** Equal draw across every story in the catalog. New stories join by being added there. */
+export function drawStoryId(rng = Math.random) {
+  const list = STORY_LIST;
+  if (!list.length) return "odyssey";
+  const index = Math.min(list.length - 1, Math.floor(Number(rng()) * list.length));
+  return list[index].id;
+}
+
 export function setStory(session, storyId) {
   if (!STORIES[storyId]) return { ok: false, reason: "沒有這則故事。" };
-  session.storyId = storyId;
-  return { ok: true, storyId };
+  if (session.table || session.screen === "play") return { ok: false, reason: "這一局的故事不能換。" };
+  return { ok: false, reason: "故事在開局均等抽出，不能自選。" };
 }
 
 export function setMatchCount(session, count) {
@@ -362,9 +370,11 @@ export function confirmMatch(session, rng) {
     return { ok: false, reason: "有席位選了同一位英雄。" };
   }
   session.seats = filled.seats;
+  const storyId = drawStoryId(rng);
+  session.storyId = storyId;
   session.table = createTable({
     seats: filled.seats.map((seat) => ({ control: seat.control, heroId: seat.heroId })),
-    story: session.storyId || "odyssey",
+    story: storyId,
     rng,
   });
   session.voyages += 1;
@@ -440,7 +450,6 @@ export function setTurnSeconds(session, seconds) {
 
 export function openSettlement(session, outcome) {
   if (!session.table) return { ok: false, reason: "未有對局。" };
-  session.table.haunt.revealed = true;
   const first = session.screen !== "settle";
   session.outcome = outcome || session.table.winner || "ended";
   if (first) {

@@ -116,7 +116,7 @@ test("expanding a tile draws exploration loot, and only a story event opens the 
   placeTile(stub, 2, 0);
   assert.equal(stub.pendingStory, null);
   assert.equal(stub.lastExplore, "siegeDrum");
-  assert.ok(stub.log.some((entry) => entry.text.includes("擲睿智")));
+  assert.ok(stub.log.some((entry) => entry.text.includes("開局就進入故事")));
 
   const state = sailed("zeus", ["island"], ["ration", "beacon"]);
   assert.equal(placeTile(state, 2, 0).ok, true);

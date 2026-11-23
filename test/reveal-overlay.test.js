@@ -4,35 +4,32 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { dismissOwnContinue } from "../js/table-ai.js";
 import { createSession, syncTurnClock } from "../js/flow.js";
-import { HEX_STEP, HEX_TURN, OPPOSITE, exitsAt, rotationFacing, sealAllows } from "../js/paths.js";
-import { confirmPlace, createTable, dismissRoll, legalMoves, playCard, rotatePlace, step } from "../js/table.js";
+import { applyStory, createTable, dismissRoll, endTurn, legalMoves, perform, playCard } from "../js/table.js";
 
 const HERO_IDS = ["heracles", "perseus", "zeus", "hades", "poseidon", "athena"];
 
 function make() {
-  return createTable({
+  const state = createTable({
     seats: HERO_IDS.map((heroId) => ({ control: "human", heroId })),
     rng: () => 0.4,
-    supply: {
-      heaven: [],
-      mortal: [{ shape: "dead", symbol: "olive" }],
-      hell: [],
-    },
   });
+  if (state.phase === "story") applyStory(state, "beacon");
+  return state;
 }
 
-function placeSalt(state) {
-  state.deck.push("salt");
-  const seat = state.seats[0];
-  const start = state.cells.find((cell) => cell.role === "start" && cell.realm === "mortal");
-  const dir = exitsAt(start.shape, start.rotation || 0).find((edge) => sealAllows(start, edge, seat));
-  const [dx, dy] = HEX_STEP[dir];
-  const slot = { x: start.x + dx, y: start.y + dy, back: OPPOSITE[dir] };
-  assert.equal(step(state, "mortal", slot.x, slot.y).ok, true);
-  const need = rotationFacing("dead", slot.back);
-  const turns = ((need - state.pendingPlace.rotation + 360) % 360) / HEX_TURN;
-  for (let i = 0; i < turns; i += 1) rotatePlace(state, 1);
-  return { seat, slot };
+function armEndsTurn(state, seat) {
+  seat.hand.push("salt");
+  state.lastCard = "salt";
+  state.lastCardSeatId = seat.id;
+  state.roll = {
+    status: "settled",
+    endsTurn: true,
+    seatId: seat.id,
+    name: "鹽風",
+    faces: [2],
+    total: 2,
+    effect: "咒封開了",
+  };
 }
 
 class Node {
@@ -113,13 +110,11 @@ function texts(node, found = []) {
   return found;
 }
 
-test("繼續 stays on the revealing turn, and dismissing it does not refill the next clock", () => {
+test("繼續 stays on an endsTurn roll, and dismissing it does not refill the next clock", () => {
   const state = make();
-  const { seat } = placeSalt(state);
+  const seat = state.seats[0];
   const turn = state.turn;
-  const opened = confirmPlace(state, () => 0.95);
-  assert.equal(opened.revealed, true);
-  assert.equal(opened.ended, false);
+  armEndsTurn(state, seat);
   assert.equal(state.seats[state.active].id, seat.id);
   assert.equal(state.roll?.status, "settled");
   assert.equal(state.roll.endsTurn, true);
@@ -150,13 +145,19 @@ test("繼續 stays on the revealing turn, and dismissing it does not refill the 
   assert.equal(state.seats[state.active].id, next.id);
 });
 
-test("the hand bar attributes 剛抽出 to the seat who revealed it", async () => {
+test("the hand bar attributes 剛抽出 to the seat who opened the chest", async () => {
   const root = new Element("div");
   installDom(root);
   const { render } = await import("../js/render.js");
   const state = make();
-  const { seat } = placeSalt(state);
-  confirmPlace(state, () => 0.95);
+  const seat = state.seats[0];
+  const cell = state.cells.find((item) => item.realm === seat.realm && item.x === seat.x && item.y === seat.y);
+  cell.chest = true;
+  state.deck.push("salt");
+  const opened = perform(state, { type: "open-chest" });
+  assert.equal(opened.ok, true);
+  assert.equal(opened.ended, false);
+  assert.equal(state.roll, null);
   for (const item of state.seats) item.travel = null;
   const session = createSession();
   session.screen = "play";
@@ -179,7 +180,7 @@ test("the hand bar attributes 剛抽出 to the seat who revealed it", async () =
   assert.doesNotMatch(during, /珀爾修斯/);
 
   const revealerClock = { seatId: seat.id, turn: state.turn, left: 12000 };
-  dismissRoll(state);
+  endTurn(state);
   const next = state.seats[state.active];
   session.clock = syncTurnClock(revealerClock, next.id, state.turn, 30, false);
   const after = trayText();
@@ -222,7 +223,8 @@ test("a computer playing 鹽風 dismisses 繼續 and keeps the remaining steps a
   const kept = syncTurnClock(clock, seat.id, state.turn, 45, false);
   assert.equal(kept, clock);
   assert.equal(kept.left, 12000);
-  assert.equal(legalMoves(state, seat).some((move) => move.type === "develop" || move.type === "move"), true);
+  assert.equal(legalMoves(state, seat).some((move) => move.type === "develop"), false);
+  assert.equal(legalMoves(state, seat).some((move) => move.type === "move"), true);
 
   state.roll = {
     status: "settled",
@@ -269,13 +271,12 @@ test("a human 繼續 stays, and another seat's overlay is not taken", () => {
 
 test("a computer dismissing an endsTurn 繼續 still ends that turn without refilling early", () => {
   const state = make();
-  const { seat } = placeSalt(state);
+  const seat = state.seats[0];
   seat.control = "ai";
   const turn = state.turn;
   const clock = syncTurnClock(null, seat.id, turn, 45);
   clock.left = 18000;
-  const opened = confirmPlace(state, () => 0.95);
-  assert.equal(opened.ended, false);
+  armEndsTurn(state, seat);
   assert.equal(state.roll.endsTurn, true);
   assert.equal(state.roll.seatId, seat.id);
   assert.equal(syncTurnClock(clock, seat.id, state.turn, 45, false).left, 18000);

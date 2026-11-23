@@ -83,10 +83,14 @@ test("login, hub, mode, character, then play stay in Martin's order", async () =
   assert.equal(new Set(session.seats.map((seat) => seat.heroId)).size, session.seats.length);
   assert.equal(session.table.seats.length, 6);
   assert.equal(session.table.cells.filter((cell) => cell.role === "start").length, 3);
+  assert.equal(session.table.storyActive, true);
+  assert.equal(session.table.storyId, "odyssey");
+  assert.ok(session.table.cells.length > 3);
+  assert.ok(session.table.cells.every((cell) => cell.revealed));
 
   assert.equal(openSettlement(session).ok, true);
   assert.equal(session.screen, "settle");
-  assert.equal(session.table.haunt.revealed, true);
+  assert.equal(session.table.storyActive, true);
   assert.equal(praisePlayer(session, "s2").praised, true);
   assert.equal(praisePlayer(session, "s2").praised, false);
   assert.equal(session.profile.played, 1);
