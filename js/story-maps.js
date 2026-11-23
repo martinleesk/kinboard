@@ -7,7 +7,11 @@
  * curse is still required to pass those gates. Story tiles sit on the open
  * mouths. 歸航 puts the beacon and the strait on two different cells; the
  * win checks still read `goal.beacon` and `goal.strait`.
+ *
+ * Seats are not parked on the start that matches their home realm. Opening
+ * placement scatters them: designated starts first, then other standable land.
  */
+import { shuffle } from "./cards.js";
 import { CURSE_ROAD, pathArt } from "./paths.js";
 
 const STARTS = {
@@ -230,4 +234,34 @@ export function layStoryMap(storyId) {
   const anchors = {};
   for (const [key, spot] of Object.entries(map.anchors)) anchors[key] = { ...spot };
   return { id: map.id, anchors, cells: map.cells() };
+}
+
+/** Revealed land a character can stand on. Sea and roadblocks are not starts. */
+export function canStandOn(cell) {
+  return Boolean(cell && cell.revealed && cell.terrain !== "sea" && !cell.roadblock);
+}
+
+function spotOf(cell) {
+  return { realm: cell.realm, x: cell.x, y: cell.y };
+}
+
+/**
+ * One opening spot per seat. Designated start tiles are filled before any
+ * other standable land. Spots stay unique until the map has fewer standable
+ * tiles than seats; only then does a spot repeat. `rng` is the match shuffle.
+ */
+export function scatterOpeningSpots(cells, seatCount, rng = Math.random) {
+  const count = Math.max(0, Number(seatCount) || 0);
+  if (!count) return [];
+  const list = cells || [];
+  const starts = shuffle(list.filter((cell) => cell.role === "start" && canStandOn(cell)), rng);
+  const land = shuffle(list.filter((cell) => cell.role !== "start" && canStandOn(cell)), rng);
+  const pool = [...starts, ...land];
+  if (!pool.length) return [];
+  const chosen = pool.slice(0, Math.min(count, pool.length)).map(spotOf);
+  if (chosen.length < count) {
+    const pile = shuffle(pool, rng);
+    for (let i = 0; chosen.length < count; i += 1) chosen.push(spotOf(pile[i % pile.length]));
+  }
+  return shuffle(chosen, rng);
 }

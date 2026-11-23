@@ -21,12 +21,13 @@ test("opening starts show heroes, the oracle, and a mob stack", () => {
   assert.deepEqual(RACE_LIST.map((race) => race.name), ["人類", "半人神", "神", "惡魔"]);
 
   const state = createTable({ seats: seats(), rng: () => 0 });
-  assert.equal(state.seats.find((seat) => seat.heroId === "zeus").realm, "heaven");
+  assert.equal(state.seats.find((seat) => seat.heroId === "zeus").home, "heaven");
   for (const seat of state.seats) assert.equal(seat.draftModel, undefined);
 
-  const heaven = cellStandees(state, "heaven", 0, 0);
-  assert.equal(heaven.heroes.some((seat) => seat.heroId === "zeus"), true);
-  assert.equal(state.cells.find((cell) => cell.realm === "heaven" && cell.role === "start").revealed, true);
+  const heavenStart = state.cells.find((cell) => cell.realm === "heaven" && cell.role === "start");
+  const heaven = cellStandees(state, heavenStart.realm, heavenStart.x, heavenStart.y);
+  assert.ok(heaven.heroes.length >= 1);
+  assert.equal(heavenStart.revealed, true);
 
   const mortalStart = state.cells.find((cell) => cell.realm === "mortal" && cell.role === "start");
   const mortal = cellStandees(state, "mortal", mortalStart.x, mortalStart.y);
@@ -39,7 +40,8 @@ test("opening starts show heroes, the oracle, and a mob stack", () => {
   assert.ok(hell.mobs[0].count >= 2);
   assert.equal(hell.mobs[0].count, 3);
 
-  state.active = state.seats.findIndex((seat) => seat.realm === "mortal");
+  const onMortal = state.seats.find((seat) => seat.realm === mortalStart.realm && seat.x === mortalStart.x && seat.y === mortalStart.y);
+  state.active = state.seats.findIndex((seat) => seat.id === onMortal.id);
   const ordered = cellStandees(state, "mortal", mortalStart.x, mortalStart.y);
   assert.equal(ordered.heroes.at(-1).id, state.seats[state.active].id);
 });
