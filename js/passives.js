@@ -318,7 +318,7 @@ export function applyPassiveAction(state, seat, move) {
     spendOnce(seat);
     log(state, move.type === "carry"
       ? `${seat.name}的負父走到已開通的人界格。`
-      : `${seat.name}的擺渡把${who.name}送到已揭的冥界格。`);
+      : `${seat.name}的擺渡把${who.name}送到冥界格。`);
     return { ok: true, type: move.type, relocate: { realm: move.realm, x: move.x, y: move.y }, whoId: who.id };
   }
   if (move.type === "silence") {

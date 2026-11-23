@@ -112,7 +112,7 @@ export function createInitialState(options = {}) {
   pushLog(
     state,
     "system",
-    `對局開始。你是旅者・阿斯托（${race.name}・${race.passiveName}）。對面是哨衛・維瑞克（惡魔・飢噬）。`,
+    `對局開始。你是旅者・阿斯托（${race.name}）。對面是哨衛・維瑞克。種族只是血脈，不是陣營。`,
   );
   triggerPassive(state, state.units.player, "onTurnStart");
   triggerPassive(state, state.units.enemy, "onTurnStart");

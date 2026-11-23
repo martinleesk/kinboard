@@ -93,7 +93,7 @@ export function spawnUnboundLesser(state, kindId, spot) {
   const kind = unboundLesserById(kindId);
   if (!kind) return { ok: false, reason: "沒有這款小惡魔。" };
   const cell = revealedAt(state, spot);
-  if (!cell) return { ok: false, reason: "那一格還沒揭開。" };
+  if (!cell) return { ok: false, reason: "那一格不在專用地圖上。" };
   if (!state.unboundDemons) state.unboundDemons = [];
   const control = controllersFor(state, { control: "traitor" }, state.unboundDemons.length);
   const active = state.seats[state.active];
@@ -173,7 +173,7 @@ export function spawnLesserDemons(state) {
     pack.units.push(unit);
     if (!state.foes) state.foes = [];
     state.foes.push(unit);
-    notes.push(`${unit.name}出現在已開的板塊上。`);
+    notes.push(`${unit.name}出現在專用地圖上。`);
   }
   return notes;
 }

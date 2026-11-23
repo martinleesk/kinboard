@@ -99,6 +99,7 @@ function zeusGame() {
       { control: "ai", heroId: "athena" },
     ],
     rng: () => 0.2,
+    story: "perseus",
   });
 }
 
@@ -126,34 +127,30 @@ test("結束回合 is available before any move, and 擲骰 only when a roll is 
 
   const opening = paint(render, state);
   const end = buttonBy(opening, "end", "結束回合");
-  const wisdom = buttonBy(opening, "throw-roll", "擲睿智");
   const dice = buttonBy(opening, "throw-roll", "擲骰");
   assert.ok(end);
   assert.equal(end.attrs.disabled, undefined);
   assert.equal(end.attrs["aria-disabled"], undefined);
-  assert.ok(wisdom);
-  assert.equal(wisdom.attrs.disabled, "disabled");
-  assert.equal(dice, undefined);
+  assert.ok(dice);
+  assert.equal(dice.attrs.disabled, "disabled");
+  assert.equal(buttonBy(opening, "throw-roll", "擲睿智"), undefined);
 
-  state.phase = "omen";
-  state.roll = { status: "armed", kind: "wisdom", dice: zeus.axes.mind, title: "睿智" };
+  state.roll = { status: "armed", kind: "combat", dice: zeus.axes.might, title: "力量" };
   const armed = paint(render, state);
   assert.equal(buttonBy(armed, "end", "結束回合").attrs.disabled, "disabled");
-  assert.equal(buttonBy(armed, "throw-roll", "擲睿智").attrs.disabled, undefined);
   assert.equal(buttonBy(armed, "throw-roll", "擲骰").attrs.disabled, undefined);
+  assert.equal(buttonBy(armed, "throw-roll", "擲睿智"), undefined);
 
   state.phase = "act";
   state.roll = { status: "settled", endsTurn: false, seatId: zeus.id, name: "鹽風", faces: [2], total: 2, effect: "咒封開了" };
   const held = paint(render, state);
   assert.equal(buttonBy(held, "end", "結束回合").attrs.disabled, "disabled");
-  assert.equal(buttonBy(held, "throw-roll", "擲睿智").attrs.disabled, "disabled");
+  assert.equal(buttonBy(held, "throw-roll", "擲骰").attrs.disabled, "disabled");
   assert.equal(buttonBy(held, "dismiss-roll", "繼續").attrs.disabled, undefined);
-  assert.equal(buttonBy(held, "throw-roll", "擲骰"), undefined);
 
   endTurn(state);
   const watching = paint(render, state);
   assert.equal(state.seats[state.active].control, "ai");
   assert.equal(buttonBy(watching, "end", "結束回合").attrs.disabled, "disabled");
-  assert.equal(buttonBy(watching, "throw-roll", "擲睿智").attrs.disabled, "disabled");
-  assert.equal(buttonBy(watching, "throw-roll", "擲骰"), undefined);
+  assert.equal(buttonBy(watching, "throw-roll", "擲骰").attrs.disabled, "disabled");
 });

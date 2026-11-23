@@ -154,7 +154,7 @@ function resolveExplore(state, cardId, tileId) {
 
   const story = STORIES[card.storyId];
   pushLog(state, "system", story
-    ? `${story.title}要等預兆滿 6，由當前回合玩家擲睿智才啟動。`
+    ? `${story.title}不在這張舊海圖上啟動。現行對局開局就進入故事。`
     : "這張事件沒有下文。");
   return { kind: "event", story: null };
 }

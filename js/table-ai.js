@@ -1,4 +1,4 @@
-import { TABLE_CARDS, applyStory, assignHarm, continueHaunt, dismissRoll, endTurn, legalMoves, perform, playCard, throwRoll } from "./table.js";
+import { applyStory, assignHarm, dismissRoll, endTurn, legalMoves, perform, throwRoll } from "./table.js";
 
 /**
  * A computer seat clears its own settled 「繼續」 during its turn.
@@ -49,17 +49,16 @@ export function pickAction(state, seat) {
   if (storyMove) return storyMove;
   const gorgon = moves.find((move) => move.type === "gorgon");
   if (gorgon) return gorgon;
+  const chest = moves.find((move) => move.type === "open-chest");
+  if (chest) return chest;
   if (state.storyActive) {
     const attack = moves.find((move) => move.type === "attack" || move.type === "attack-foe" || move.type === "demon-attack");
     if (attack) return attack;
     const aimed = goalStep(state, seat, moves);
     if (aimed) return aimed;
   }
-  const develop = moves.find((move) => move.type === "develop");
-  if (develop && !state.storyActive) return develop;
   const walk = moves.find((move) => move.type === "move" || move.type === "cross" || move.type === "demon-move");
   if (walk) return walk;
-  if (develop) return develop;
   return { type: "end" };
 }
 
@@ -67,10 +66,6 @@ export function playAiTurn(state, rng = Math.random) {
   let guard = 16;
   while (guard-- > 0) {
     if (state.phase === "over" || state.winner) return;
-    if (state.haunt?.pause) {
-      continueHaunt(state);
-      continue;
-    }
     if (state.pendingHarm) {
       const loser = state.seats.find((seat) => seat.id === state.pendingHarm.seatId)
         || state.foes?.find((foe) => foe.id === state.pendingHarm.seatId);
@@ -102,13 +97,6 @@ export function playAiTurn(state, rng = Math.random) {
     }
     const seat = state.seats[state.active];
     if (!seat || seat.control !== "ai" || seat.defeated) return;
-    if (!state.storyActive && state.omen < 6) {
-      const curse = (seat.hand || []).find((id) => TABLE_CARDS[id]?.kind === "curse");
-      if (curse) {
-        playCard(state, curse, rng);
-        continue;
-      }
-    }
     if (state.phase !== "act") return;
     const action = pickAction(state, seat);
     if (!action || action.type === "end") {
@@ -121,6 +109,7 @@ export function playAiTurn(state, rng = Math.random) {
       return;
     }
     if ((result.type === "attack" || result.type === "attack-foe" || result.type === "demon-attack") && state.pendingHarm) return;
+    if (result.type === "open-chest") continue;
     if (result.type === "develop" || result.ended || result.stopped) {
       if (state.roll?.endsTurn) dismissRoll(state);
       return;

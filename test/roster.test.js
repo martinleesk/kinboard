@@ -5,16 +5,18 @@ import { claimHero, createSession } from "../js/flow.js";
 import { HEROES, heroById, realmCaption } from "../js/heroes.js";
 import { RACES } from "../js/races.js";
 import { STORIES, UNBOUND_LESSER_DEMONS } from "../js/stories.js";
-import { assignHarm, attackSeat, createTable, legalMoves, perform } from "../js/table.js";
+import { applyStory, assignHarm, attackSeat, createTable, legalMoves, perform } from "../js/table.js";
 
 const LOCKED = ["heracles", "perseus", "zeus", "hades", "poseidon", "athena"];
 
 function table(ids, extra = {}) {
-  return createTable({
+  const state = createTable({
     seats: ids.map((heroId) => ({ control: "human", heroId })),
     rng: () => 0,
     ...extra,
   });
+  if (state.phase === "story") applyStory(state, "beacon");
+  return state;
 }
 
 function ready(state, index, spot) {
@@ -22,7 +24,6 @@ function ready(state, index, spot) {
   state.active = index;
   state.phase = "act";
   state.storyActive = true;
-  state.haunt.pause = false;
   state.pendingStory = null;
   state.roll = null;
   state.pendingHarm = null;
@@ -50,7 +51,8 @@ test("the roster is forty heroes, ten to a race, and seats stay six and unique",
   assert.equal(heroById("perseus").skill, "本回合比拼若勝出，反傷 1 點（對方自選五維扣除）。");
   assert.equal(heroById("zeus").skill, "比拼勝出時，目標本回合剩餘步數歸零。");
   assert.equal(heroById("hades").skill, "站在冥界時，比拼勝出的差額多 1 點。");
-  assert.equal(heroById("poseidon").skill, "本局一次，移除一個已揭路障。");
+  assert.equal(heroById("poseidon").skill, "本局一次，移除一個路障。");
+  assert.equal(heroById("poseidon").passive.hint, "本局一次，移除一個路障。");
   assert.equal(heroById("athena").skill, "對同一板塊上的一名敵人發動：其本回合不能移動或發起對戰。");
   assert.equal(heroById("poseidon").epithet, "未定");
   assert.equal(heroById("athena").epithet, "未定");
@@ -159,7 +161,7 @@ test("the first six lesser demons stay locked, and the later four can be spawned
   const hydra = spawnUnboundLesser(state, "hydra", spot);
   assert.equal(hydra.ok, true);
   assert.equal(hydra.unit.storyNote, "出場故事未定");
-  assert.equal(state.lesserDemons.units.length, 0);
+  assert.equal(state.lesserDemons.units.length, 2);
   const hero = ready(state, 0, spot);
   hero.axes.might = 2;
   hero.traitor = false;

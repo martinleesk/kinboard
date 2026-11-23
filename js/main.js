@@ -101,7 +101,7 @@ function syncClock(force) {
 function canAiAct() {
   const table = app.table;
   if (aiLock || !table || app.screen !== "play" || table.winner || table.phase === "over") return false;
-  if (table.pendingPlace || table.haunt?.pause || table.phase === "story" || table.pendingStory || table.surrender?.open) return false;
+  if (table.pendingPlace || table.phase === "story" || table.pendingStory || table.surrender?.open) return false;
   if (table.pendingHarm) {
     const loser = table.seats.find((seat) => seat.id === table.pendingHarm.seatId)
       || table.foes?.find((foe) => foe.id === table.pendingHarm.seatId);
@@ -181,21 +181,6 @@ function kickAi() {
     paint();
     kickAi();
     return;
-  }
-  if (table.haunt?.pause) {
-    continueHaunt(table);
-    paint();
-    kickAi();
-    return;
-  }
-  if (!table.storyActive && table.omen < 6) {
-    const curse = (seat.hand || []).find((id) => TABLE_CARDS[id]?.kind === "curse");
-    if (curse) {
-      playCard(table, curse);
-      paint();
-      kickAi();
-      return;
-    }
   }
   const options = legalMoves(table, seat);
   if (!seat || seat.defeated || (seat.speed <= 0 && !options.some((move) => move.type !== "move" && move.type !== "develop" && move.type !== "cross"))) {
@@ -284,7 +269,7 @@ function beginThrow(result) {
 function expireTurn() {
   const table = app.table;
   if (!table || table.winner || aiLock || app.screen !== "play") return;
-  if (table.surrender?.open || table.phase === "story" || table.pendingStory || table.haunt?.pause) return;
+  if (table.surrender?.open || table.phase === "story" || table.pendingStory) return;
   const beforeId = table.seats[table.active]?.id;
   const beforeTurn = table.turn;
   const result = concedeTurn(table);
@@ -581,7 +566,7 @@ document.addEventListener("pointermove", (event) => {
 window.setInterval(() => {
   if (!app.clock || app.screen !== "play" || !app.table || app.table.winner || aiLock) return;
   const table = app.table;
-  if (table.phase === "story" || table.pendingStory || table.haunt?.pause || table.roll?.status === "rolling" || table.surrender?.open) return;
+  if (table.phase === "story" || table.pendingStory || table.roll?.status === "rolling" || table.surrender?.open) return;
   app.clock.left -= 250;
   const node = document.querySelector("[data-clock]");
   if (node) node.textContent = String(Math.max(0, Math.ceil(app.clock.left / 1000)));

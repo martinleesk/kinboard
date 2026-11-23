@@ -89,7 +89,7 @@ export function glassBoard(state, moves, mountTokens) {
         "data-realm": move?.realm || null,
         "data-x": slot.x,
         "data-y": slot.y,
-        "aria-label": legal ? "揭開相鄰網格" : "網格",
+        "aria-label": legal ? "走到這一格" : "網格",
       }, [
         h("span", { class: "net-wire" }),
       ]),
@@ -115,6 +115,8 @@ export function glassBoard(state, moves, mountTokens) {
         prism(cell, cell.rotation || 0, cell.terrain === "sea" ? "is-sea" : "", h("span", { class: "token-stack" }, mountTokens(cell))),
         label ? h("em", { class: "realm-tag" }, [label]) : null,
         cell.role === "gate" ? h("em", { class: "gate-tag" }, ["門"]) : null,
+        cell.roadblock ? h("em", { class: "block-tag" }, ["路障"]) : null,
+        cell.chest ? h("em", { class: "chest-tag" }, ["寶箱"]) : null,
         cell.shape === "dead" ? h("em", { class: "dead-tag" }, ["掘頭"]) : null,
       ]),
     ]);

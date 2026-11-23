@@ -9,7 +9,6 @@ import { SHAPES } from "./paths.js";
 import { RACE_LIST, RACES } from "./races.js";
 import { cellStandees } from "./standees.js";
 import {
-  OMEN_THRESHOLD,
   REALM_META,
   ROLL_ATTRIBUTES,
   TABLE_CARDS,
@@ -412,9 +411,9 @@ function recordScreen(app) {
 
 function tutorialScreen() {
   const bits = [
-    ["三界", "開局只揭天界、人界、冥界起點。沿已開的路走，步數等於速度。揭開新板塊有三成機會是路障。"],
-    ["故事", "預兆滿 6，由當前回合玩家擲睿智，總點達到 6 才啟動故事。未啟動沒有對戰。勝負看該則故事。"],
-    ["卡牌", "揭開新板塊隨機抽道具、事件或詛咒。沒有手牌上限，對戰或回合中都可以出。"],
+    ["三界", "開局按抽中的故事攤開專用地圖。路障和封印已經擺好。沿路走，步數等於速度。不再揭開板塊。"],
+    ["故事", "揀好人物後，故事均等抽一則並立刻啟動。局中不能換。單人與多人同一套抽法。勝負看該則故事。"],
+    ["卡牌", "站在寶箱上開箱，從這一局的牌堆抽一張道具、事件或詛咒。沒有手牌上限。骰仔用於比拼，以及部分卡牌。"],
   ];
   return lobbyPanel("教學", "怎麼入局", "三界、叛徒、卡牌。", bits.map(([title, copy]) => h("div", { class: "rule-row lesson" }, [
     h("strong", {}, [title]),
@@ -523,7 +522,7 @@ function selectScreen(app) {
         h("header", { class: "lobby-head" }, [
           h("p", { class: "eyebrow" }, [app.mode === "online" ? "多人連線" : "單人遊戲"]),
           h("h2", {}, ["按血脈選人"]),
-          h("p", { class: "lede" }, ["四十人，人類、半人神、神、惡魔各十人。同一局六席，不可重複。沒有立繪的用名字卡。"]),
+          h("p", { class: "lede" }, ["四十人，人類、半人神、神、惡魔各十人。種族只是分類，不是好壞陣營。同一局六席，不可重複。沒有立繪的用名字卡。"]),
         ]),
         h("div", { class: "race-row" }, RACE_LIST.map((race) => h("button", {
           type: "button",
@@ -874,10 +873,9 @@ function codexStage(hero) {
 
 function diceScreen(app) {
   const rows = [
-    ["步行", "速度", "步數等於速度數值，不再為走路擲骰。"],
-    ["作祟", ROLL_ATTRIBUTES.wisdom.label, "預兆滿 6 時，由當前回合玩家擲睿智。總點達到 6 才啟動故事。"],
+    ["步行", "速度", "步數等於速度數值。走路不擲骰。"],
     ["比拼", ROLL_ATTRIBUTES.combat.label, "一般對戰用力量。技能或卡牌可以改用護體、速度、靈魄或睿智。差額由敗方自行分配。"],
-    ["卡牌", "總點", "抽到的牌可以改五維，也可以直接加減下一次擲骰的總點。"],
+    ["卡牌", "總點", "部分卡牌會擲骰，或直接加減下一次擲骰的總點。開寶箱本身不擲骰。"],
   ];
   return hall(app, "dice-hall", [
     h("header", { class: "lobby-head" }, [
@@ -948,7 +946,7 @@ function settleScreen(app) {
   const won = playerWon(app);
   const title = app.outcome === "ended" ? "對局結束" : won ? "你贏了" : "你輸了";
   const praise = app.outcome === "ended"
-    ? "這局在中途停下。叛徒已經揭開，可以讚一位同行的人。"
+    ? "這局在中途停下。這一局的叛徒已經分好，可以讚一位同行的人。"
     : won
       ? `${shownName(app)}，這局站在勝的一邊。`
       : `${shownName(app)}，這局站在敗的一邊。`;
@@ -1048,7 +1046,6 @@ function table(app) {
   const view = h("main", { class: "table-screen depth-table" }, [
     h("header", { class: "topbar" }, [
       turnBanner(state, seat, human, seconds),
-      omen(state),
       h("div", { class: "top-actions" }, [
         h("button", { type: "button", class: "ghost surrender", "data-action": "surrender" }, ["申請投降"]),
         h("button", { type: "button", class: "ghost", "data-action": "menu", "data-screen": "settings" }, ["系統設定"]),
@@ -1085,7 +1082,7 @@ function table(app) {
           class: "go small",
           "data-action": "throw-roll",
           disabled: controls.roll ? null : "disabled",
-        }, ["擲睿智"]),
+        }, ["擲骰"]),
         h("button", {
           type: "button",
           class: "ghost",
@@ -1101,7 +1098,6 @@ function table(app) {
     state.phase === "story" || state.pendingStory ? storyModal(state) : null,
     state.battle ? battleModal(state) : null,
     state.surrender?.open ? surrenderModal(state) : null,
-    !state.roll && state.haunt.pause && !state.winner ? hauntModal(state) : null,
     !state.roll && state.winner ? winModal(state) : null,
   ]);
   consumeMotion(state);
@@ -1125,7 +1121,6 @@ function turnBanner(state, seat, human, seconds) {
 
 function speedRead(state, seat) {
   if (!seat) return "尚未入局";
-  if (state.phase === "omen") return `${seat.name} · 擲睿智，總點要達到 6`;
   return `${seat.name} · 速度 ${seat.axes?.speed ?? 0} · 剩餘 ${seat.speed} 步`;
 }
 
@@ -1143,26 +1138,14 @@ function hintFor(state, human) {
   if (state.pendingGear) return "抽到的裝備和身上那件衝突。選替換，或棄置。";
   if (state.pendingPlace) return "新板塊未落地。先以 90° 轉好方向，路對路再確認。";
   if (state.phase === "story") return "這則故事要你選一條路。";
-  if (!human) return `觀戰${seat?.name || "電腦"}。會看見擲骰、移動、翻板同交戰。`;
-  if (state.phase === "omen") return "預兆已滿。你是當前回合玩家，擲睿智，總點達到 6 才啟動故事。";
-  if (state.storyActive) return "故事已啟動。走到與敵人同一塊板塊才能交戰。揭開新板塊會結束這個回合。";
-  if (seatSpeed(state) <= 0) return "步數用完了。可以出牌，或結束這一回合。";
-  return "步數等於速度。沿已開的路走。揭開新板塊會停下，也不能接著交戰。";
+  if (!human) return `觀戰${seat?.name || "電腦"}。會看見移動、開箱、擲骰同交戰。`;
+  if (state.storyActive) return "故事已經開始。走到與敵人同一塊板塊才能交戰。開寶箱從牌堆抽一張，不會結束回合。";
+  if (seatSpeed(state) <= 0) return "步數用完了。可以出牌、開箱，或結束這一回合。";
+  return "步數等於速度。專用地圖已經攤開。封印要用技能或詛咒才過得去。";
 }
 
 function seatSpeed(state) {
   return state.seats[state.active]?.speed || 0;
-}
-
-function omen(state) {
-  const pips = [];
-  for (let i = 0; i < OMEN_THRESHOLD; i += 1) {
-    pips.push(h("i", { class: i < state.omen ? "lit" : "" }));
-  }
-  return h("div", { class: `omen${state.haunt.revealed ? " is-haunt" : ""}` }, [
-    h("span", {}, [state.haunt.revealed ? "作祟" : "預兆"]),
-    h("span", { class: "pips" }, pips),
-  ]);
 }
 
 function localSeat(state) {
@@ -1240,10 +1223,16 @@ function gearList(label, cards, empty, curse) {
 function skillButtons(state, seat) {
   const actor = state.seats[state.active];
   if (!actor || actor.control !== "human" || actor.id !== seat.id) return [];
-  if (state.winner || state.phase !== "act" || state.pendingHarm || state.pendingPlace || state.haunt?.pause) return [];
+  if (state.winner || state.phase !== "act" || state.pendingHarm || state.pendingPlace) return [];
   return legalMoves(state, actor).flatMap((move) => {
-    if (move.type !== "tide" && move.type !== "gorgon" && !SKILL_MOVES.has(move.type)) return [];
-    const label = move.type === "tide" ? "潮湧" : move.type === "gorgon" ? `戈耳工 ${state.seats.find((item) => item.id === move.targetId)?.name || ""}`.trim() : skillLabel(move, state);
+    if (move.type !== "tide" && move.type !== "gorgon" && move.type !== "open-chest" && !SKILL_MOVES.has(move.type)) return [];
+    const label = move.type === "open-chest"
+      ? "開寶箱"
+      : move.type === "tide"
+        ? "潮湧"
+        : move.type === "gorgon"
+          ? `戈耳工 ${state.seats.find((item) => item.id === move.targetId)?.name || ""}`.trim()
+          : skillLabel(move, state);
     return [h("button", {
       type: "button",
       class: "ghost tiny",
@@ -1258,7 +1247,7 @@ function skillButtons(state, seat) {
 }
 
 function strikeButtons(state, seat) {
-  if (!state.storyActive || state.phase !== "act" || state.haunt.pause || state.pendingHarm) return [];
+  if (!state.storyActive || state.phase !== "act" || state.pendingHarm) return [];
   const actor = state.seats[state.active];
   if (!actor || actor.control !== "human" || actor.id !== seat.id) return [];
   return legalMoves(state, actor).flatMap((move) => {
@@ -1315,7 +1304,7 @@ function cardStage(state) {
   const card = (state.inspect && TABLE_CARDS[state.inspect]) || (state.lastCard ? TABLE_CARDS[state.lastCard] : null);
   if (!card) {
     return h("article", { class: "stage empty" }, [
-      h("p", {}, ["揭開新板塊時，隨機抽一張道具、事件或詛咒。"]),
+      h("p", {}, ["站在寶箱上開箱，會從這一局的牌堆抽一張道具、事件或詛咒。"]),
       h("p", {}, ["沒有手牌上限。對戰或回合中都可以出。"]),
     ]);
   }
@@ -1357,24 +1346,6 @@ function storyModal(state) {
   ]);
 }
 
-function hauntModal(state) {
-  const traitors = state.seats.filter((seat) => seat.traitor);
-  return h("div", { class: "overlay" }, [
-    h("article", { class: "story haunt" }, [
-      h("p", { class: "eyebrow" }, [STORIES[state.storyId]?.kicker || "作祟"]),
-      h("h2", {}, [STORIES[state.storyId]?.title || "故事啟動"]),
-      h("p", { class: "story-text" }, [storyCopy(STORIES[state.storyId]) || "作祟啟動了這一則故事。"]),
-      h("div", { class: "haunt-row" }, traitors.map((seat) => h("figure", {}, [
-        h("span", { class: "haunt-art" }, [
-          heroSlot(heroOf(seat.heroId), "bust", `haunt-${seat.id}`, "haunt-stage"),
-        ]),
-        h("figcaption", {}, [seat.name]),
-      ]))),
-      h("button", { type: "button", class: "go", "data-action": "continue" }, ["開始對抗"]),
-    ]),
-  ]);
-}
-
 function cardTray(state) {
   const seat = state.seats[state.active];
   if (!seat) return null;
@@ -1389,7 +1360,7 @@ function cardTray(state) {
         h("figcaption", {}, [ownedDraw === card.id ? `剛抽出 · ${card.name}` : `${card.typeLabel} · ${card.name}`]),
         mine ? h("button", { type: "button", class: "ghost tiny", "data-action": "play-card", "data-card": card.id }, ["打出"]) : null,
       ])))
-      : h("p", { class: "empty-slot" }, ["手牌是空的。揭開新板塊會隨機抽一張。"]),
+      : h("p", { class: "empty-slot" }, ["手牌是空的。開寶箱會抽一張。"]),
   ]);
 }
 
