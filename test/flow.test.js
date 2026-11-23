@@ -73,7 +73,8 @@ test("login, hub, mode, character, then play stay in Martin's order", async () =
   assert.equal(readyStart(session).ok, false);
   assert.equal(confirmSelection(session).ok, true);
   assert.equal(session.screen, "select");
-  assert.deepEqual(heroesForRace("deity").map((hero) => hero.id), ["zeus", "poseidon", "athena"]);
+  assert.deepEqual(heroesForRace("deity").map((hero) => hero.id).slice(0, 3), ["zeus", "poseidon", "athena"]);
+  assert.equal(heroesForRace("deity").length, 10);
 
   assert.equal(readyStart(session, () => 0).ok, true);
   assert.equal(session.screen, "play");
@@ -106,11 +107,13 @@ test("codex filters, pentagon, and a saved player name", () => {
 
   const session = createSession();
   assert.equal(setCodexFilter(session, "mortal").ok, true);
-  assert.deepEqual(heroesForCodex(session).map((hero) => hero.id), ["heracles"]);
+  assert.equal(heroesForCodex(session)[0].id, "heracles");
+  assert.equal(heroesForCodex(session).length, 10);
   assert.equal(setCodexFilter(session, "deity").ok, true);
-  assert.deepEqual(heroesForCodex(session).map((hero) => hero.id), ["zeus", "poseidon", "athena"]);
+  assert.deepEqual(heroesForCodex(session).map((hero) => hero.id).slice(0, 3), ["zeus", "poseidon", "athena"]);
+  assert.equal(heroesForCodex(session).length, 10);
   assert.equal(setCodexFilter(session, "all").ok, true);
-  assert.equal(heroesForCodex(session).length, 6);
+  assert.equal(heroesForCodex(session).length, 40);
   assert.equal(setCodexSize(session, 100).ok, false);
   assert.equal(setCodexSize(session, 240).size, 240);
 
@@ -324,7 +327,7 @@ test("a six-seat match starts with six unique heroes, and a taken hero stays loc
   assert.equal(started.ok, true);
   assert.equal(session.screen, "play");
   const ids = session.seats.map((seat) => seat.heroId);
-  assert.deepEqual(ids.slice().sort(), HEROES.map((hero) => hero.id).slice().sort());
+  assert.deepEqual(ids.slice().sort(), ["athena", "hades", "heracles", "perseus", "poseidon", "zeus"]);
   assert.equal(new Set(ids).size, 6);
   assert.equal(session.seats.find((seat) => seat.id === "s1").heroId, "poseidon");
   assert.equal(session.seats.find((seat) => seat.id === "s1").control, "human");

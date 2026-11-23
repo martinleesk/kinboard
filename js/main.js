@@ -500,6 +500,13 @@ function onClick(event) {
   }
   else if (action === "end") apply(endTurn(app.table));
   else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
+  else if (action === "skill") apply(perform(app.table, {
+    type: trigger.dataset.type,
+    targetId: trigger.dataset.seat || undefined,
+    realm: trigger.dataset.realm || undefined,
+    x: trigger.dataset.x == null ? undefined : Number(trigger.dataset.x),
+    y: trigger.dataset.y == null ? undefined : Number(trigger.dataset.y),
+  }));
   else if (action === "attack") apply(attackSeat(app.table, trigger.dataset.seat));
   else if (action === "attack-foe") apply(perform(app.table, { type: "attack-foe", foeId: trigger.dataset.foe }));
   else if (action === "demon-attack") apply(commandLesserDemon(app.table, trigger.dataset.demon, { type: "attack", targetId: trigger.dataset.seat }));

@@ -38,9 +38,11 @@ export function portraitCatalog(steamAvatar) {
   const list = [];
   if (steamAvatar) list.push({ id: "steam", label: "Steam", src: steamAvatar, kind: "photo" });
   for (const hero of HEROES) {
+    if (!hero.portrait) continue;
     list.push({ id: hero.id, label: hero.name, src: hero.portrait, kind: "hero" });
   }
   for (const hero of HEROES) {
+    if (!hero.figure) continue;
     list.push({ id: `marble-${hero.id}`, label: `大理石·${hero.name}`, src: hero.figure, kind: "marble" });
   }
   list.push({ id: "oracle", label: "神諭", src: "./assets/pieces/oracle.png", kind: "marble" });

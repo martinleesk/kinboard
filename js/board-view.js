@@ -110,7 +110,7 @@ export function glassBoard(state, moves, mountTokens) {
         "data-realm": legal ? cell.realm : null,
         "data-x": cell.x,
         "data-y": cell.y,
-        "aria-label": `${label || REALM_META[cell.realm]?.boardName || ""}${cell.shape ? SHAPES[cell.shape]?.name || "" : ""}`,
+        "aria-label": `${label || REALM_META[cell.realm]?.boardName || ""}${cell.shape ? SHAPES[cell.shape]?.name || "" : ""}${REALM_META[cell.realm]?.sense ? `。${REALM_META[cell.realm].sense}` : ""}`,
       }, [
         prism(cell, cell.rotation || 0, cell.terrain === "sea" ? "is-sea" : "", h("span", { class: "token-stack" }, mountTokens(cell))),
         label ? h("em", { class: "realm-tag" }, [label]) : null,

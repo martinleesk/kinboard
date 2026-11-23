@@ -212,10 +212,11 @@ test("a match is six unique heroes, and the locked axes stay", () => {
     rng: () => 0,
   }), /不可重複/);
   assert.deepEqual(STAT_AXES.map((axis) => axis.label), ["力量", "護體", "速度", "靈魄", "睿智"]);
-  assert.deepEqual(HEROES.map((hero) => hero.name), ["赫拉克勒斯", "珀爾修斯", "宙斯", "哈迪斯", "波塞冬", "雅典娜"]);
+  assert.equal(HEROES.length, 40);
+  assert.deepEqual(HERO_IDS.map((id) => heroById(id).name), ["赫拉克勒斯", "珀爾修斯", "宙斯", "哈迪斯", "波塞冬", "雅典娜"]);
   assert.deepEqual(heroById("poseidon").axes, { might: 5, guard: 4, speed: 3, spirit: 6, mind: 4 });
   assert.deepEqual(heroById("athena").axes, { might: 4, guard: 5, speed: 3, spirit: 4, mind: 6 });
-  assert.deepEqual(HEROES.map((hero) => hero.passive.id), ["labors", "aegis-shield", "thunder", "styx-shade", "tide", "gorgon"]);
+  assert.deepEqual(HERO_IDS.map((id) => heroById(id).passive.id), ["labors", "aegis-shield", "thunder", "styx-shade", "tide", "gorgon"]);
 
   const state = make({ traitorIds: ["s6"] });
   assert.equal(state.seats.length, 6);

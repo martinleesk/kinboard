@@ -69,8 +69,8 @@ function texts(node, found = []) {
 
 test("lobby, mode, select, and codex use the locked copy and portrait", async () => {
   assert.equal(heroById("zeus").name, "宙斯");
-  assert.equal(heroById("zeus").blurb, "雷霆在手。比拼勝出時，對方這一回合的步數會停住。");
-  assert.equal(heroById("hades").blurb, "冥府的主人。站在冥界時，勝出的差額會再多一點。");
+  assert.equal(heroById("zeus").blurb, "雷霆在手。比拼勝出時，對方這一回合再也走不動。");
+  assert.equal(heroById("hades").blurb, "冥府的主人。站在冥界時，比拼的差額更沉。");
 
   const root = new Element("div");
   installDom(root);
@@ -150,8 +150,9 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   session.codexHeroId = null;
   render(session);
   const cards = walk(root).filter((node) => node.className.includes("codex-card"));
-  assert.equal(cards.length, 6);
-  assert.equal(cards.every((card) => walk(card).some((node) => String(node.attrs.src || "").endsWith(".jpg"))), true);
+  assert.equal(cards.length, 40);
+  const painted = cards.filter((card) => walk(card).some((node) => String(node.attrs.src || "").endsWith(".jpg")));
+  assert.equal(painted.length, 6);
   assert.equal(walk(root).some((node) => node.attrs["data-hero-mode"] === "showcase"), true);
   const lobbyBack = walk(root).find((node) => node.attrs["data-action"] === "codex-lobby");
   assert.equal(texts(lobbyBack).join(""), "返回大廳");
@@ -159,7 +160,7 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
 
   session.codexHeroId = "zeus";
   render(session);
-  assert.equal(walk(root).filter((node) => node.className.includes("codex-card")).length, 6);
+  assert.equal(walk(root).filter((node) => node.className.includes("codex-card")).length, 40);
   const mesh = walk(root).find((node) => node.attrs["data-hero-mode"] === "showcase");
   assert.equal(mesh.attrs["data-hero-view"], "zeus");
   assert.equal(mesh.attrs["data-hero-poster"], undefined);
@@ -170,8 +171,10 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   assert.equal(texts(root).includes("返回大廳"), true);
   assert.equal(texts(root).includes("神裔棋盤"), false);
   const faces = walk(root).filter((node) => node.className.includes("codex-art"));
-  assert.equal(faces.length, 6);
-  assert.equal(new Set(faces.map((node) => node.attrs.style)).size, 6);
+  assert.equal(faces.length, 40);
+  const paintedFaces = faces.filter((node) => node.attrs.style);
+  assert.equal(paintedFaces.length, 6);
+  assert.equal(new Set(paintedFaces.map((node) => node.attrs.style)).size, 6);
 
   session.codexHeroId = "hades";
   render(session);

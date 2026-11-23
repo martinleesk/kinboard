@@ -50,7 +50,7 @@ test("showcase framing keeps Athena's head inside even when the mesh box is only
 });
 
 test("fal heroes stand upright with their feet on the ground", () => {
-  for (const hero of HEROES) {
+  for (const hero of HEROES.filter((item) => item.mesh)) {
     const json = readGlb(hero.mesh);
     const position = json.accessors[json.meshes[0].primitives[0].attributes.POSITION];
     const [minX, minY, minZ] = position.min;
@@ -68,8 +68,9 @@ test("fal heroes stand upright with their feet on the ground", () => {
 });
 
 test("six heroes ship showcase and board glTF meshes with idle and walk", () => {
-  assert.deepEqual(HEROES.map((hero) => hero.id), ["heracles", "perseus", "zeus", "hades", "poseidon", "athena"]);
-  for (const hero of HEROES) {
+  const illustrated = HEROES.filter((hero) => hero.mesh);
+  assert.deepEqual(illustrated.map((hero) => hero.id), ["heracles", "perseus", "zeus", "hades", "poseidon", "athena"]);
+  for (const hero of illustrated) {
     for (const mode of ["showcase", "board"]) {
       const url = heroMeshUrl(hero, mode);
       assert.match(url, mode === "board" ? /\.board\.glb(\?.*)?$/ : /\/[a-z]+\.glb(\?.*)?$/);

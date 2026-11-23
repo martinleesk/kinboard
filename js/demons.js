@@ -1,4 +1,5 @@
 import { HEX_STEP, pathsConnect } from "./paths.js";
+import { UNBOUND_LESSER_DEMONS } from "./stories.js";
 
 const STEP = Object.values(HEX_STEP);
 
@@ -53,6 +54,10 @@ function exactTile(state, spot) {
   return cell ? [cell] : [];
 }
 
+export function unboundLesserById(id) {
+  return UNBOUND_LESSER_DEMONS.find((kind) => kind.id === id) || null;
+}
+
 export function lesserDemonSpots(state) {
   const pack = state.lesserDemons;
   if (!pack || !state.goal) return [];
@@ -78,6 +83,57 @@ function controllersFor(state, pack, index) {
   }
   const only = traitors[0] || null;
   return { controllerIds: only ? [only] : [], assignedTo: only };
+}
+
+function demonRoster(state) {
+  return [...(state.lesserDemons?.units || []), ...(state.unboundDemons || [])];
+}
+
+export function spawnUnboundLesser(state, kindId, spot) {
+  const kind = unboundLesserById(kindId);
+  if (!kind) return { ok: false, reason: "沒有這款小惡魔。" };
+  const cell = revealedAt(state, spot);
+  if (!cell) return { ok: false, reason: "那一格還沒揭開。" };
+  if (!state.unboundDemons) state.unboundDemons = [];
+  const control = controllersFor(state, { control: "traitor" }, state.unboundDemons.length);
+  const active = state.seats[state.active];
+  const unit = {
+    id: `unbound-${kind.id}-${state.unboundDemons.length + 1}`,
+    name: kind.name,
+    kind: "lesser-demon",
+    demonKind: kind.id,
+    behavior: kind.behavior,
+    storyNote: kind.storyNote,
+    axes: { ...kind.axes },
+    realm: cell.realm,
+    x: cell.x,
+    y: cell.y,
+    defeated: false,
+    traitor: true,
+    controllerIds: control.controllerIds,
+    assignedTo: control.assignedTo,
+    control: control.controllerIds.some((id) => state.seats.find((seat) => seat.id === id)?.control === "human") ? "human" : "ai",
+    speed: 0,
+    hand: [],
+    rollMod: 0,
+    hp: 1,
+    spawned: true,
+    attacksThisTurn: 0,
+    zeroSteps: false,
+    clung: false,
+  };
+  if (active && unit.controllerIds.includes(active.id) && !active.gorgon) {
+    unit.speed = movePool(unit);
+  }
+  state.unboundDemons.push(unit);
+  if (!state.foes) state.foes = [];
+  state.foes.push(unit);
+  return { ok: true, unit };
+}
+
+function movePool(demon) {
+  const base = Math.max(0, demon.axes?.speed || 0);
+  return demon.behavior === "harass" ? base + 1 : base;
 }
 
 export function spawnLesserDemons(state) {
@@ -112,7 +168,7 @@ export function spawnLesserDemons(state) {
       zeroSteps: false,
     };
     if (active && unit.controllerIds.includes(active.id) && !active.gorgon) {
-      unit.speed = unit.axes.speed;
+      unit.speed = movePool(unit);
     }
     pack.units.push(unit);
     if (!state.foes) state.foes = [];
@@ -123,15 +179,14 @@ export function spawnLesserDemons(state) {
 }
 
 export function refreshControlledDemons(state, seat) {
-  const units = state.lesserDemons?.units || [];
-  for (const demon of units) {
+  for (const demon of demonRoster(state)) {
     if (demon.defeated || !demon.controllerIds?.includes(seat.id)) continue;
     demon.attacksThisTurn = 0;
-    if (demon.zeroSteps) {
+    if (demon.zeroSteps || demon.behavior === "melee") {
       demon.speed = 0;
       demon.zeroSteps = false;
     } else {
-      demon.speed = Math.max(0, demon.axes.speed || 0);
+      demon.speed = movePool(demon);
     }
   }
 }
@@ -143,13 +198,13 @@ function sameCell(a, b) {
 export function demonOrders(state, seat) {
   if (!state.storyActive || !seat?.traitor) return [];
   const orders = [];
-  for (const demon of state.lesserDemons?.units || []) {
+  for (const demon of demonRoster(state)) {
     if (demon.defeated || !demon.controllerIds?.includes(seat.id)) continue;
     for (const other of state.seats) {
       if (other.defeated || other.traitor) continue;
       if (sameCell(demon, other)) orders.push({ type: "demon-attack", demonId: demon.id, targetId: other.id });
     }
-    if (demon.speed <= 0) continue;
+    if (demon.behavior === "melee" || demon.speed <= 0) continue;
     const here = state.cells.find((cell) => cell.realm === demon.realm && cell.x === demon.x && cell.y === demon.y);
     if (!here) continue;
     for (const other of state.cells) {
@@ -158,13 +213,23 @@ export function demonOrders(state, seat) {
       orders.push({ type: "demon-move", demonId: demon.id, realm: other.realm, x: other.x, y: other.y });
     }
   }
-  return orders;
+  return orders.sort((a, b) => chaseRank(state, a) - chaseRank(state, b));
+}
+
+function chaseRank(state, order) {
+  if (order.type !== "demon-move") return 0;
+  const demon = demonRoster(state).find((unit) => unit.id === order.demonId);
+  if (demon?.behavior !== "chase") return 0;
+  const foes = state.seats.filter((seat) => !seat.defeated && !seat.traitor && seat.realm === order.realm);
+  if (!foes.length) return 0;
+  const best = Math.min(...foes.map((seat) => Math.abs(seat.x - order.x) + Math.abs(seat.y - order.y)));
+  return best;
 }
 
 export function commandLesserDemon(state, demonId, order = {}) {
   const pack = state?.lesserDemons;
   if (!pack) return { ok: false, reason: "這一局沒有小惡魔。" };
-  const demon = pack.units.find((unit) => unit.id === demonId);
+  const demon = demonRoster(state).find((unit) => unit.id === demonId);
   if (!demon || !demon.spawned) return { ok: false, reason: "小惡魔尚未登場。" };
   const seat = state.seats[state.active];
   if (!seat || !demon.controllerIds.includes(seat.id)) return { ok: false, reason: "這隻小惡魔不由這一席操控。" };

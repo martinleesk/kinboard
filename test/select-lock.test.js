@@ -70,7 +70,9 @@ test("the select screen shows a taken hero as unselectable", async () => {
 
   render(session);
   const buttons = walk(root).filter((node) => node.className.split(" ").includes("hero-pick"));
-  assert.deepEqual(buttons.map((node) => node.attrs["data-hero"]), ["zeus", "poseidon", "athena"]);
+  assert.deepEqual(buttons.map((node) => node.attrs["data-hero"]), [
+    "zeus", "poseidon", "athena", "hera", "apollo", "artemis", "aphrodite", "ares", "hermes", "demeter",
+  ]);
   const zeus = buttons.find((node) => node.attrs["data-hero"] === "zeus");
   assert.ok(zeus);
   const athena = buttons.find((node) => node.attrs["data-hero"] === "athena");

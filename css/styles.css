@@ -221,6 +221,23 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   pointer-events: none;
 }
 .hero-pick strong { font-size: 0.92rem; }
+.name-card {
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: 2px;
+  min-height: 92px;
+  padding: 10px 6px;
+  background:
+    linear-gradient(180deg, rgba(20, 16, 12, 0.15), rgba(8, 10, 16, 0.88)),
+    repeating-linear-gradient(90deg, rgba(196, 161, 90, 0.18) 0 1px, transparent 1px 14px);
+  color: #e6c56a;
+  text-align: center;
+}
+.name-card b { font-size: 1.55rem; line-height: 1; }
+.name-card i, .name-card small { color: #d9c79a; font-style: normal; font-size: 0.72rem; }
+.pick-portrait.name-card, .select-portrait.name-card { min-height: 132px; width: 100%; }
+.codex-art.name-card { min-height: 120px; }
 .hero-pick.is-on { box-shadow: 0 0 0 2px var(--gold); }
 .hero-pick.is-taken,
 .hero-pick:disabled {
