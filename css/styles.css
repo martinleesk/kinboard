@@ -677,7 +677,21 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .stage.empty { grid-template-columns: 1fr; color: var(--muted); }
 .stage.kind-curse { border-color: #e07a6a; }
 .stage.kind-event { border-color: #f3e2a8; }
-.act-col { align-content: center; display: grid; gap: 8px; }
+.act-col { align-content: center; display: grid; gap: 8px; min-width: 132px; }
+.walk-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.act-kicker {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--gold);
+  letter-spacing: 0.14em;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.walk-row .ghost { flex: 1 1 4.5em; min-height: 44px; padding: 8px 10px; }
+.act-col > .go.small { min-height: 44px; }
+.act-note { margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.35; }
+.walk-row .act-note { flex: 1 0 100%; }
+.dock button { touch-action: manipulation; }
 .speed { margin: 0; color: var(--muted); }
 
 .board-roll {
