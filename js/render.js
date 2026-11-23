@@ -1,5 +1,6 @@
 import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon, takenHeroIds } from "./flow.js";
-import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, listedAbilities, passiveForHero } from "./heroes.js";
+import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, listedAbilities, passiveForHero, realmCaption } from "./heroes.js";
+import { SKILL_MOVES, skillLabel } from "./passives.js";
 import { shownName, shownTitle } from "./profile.js";
 import { MODE_ART, codexBackdrop, codexFace, portraitCatalog, resolvePortrait } from "./portraits.js";
 import { STORIES } from "./stories.js";
@@ -39,14 +40,24 @@ function heroOf(id) {
   return HEROES.find((hero) => hero.id === id) || HEROES[0];
 }
 
+function nameCard(hero, className = "") {
+  const axes = hero?.axes || {};
+  return h("span", { class: `name-card${className ? ` ${className}` : ""}`, "data-fallback": hero?.id || "" }, [
+    h("b", {}, [hero?.token || ""]),
+    h("i", {}, [hero?.epithet || "未定"]),
+    h("small", {}, [`${axes.might ?? ""}／${axes.guard ?? ""}／${axes.speed ?? ""}／${axes.spirit ?? ""}／${axes.mind ?? ""}`]),
+  ]);
+}
+
 function heroSlot(hero, mode, key, className = "", options = {}) {
+  if (!hero?.portrait && mode === "bust" && String(key).startsWith("pick-")) return nameCard(hero, "pick-portrait");
   if (mode === "bust" && String(key).startsWith("pick-")) {
     return h("span", { class: "pick-portrait" }, [
       h("img", { src: hero.portrait, alt: hero.name }),
     ]);
   }
   const src = heroMeshUrl(hero, mode);
-  if (!src) return null;
+  if (!src) return nameCard(hero, className);
   return h("div", {
     class: `hero-slot${className ? ` ${className}` : ""}`,
     "data-hero-view": hero.id,
@@ -511,8 +522,8 @@ function selectScreen(app) {
       h("section", { class: "select-main" }, [
         h("header", { class: "lobby-head" }, [
           h("p", { class: "eyebrow" }, [app.mode === "online" ? "多人連線" : "單人遊戲"]),
-          h("h2", {}, ["先選血脈，再選人"]),
-          h("p", { class: "lede" }, ["血脈在上，該血脈的人物在下面。已被其他席選走的人物仍可查看，但不能再選。"]),
+          h("h2", {}, ["按血脈選人"]),
+          h("p", { class: "lede" }, ["四十人，人類、半人神、神、惡魔各十人。同一局六席，不可重複。沒有立繪的用名字卡。"]),
         ]),
         h("div", { class: "race-row" }, RACE_LIST.map((race) => h("button", {
           type: "button",
@@ -539,6 +550,7 @@ function selectScreen(app) {
               heroSlot(hero, "bust", `pick-${hero.id}`),
             ]),
             h("strong", {}, [hero.name]),
+            h("em", {}, [hero.epithet || "未定"]),
             unavailable ? h("em", { class: "taken-flag" }, ["已選"]) : null,
           ]);
         })),
@@ -577,9 +589,11 @@ function selectScreen(app) {
 function selectDetail(hero) {
   const passive = passiveForHero(hero);
   return h("aside", { class: "select-detail hero-stage-pane" }, [
-    h("img", { class: "select-portrait", src: hero.portrait, alt: hero.name }),
+    hero.portrait
+      ? h("img", { class: "select-portrait", src: hero.portrait, alt: hero.name })
+      : nameCard(hero, "select-portrait"),
     h("div", { class: "select-copy" }, [
-      h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet}`]),
+      h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet || "未定"}`]),
       h("h2", {}, [hero.name]),
       h("p", { class: "lede" }, [hero.blurb]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
@@ -594,7 +608,7 @@ function heroDossier(hero) {
       heroSlot(hero, "bust", `dossier-${hero.id}`),
     ]),
     h("div", { class: "dossier-copy" }, [
-      h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet}`]),
+      h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet || "未定"}`]),
       h("h2", {}, [hero.name]),
       h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
       passiveBlock(passive),
@@ -757,7 +771,7 @@ function profileScreen(app) {
         ]),
         h("section", { class: "roster-board" }, [
           h("h2", {}, ["可以遊玩角色"]),
-          h("p", { class: "lede" }, ["這一版六位都已解鎖，可以揀去出戰。"]),
+          h("p", { class: "lede" }, ["四十人都可以出戰。沒有立繪的，用名字卡。"]),
           h("div", { class: "playable" }, HEROES.map((hero) => h("button", {
             type: "button",
             class: "playable-card",
@@ -832,11 +846,13 @@ function codexGrid(app, shown) {
       "data-action": "codex-hero",
       "data-hero": hero.id,
     }, [
-      h("span", { class: "codex-art", style: `--face:${codexFace(hero.id)}` }, [
-        h("img", { src: hero.portrait, alt: hero.name }),
-      ]),
+      hero.portrait
+        ? h("span", { class: "codex-art", style: `--face:${codexFace(hero.id)}` }, [
+          h("img", { src: hero.portrait, alt: hero.name }),
+        ])
+        : nameCard(hero, "codex-art"),
       h("strong", {}, [hero.name]),
-      h("em", {}, [hero.epithet]),
+      h("em", {}, [hero.epithet || "未定"]),
       h("p", {}, [`被動 · ${passive.passiveName}`]),
     ]);
   }));
@@ -943,7 +959,9 @@ function settleScreen(app) {
       h("p", { class: "lede" }, [praise]),
     ]),
     h("div", { class: "seat-list" }, app.table.seats.map((seat) => h("article", { class: `seat-pick${seat.traitor ? " is-traitor" : ""}` }, [
-      h("img", { class: "seat-piece", src: heroOf(seat.heroId).figure, alt: "" }),
+      heroOf(seat.heroId).figure
+        ? h("img", { class: "seat-piece", src: heroOf(seat.heroId).figure, alt: "" })
+        : nameCard(heroOf(seat.heroId), "seat-piece"),
       h("span", { class: "seat-copy" }, [
         h("strong", {}, [seat.name]),
         h("em", {}, [seat.traitor ? "叛徒" : "好人"]),
@@ -973,10 +991,12 @@ function lobby(app) {
         "data-action": "select-seat",
         "data-seat": index,
       }, [
-        h("img", { src: hero.portrait, alt: "" }),
+        hero.portrait
+          ? h("img", { src: hero.portrait, alt: "" })
+          : nameCard(hero),
         h("span", { class: "seat-copy" }, [
           h("strong", {}, [`${index + 1} · ${hero.name}`]),
-          h("em", {}, [REALM_META[hero.realm].name]),
+          h("em", {}, [realmCaption(hero)]),
         ]),
       ]),
       h("button", {
@@ -1002,9 +1022,11 @@ function lobby(app) {
         "data-action": "pick",
         "data-hero": hero.id,
       }, [
-        h("img", { src: hero.portrait, alt: "" }),
+        hero.portrait
+          ? h("img", { src: hero.portrait, alt: "" })
+          : nameCard(hero),
         h("span", { class: "hero-meta" }, [
-          h("i", {}, [REALM_META[hero.realm].name]),
+          h("i", {}, [realmCaption(hero)]),
           h("strong", {}, [hero.name]),
           h("em", {}, [passive.passiveName]),
           h("small", {}, [passive.hint]),
@@ -1165,7 +1187,7 @@ function playerSheet(state) {
     h("div", { class: "sheet-id" }, [
       h("p", { class: "eyebrow" }, [RACES[seat.raceId]?.name || ""]),
       h("h2", {}, [hero.name]),
-      h("p", {}, [`${hero.epithet} · ${REALM_META[seat.home].name}`]),
+      h("p", {}, [`${hero.epithet || "未定"} · ${realmCaption(hero)}`]),
       h("p", {}, [seat.defeated ? "已倒下" : `剩餘 ${state.seats[state.active]?.id === seat.id ? seat.speed : seat.axes.speed} 步`]),
       h("p", { class: traitor ? "tag bad" : "tag" }, [tag]),
     ]),
@@ -1201,6 +1223,7 @@ function playerSheet(state) {
         title: curses.length ? "打出手上的詛咒。" : "手牌沒有詛咒",
       }, ["打出詛咒"]),
       ...strikeButtons(state, seat),
+      ...skillButtons(state, seat),
     ]),
   ]);
 }
@@ -1212,6 +1235,26 @@ function gearList(label, cards, empty, curse) {
       ? h("ul", {}, cards.map((card) => h("li", { class: curse ? "chip curse" : "chip" }, [card.name])))
       : h("p", { class: "empty-slot" }, [empty]),
   ]);
+}
+
+function skillButtons(state, seat) {
+  const actor = state.seats[state.active];
+  if (!actor || actor.control !== "human" || actor.id !== seat.id) return [];
+  if (state.winner || state.phase !== "act" || state.pendingHarm || state.pendingPlace || state.haunt?.pause) return [];
+  return legalMoves(state, actor).flatMap((move) => {
+    if (move.type !== "tide" && move.type !== "gorgon" && !SKILL_MOVES.has(move.type)) return [];
+    const label = move.type === "tide" ? "潮湧" : move.type === "gorgon" ? `戈耳工 ${state.seats.find((item) => item.id === move.targetId)?.name || ""}`.trim() : skillLabel(move, state);
+    return [h("button", {
+      type: "button",
+      class: "ghost tiny",
+      "data-action": "skill",
+      "data-type": move.type,
+      "data-seat": move.targetId || null,
+      "data-realm": move.realm || null,
+      "data-x": move.x ?? null,
+      "data-y": move.y ?? null,
+    }, [label])];
+  });
 }
 
 function strikeButtons(state, seat) {
@@ -1286,15 +1329,21 @@ function cardStage(state) {
   ]);
 }
 
+function storyCopy(story) {
+  if (!story) return "";
+  if (story.flavor && story.text) return `${story.flavor}\n${story.text}`;
+  return story.flavor || story.text || "";
+}
+
 function storyModal(state) {
   const story = STORIES[state.pendingStory];
   if (!story) return null;
   return h("div", { class: "overlay" }, [
     h("article", { class: "story" }, [
       h("img", { class: "banner", src: "./assets/ui/story-omen.jpg", alt: "" }),
-      h("p", { class: "eyebrow" }, [story.myth]),
+      h("p", { class: "eyebrow" }, [story.kicker || story.myth]),
       h("h2", {}, [story.title]),
-      h("p", { class: "story-text" }, [story.text]),
+      h("p", { class: "story-text" }, [storyCopy(story)]),
       h("div", { class: "choices" }, story.choices.map((choice) => h("button", {
         type: "button",
         class: "choice",
@@ -1312,9 +1361,9 @@ function hauntModal(state) {
   const traitors = state.seats.filter((seat) => seat.traitor);
   return h("div", { class: "overlay" }, [
     h("article", { class: "story haunt" }, [
-      h("p", { class: "eyebrow" }, ["作祟"]),
+      h("p", { class: "eyebrow" }, [STORIES[state.storyId]?.kicker || "作祟"]),
       h("h2", {}, [STORIES[state.storyId]?.title || "故事啟動"]),
-      h("p", { class: "story-text" }, [STORIES[state.storyId]?.text || "作祟啟動了這一則故事。"]),
+      h("p", { class: "story-text" }, [storyCopy(STORIES[state.storyId]) || "作祟啟動了這一則故事。"]),
       h("div", { class: "haunt-row" }, traitors.map((seat) => h("figure", {}, [
         h("span", { class: "haunt-art" }, [
           heroSlot(heroOf(seat.heroId), "bust", `haunt-${seat.id}`, "haunt-stage"),

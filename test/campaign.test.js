@@ -133,7 +133,7 @@ test("expanding a tile draws exploration loot, and only a story event opens the 
 });
 
 test("each hero keeps a unique passive instead of a shared bloodline effect", () => {
-  assert.deepEqual(HEROES.map((hero) => hero.raceId), ["mortal", "demigod", "deity", "demon", "deity", "deity"]);
+  assert.deepEqual(["heracles", "perseus", "zeus", "hades", "poseidon", "athena"].map((id) => heroById(id).raceId), ["mortal", "demigod", "deity", "demon", "deity", "deity"]);
   assert.equal(passiveForHero(heroById("heracles")).id, "labors");
   assert.equal(passiveForHero(heroById("perseus")).id, "aegis-shield");
   assert.equal(passiveForHero(heroById("zeus")).id, "thunder");

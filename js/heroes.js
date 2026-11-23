@@ -1,3 +1,5 @@
+import { MORE_HEROES } from "./roster.js";
+
 /** Codex pentagon. Base values sit between 2 and 6. A live value of 0 is death. */
 export const AXIS_MIN = 2;
 export const AXIS_MAX = 6;
@@ -24,6 +26,7 @@ export const HEROES = [
     token: "赫",
     raceId: "mortal",
     realm: "mortal",
+    realmStatus: "locked",
     portrait: "./assets/heroes/heracles.jpg",
     pawn: "./assets/heroes/heracles.jpg",
     figure: "./assets/pieces/heracles.png",
@@ -51,6 +54,7 @@ export const HEROES = [
     token: "珀",
     raceId: "demigod",
     realm: "mortal",
+    realmStatus: "locked",
     portrait: "./assets/heroes/perseus.jpg",
     pawn: "./assets/heroes/perseus.jpg",
     figure: "./assets/pieces/perseus.png",
@@ -58,7 +62,7 @@ export const HEROES = [
     meshBoard: "./assets/heroes/perseus.board.glb",
     boardYaw: -0.22,
     standeeFace: "46% 22%",
-    blurb: "鏡盾與飛翼涼鞋還在，腳步比旁人多一步。",
+    blurb: "鏡盾與飛翼涼鞋還在。比拼勝出時，傷會回到對方面前。",
     axes: { might: 4, guard: 3, speed: 6, spirit: 4, mind: 3 },
     skillName: "美杜莎之盾",
     skill: "本回合比拼若勝出，反傷 1 點（對方自選五維扣除）。",
@@ -78,6 +82,7 @@ export const HEROES = [
     token: "宙",
     raceId: "deity",
     realm: "heaven",
+    realmStatus: "locked",
     portrait: "./assets/heroes/zeus.jpg",
     pawn: "./assets/heroes/zeus.jpg",
     figure: "./assets/pieces/zeus.png",
@@ -85,7 +90,7 @@ export const HEROES = [
     meshBoard: "./assets/heroes/zeus.board.glb",
     boardYaw: 0.18,
     standeeFace: "28% 34%",
-    blurb: "雷霆在手。比拼勝出時，對方這一回合的步數會停住。",
+    blurb: "雷霆在手。比拼勝出時，對方這一回合再也走不動。",
     axes: { might: 5, guard: 4, speed: 4, spirit: 6, mind: 5 },
     skillName: "雷霆",
     skill: "比拼勝出時，目標本回合剩餘步數歸零。",
@@ -105,6 +110,7 @@ export const HEROES = [
     token: "哈",
     raceId: "demon",
     realm: "hell",
+    realmStatus: "locked",
     portrait: "./assets/heroes/hades.jpg",
     pawn: "./assets/heroes/hades.jpg",
     figure: "./assets/pieces/hades.png",
@@ -112,7 +118,7 @@ export const HEROES = [
     meshBoard: "./assets/heroes/hades.board.glb",
     boardYaw: 0.2,
     standeeFace: "46% 20%",
-    blurb: "冥府的主人。站在冥界時，勝出的差額會再多一點。",
+    blurb: "冥府的主人。站在冥界時，比拼的差額更沉。",
     axes: { might: 4, guard: 6, speed: 2, spirit: 5, mind: 4 },
     skillName: "冥河之蔭",
     skill: "站在冥界時，比拼勝出的差額多 1 點。",
@@ -128,10 +134,11 @@ export const HEROES = [
     id: "poseidon",
     name: "波塞冬",
     english: "Poseidon",
-    epithet: "海王",
+    epithet: "未定",
     token: "波",
     raceId: "deity",
     realm: "heaven",
+    realmStatus: "unsettled",
     portrait: "./assets/heroes/poseidon.jpg",
     pawn: "./assets/heroes/poseidon.jpg",
     figure: "./assets/pieces/poseidon.png",
@@ -139,7 +146,7 @@ export const HEROES = [
     meshBoard: "./assets/heroes/poseidon.board.glb",
     boardYaw: 0.2,
     standeeFace: "48% 18%",
-    blurb: "短藍袍配上海綠披風，三叉戟斜持。",
+    blurb: "三叉戟斜持，青袍覆肩。本局一次，已揭的路障可被潮水捲走。",
     axes: { might: 5, guard: 4, speed: 3, spirit: 6, mind: 4 },
     skillName: "潮湧",
     skill: "本局一次，移除一個已揭路障。",
@@ -155,10 +162,11 @@ export const HEROES = [
     id: "athena",
     name: "雅典娜",
     english: "Athena",
-    epithet: "智慧",
+    epithet: "未定",
     token: "雅",
     raceId: "deity",
     realm: "heaven",
+    realmStatus: "unsettled",
     portrait: "./assets/heroes/athena.jpg",
     pawn: "./assets/heroes/athena.jpg",
     figure: "./assets/pieces/athena.png",
@@ -166,7 +174,7 @@ export const HEROES = [
     meshBoard: "./assets/heroes/athena.board.glb",
     boardYaw: -0.18,
     standeeFace: "42% 16%",
-    blurb: "橄欖冠與長袍，盾心是一整面青銅戈耳工。",
+    blurb: "橄欖冠與長袍，矛與一色金銅浮雕之盾。本局一次，令同格敵人停在原地。",
     axes: { might: 4, guard: 5, speed: 3, spirit: 4, mind: 6 },
     skillName: "戈耳工",
     skill: "對同一板塊上的一名敵人發動：其本回合不能移動或發起對戰。",
@@ -178,7 +186,16 @@ export const HEROES = [
       timing: "每局一次",
     },
   },
+  ...MORE_HEROES,
 ];
+
+const REALM_NAME = { heaven: "天界", mortal: "人界", hell: "冥界" };
+
+/** Poseidon and Athena stay on a provisional heaven start. The caption does not call that official. */
+export function realmCaption(hero) {
+  if (!hero || hero.realmStatus === "unsettled") return "未定";
+  return REALM_NAME[hero.realm] || "未定";
+}
 
 export function heroById(id) {
   return HEROES.find((hero) => hero.id === id) || null;
