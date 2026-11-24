@@ -102,6 +102,33 @@ function zeusOpener() {
   return state;
 }
 
+/** Perseus on the mortal start, chest underfoot, every match card already in his hand. */
+function emptyPileChest() {
+  const state = zeusOpener();
+  const perseus = state.seats.find((seat) => seat.heroId === "perseus");
+  const cell = state.cells.find((item) => item.role === "start" && item.realm === "mortal");
+  for (const tile of state.cells) tile.chest = false;
+  cell.chest = true;
+  perseus.traitor = false;
+  perseus.realm = cell.realm;
+  perseus.x = cell.x;
+  perseus.y = cell.y;
+  perseus.hand = [...state.deck, ...state.discard];
+  state.deck = [];
+  state.discard = [];
+  for (const seat of state.seats) {
+    if (seat === perseus) continue;
+    if (seat.realm === cell.realm && seat.x === cell.x && seat.y === cell.y) {
+      seat.x += 9;
+      seat.y += 9;
+    }
+  }
+  act(state, state.seats.indexOf(perseus));
+  perseus.control = "ai";
+  perseus.speed = 6;
+  return { state, perseus, cell };
+}
+
 test("dock walk and chest follow the acting human, remaining steps, and the tile underfoot", () => {
   const state = zeusOpener();
   state.seats[0].heroId = "heracles";
@@ -786,6 +813,75 @@ test("an idle ai ends the turn, and the review board still shows both glows", ()
   assert.equal(review.cells.every((cell) => cell.revealed), true);
   assert.equal(review.cells.filter((cell) => cell.role === "start" && cell.locked).length, 3);
   assert.equal(presentRoll(() => 0, 3).join(","), "1,1,1");
+});
+
+test("an ai does not open a chest when the deck and discard are both empty", () => {
+  const { state, perseus, cell } = emptyPileChest();
+  assert.equal(perseus.speed, 6);
+  assert.equal(perseus.hand.length, 17);
+  assert.equal(state.deck.length, 0);
+  assert.equal(state.discard.length, 0);
+
+  const moves = legalMoves(state, perseus);
+  const walks = moves.filter((move) => move.type === "move" || move.type === "cross");
+  assert.equal(walks.length, 1);
+  assert.equal(moves.some((move) => move.type === "open-chest"), true);
+
+  const action = pickAction(state, perseus);
+  assert.equal(action.type, "move");
+  assert.equal(action.realm, cell.realm);
+  assert.equal(action.x, cell.x + 1);
+  assert.equal(action.y, cell.y);
+
+  const x = perseus.x;
+  const y = perseus.y;
+  playAiTurn(state, () => 0);
+  assert.equal(cell.chest, true);
+  assert.equal(state.deck.length, 0);
+  assert.equal(state.discard.length, 0);
+  assert.ok(perseus.speed < 6 || perseus.x !== x || perseus.y !== y);
+  assert.match(state.log.map((entry) => entry.text).join("\n"), /沿已開的路走了一步/);
+
+  const human = state.seats.find((seat) => seat.control === "human");
+  human.realm = cell.realm;
+  human.x = cell.x;
+  human.y = cell.y;
+  human.defeated = false;
+  state.winner = null;
+  state.phase = "act";
+  state.pendingHarm = null;
+  state.battle = null;
+  state.roll = null;
+  act(state, state.seats.indexOf(human));
+  assert.equal(playerActions(state).chest, true);
+  const refused = perform(state, { type: "open-chest" });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.reason, "牌堆已經空了。");
+  assert.equal(cell.chest, true);
+});
+
+test("an ai still opens a chest before walking when a card can be drawn", () => {
+  const drawn = emptyPileChest();
+  drawn.state.deck = ["spear"];
+  const moves = legalMoves(drawn.state, drawn.perseus);
+  assert.equal(moves.some((move) => move.type === "move" || move.type === "cross"), true);
+  assert.equal(pickAction(drawn.state, drawn.perseus).type, "open-chest");
+  const opened = perform(drawn.state, { type: "open-chest" });
+  assert.equal(opened.ok, true);
+  assert.equal(opened.cardId, "spear");
+  assert.equal(drawn.cell.chest, false);
+  assert.equal(drawn.perseus.speed, 6);
+
+  const reshuffled = emptyPileChest();
+  reshuffled.state.deck = [];
+  reshuffled.state.discard = ["fog"];
+  assert.equal(pickAction(reshuffled.state, reshuffled.perseus).type, "open-chest");
+  const fromDiscard = perform(reshuffled.state, { type: "open-chest" });
+  assert.equal(fromDiscard.ok, true);
+  assert.equal(fromDiscard.cardId, "fog");
+  assert.equal(reshuffled.cell.chest, false);
+  assert.equal(reshuffled.perseus.speed, 6);
+  assert.match(reshuffled.state.log.map((entry) => entry.text).join("\n"), /棄掉的牌洗回了/);
 });
 
 test("lesser demons use the locked count, spawn, axes, and control", () => {
