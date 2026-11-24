@@ -550,7 +550,7 @@ function selectScreen(app) {
             h("span", { class: "pick-frame" }, [
               heroSlot(hero, "bust", `pick-${hero.id}`),
             ]),
-            h("strong", {}, [hero.name]),
+            h("strong", { class: hero.name.length > 6 ? "is-long" : null }, [hero.name]),
             h("em", {}, [hero.epithet || "未定"]),
             unavailable ? h("em", { class: "taken-flag" }, ["已選"]) : null,
           ]);
