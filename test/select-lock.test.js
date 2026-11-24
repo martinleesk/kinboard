@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { claimHero, createSession, selectRace } from "../js/flow.js";
+import { claimHero, createSession, selectRace, setSelectFilter } from "../js/flow.js";
 
 class Node {
   constructor() {
@@ -67,6 +67,7 @@ test("the select screen shows a taken hero as unselectable", async () => {
   session.screen = "select";
   selectRace(session, "deity");
   assert.equal(claimHero(session, "s2", "zeus").ok, true);
+  assert.equal(setSelectFilter(session, "deity").ok, true);
 
   render(session);
   const buttons = walk(root).filter((node) => node.className.split(" ").includes("hero-pick"));

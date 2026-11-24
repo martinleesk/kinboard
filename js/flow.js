@@ -7,6 +7,8 @@ import { createTable } from "./table.js";
 export const SCREEN_ORDER = ["start", "hub", "mode", "select", "match", "play", "settle"];
 export const MENU_SCREENS = ["profile", "codex", "dice", "settings", "friends", "mail", "record", "tutorial", "events", "shop"];
 export const TURN_SECONDS_DEFAULT = 30;
+/** Select-screen lock timer. It confirms the current hero at zero and does not start the match. */
+export const SELECT_SECONDS = 60;
 
 /** First look at the board gets a little longer than the later-turn setting. */
 export function turnBudgetSeconds(turn, settingsSeconds = TURN_SECONDS_DEFAULT) {
@@ -54,7 +56,55 @@ export function createSession() {
     codexFilter: "all",
     codexSize: 220,
     codexHeroId: null,
+    selectFilter: "all",
+    selectClock: null,
   };
+}
+
+export const SELECT_FILTERS = [
+  { id: "all", name: "全部" },
+  ...RACE_LIST.map((race) => ({ id: race.id, name: race.name })),
+];
+
+export function heroesForSelect(session) {
+  const filter = session?.selectFilter || "all";
+  if (filter === "all") return HEROES.slice();
+  return heroesForRace(filter);
+}
+
+export function setSelectFilter(session, filterId) {
+  if (filterId !== "all" && !RACES[filterId]) return { ok: false, reason: "沒有這個分類。" };
+  session.selectFilter = filterId;
+  return { ok: true, filterId };
+}
+
+export function armSelectClock(session, seconds = SELECT_SECONDS) {
+  const budget = Math.round(Number(seconds));
+  const span = Number.isFinite(budget) && budget > 0 ? budget : SELECT_SECONDS;
+  session.selectClock = { left: span * 1000 };
+  return session.selectClock;
+}
+
+export function selectSecondsLeft(session) {
+  const left = session?.selectClock?.left;
+  if (!Number.isFinite(left)) return SELECT_SECONDS;
+  return Math.max(0, Math.ceil(left / 1000));
+}
+
+/**
+ * Advance the select countdown. Reaching zero locks the picked hero.
+ * It does not fill the other seats or enter the match.
+ */
+export function tickSelectClock(session, ms = 250) {
+  if (session.screen !== "select" || !session.selectClock) return { ok: false, reason: "不在選人。" };
+  const step = Math.max(0, Number(ms) || 0);
+  session.selectClock.left = Math.max(0, session.selectClock.left - step);
+  const expired = session.selectClock.left === 0;
+  if (expired && session.heroId && !session.heroConfirmed) {
+    const locked = confirmSelection(session);
+    return { ...locked, left: 0, expired: true };
+  }
+  return { ok: true, left: session.selectClock.left, expired };
 }
 
 export const CODEX_FILTERS = [
@@ -136,7 +186,9 @@ export function chooseMode(session, mode) {
   session.mode = mode;
   session.screen = "select";
   session.heroConfirmed = false;
+  session.selectFilter = session.selectFilter || "all";
   ensureRoster(session);
+  armSelectClock(session);
   const message = mode === "solo"
     ? "單人對局，空位由電腦補上。邀請好友只在多人連線開放。"
     : "多人連線。可以邀請好友；未入席的位子仍由電腦補上。";
@@ -159,7 +211,9 @@ export function beginSelect(session) {
   if (!session.steam) return { ok: false, reason: "先以 Steam 登入。" };
   if (session.mode !== "solo" && session.mode !== "online") return { ok: false, reason: "先選對局模式。" };
   session.screen = "select";
+  session.selectFilter = session.selectFilter || "all";
   ensureRoster(session);
+  armSelectClock(session);
   session.message = "";
   return { ok: true };
 }
@@ -397,6 +451,8 @@ export function returnToSelect(session) {
   if (session.screen === "play") return { ok: false, reason: "對局進行中，先結束對局。" };
   session.screen = "select";
   session.heroConfirmed = false;
+  session.selectFilter = session.selectFilter || "all";
+  armSelectClock(session);
   session.table = null;
   session.outcome = null;
   session.praises = {};

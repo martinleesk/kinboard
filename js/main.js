@@ -18,6 +18,10 @@ import {
   returnToSelect,
   selectHero,
   selectRace,
+  setSelectFilter,
+  armSelectClock,
+  tickSelectClock,
+  selectSecondsLeft,
   setCodexFilter,
   setCodexSize,
   setMatchCount,
@@ -49,6 +53,7 @@ import {
   resetCamera,
 } from "./board-cam.js";
 import { syncHeroStage } from "./hero-stage.js";
+import { heroById } from "./heroes.js";
 import { render } from "./render.js";
 import { addSteamFriend, inviteSteamFriend, loginSteam } from "./steam.js";
 import {
@@ -83,9 +88,30 @@ app.voyages = app.profile.played;
 app.wins = app.profile.wins;
 
 function paint() {
+  if (app.screen === "select" && !app.selectClock) armSelectClock(app);
+  if (app.screen !== "select") app.hoverHeroId = null;
+  const scroller = document.querySelector(".select-07 .roster-scroll");
+  const scrollTop = scroller ? scroller.scrollTop : null;
   render(app);
+  if (scrollTop != null) {
+    const next = document.querySelector(".select-07 .roster-scroll");
+    if (next) next.scrollTop = scrollTop;
+  }
+  fitSelectStage();
   syncHeroStage(document);
-  requestAnimationFrame(() => applyMapPans(document.querySelector("#app")));
+  requestAnimationFrame(() => {
+    fitSelectStage();
+    applyMapPans(document.querySelector("#app"));
+  });
+}
+
+function fitSelectStage() {
+  const fit = document.querySelector(".select-07 .select-fit");
+  const screen = fit?.querySelector(":scope > .screen") || fit?.querySelector(".screen");
+  if (!fit || !screen) return;
+  const scale = Math.min(1, fit.clientWidth / 1920, fit.clientHeight / 1080);
+  if (!Number.isFinite(scale) || scale <= 0) return;
+  screen.style.transform = `scale(${scale})`;
 }
 
 let aiLock = false;
@@ -310,7 +336,17 @@ function onClick(event) {
   if (action === "confirm-mode") return apply(beginSelect(app));
   if (action === "back-mode") return apply(returnToMode(app));
   if (action === "race") return apply(selectRace(app, trigger.dataset.race));
-  if (action === "hero") return apply(selectHero(app, trigger.dataset.hero));
+  if (action === "roster-filter") return apply(setSelectFilter(app, trigger.dataset.filter));
+  if (action === "hero") {
+    const hero = heroById(trigger.dataset.hero);
+    if (!hero) return apply({ ok: false, reason: "沒有這人物。" });
+    if (app.raceId !== hero.raceId) {
+      const raced = selectRace(app, hero.raceId);
+      if (!raced.ok) return apply(raced);
+    }
+    app.hoverHeroId = null;
+    return apply(selectHero(app, hero.id));
+  }
   if (action === "confirm-hero") return apply(confirmSelection(app));
   if (action === "turn-seconds") return apply(setTurnSeconds(app, trigger.dataset.seconds));
   if (action === "menu") return apply(openScreen(app, trigger.dataset.screen));
@@ -564,7 +600,46 @@ document.addEventListener("pointermove", (event) => {
   const x = (event.clientX / window.innerWidth - 0.5) * 28;
   hall.style.setProperty("--lx", `${x.toFixed(1)}px`);
 });
+window.addEventListener("resize", () => fitSelectStage());
+
+let hoverLock = false;
+function cardFrom(node) {
+  if (!node || typeof node.closest !== "function") return null;
+  return node.closest(".select-07 [data-hero]");
+}
+function showHover(id) {
+  if (app.screen !== "select") return;
+  const nextId = id || null;
+  if (app.hoverHeroId === nextId) return;
+  app.hoverHeroId = nextId;
+  if (hoverLock) return;
+  hoverLock = true;
+  paint();
+  hoverLock = false;
+}
+document.addEventListener("pointerover", (event) => {
+  if (hoverLock || app.screen !== "select") return;
+  const card = cardFrom(event.target);
+  if (!card) return;
+  showHover(card.dataset.hero || null);
+});
+document.addEventListener("pointerout", (event) => {
+  if (hoverLock || app.screen !== "select" || !app.hoverHeroId) return;
+  const card = cardFrom(event.target);
+  if (!card || card.isConnected === false || !event.relatedTarget) return;
+  if (cardFrom(event.relatedTarget)) return;
+  showHover(null);
+});
 window.setInterval(() => {
+  if (app.screen === "select") {
+    if (!app.selectClock || app.selectClock.left <= 0) return;
+    const before = app.heroConfirmed;
+    const result = tickSelectClock(app, 250);
+    const node = document.querySelector("[data-select-clock]");
+    if (node) node.textContent = String(selectSecondsLeft(app));
+    if (result?.expired && app.heroConfirmed && !before) paint();
+    return;
+  }
   if (!app.clock || app.screen !== "play" || !app.table || app.table.winner || aiLock) return;
   const table = app.table;
   if (table.phase === "story" || table.pendingStory || table.roll?.status === "rolling" || table.surrender?.open) return;

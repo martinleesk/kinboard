@@ -33,6 +33,17 @@ export function codexFace(heroId) {
   return CODEX_FACE[heroId] || "center 18%";
 }
 
+/** Head crops and transparent full figures for the six locked heroes on the select screen. */
+const SELECT_ART = ["heracles", "perseus", "zeus", "poseidon", "athena", "hades"];
+
+export function selectFace(heroId) {
+  return SELECT_ART.includes(heroId) ? `./assets/select/${heroId}-face.jpg` : "";
+}
+
+export function selectCut(heroId) {
+  return SELECT_ART.includes(heroId) ? `./assets/select/${heroId}-cut.png` : "";
+}
+
 /** Steam avatar, the six painted portraits, and the marble figures already in the repo. */
 export function portraitCatalog(steamAvatar) {
   const list = [];
