@@ -5,7 +5,7 @@ import { shownName, shownTitle } from "./profile.js";
 import { MODE_ART, codexBackdrop, codexFace, portraitCatalog, resolvePortrait } from "./portraits.js";
 import { STORIES } from "./stories.js";
 import { glassBoard } from "./board-view.js";
-import { SHAPES } from "./paths.js";
+import { SHAPES, edgeDir } from "./paths.js";
 import { RACE_LIST, RACES } from "./races.js";
 import { cellStandees } from "./standees.js";
 import {
@@ -13,8 +13,10 @@ import {
   ROLL_ATTRIBUTES,
   TABLE_CARDS,
   attributeDiceCount,
+  findCell,
   legalMoves,
   placementConnects,
+  playerActions,
   publicTraitor,
   turnControls,
 } from "./table.js";
@@ -1076,21 +1078,7 @@ function table(app) {
     h("section", { class: "dock" }, [
       playerSheet(state),
       cardStage(state),
-      h("div", { class: "act-col" }, [
-        h("button", {
-          type: "button",
-          class: "go small",
-          "data-action": "throw-roll",
-          disabled: controls.roll ? null : "disabled",
-        }, ["擲骰"]),
-        h("button", {
-          type: "button",
-          class: "ghost",
-          "data-action": "end",
-          disabled: controls.end ? null : "disabled",
-        }, ["結束回合"]),
-        h("p", { class: "speed" }, [speedRead(state, seat)]),
-      ]),
+      h("div", { class: "act-col" }, turnActColumn(state, controls, seat)),
       cardTray(state),
     ]),
     state.pendingGear ? gearModal(state) : null,
@@ -1122,6 +1110,86 @@ function turnBanner(state, seat, human, seconds) {
 function speedRead(state, seat) {
   if (!seat) return "尚未入局";
   return `${seat.name} · 速度 ${seat.axes?.speed ?? 0} · 剩餘 ${seat.speed} 步`;
+}
+
+const WALK_WAY = { n: "往北", e: "往東", s: "往南", w: "往西" };
+
+function walkLabel(state, seat, move, taken) {
+  const dir = edgeDir(seat, move);
+  const way = WALK_WAY[dir];
+  let label = way || "行棋";
+  if (move.type === "cross") label = way ? `${way}·穿門` : `穿門·${REALM_META[move.realm]?.name || "門"}`;
+  else if (move.type === "breach") label = way ? `${way}·穿障` : "穿障";
+  else if (findCell(state, move.realm, move.x, move.y)?.chest) label = `${label}·寶箱`;
+  if (taken.has(label)) label = `${label} ${move.x},${move.y}`;
+  taken.add(label);
+  return label;
+}
+
+function walkControls(state, seat, actions) {
+  if (!actions.steps.length) {
+    return h("div", { class: "walk-row" }, [
+      h("button", {
+        type: "button",
+        class: "ghost",
+        "data-action": "step",
+        "data-dock": "walk",
+        disabled: "disabled",
+        title: actions.walkReason,
+      }, ["行棋"]),
+      actions.walkReason ? h("p", { class: "act-note" }, [actions.walkReason]) : null,
+    ]);
+  }
+  const taken = new Set();
+  return h("div", { class: "walk-row", "data-dock": "walk" }, [
+    h("p", { class: "act-kicker" }, ["行棋"]),
+    ...actions.steps.map((move) => h("button", {
+      type: "button",
+      class: "ghost",
+      "data-action": "step",
+      "data-dock": "walk",
+      "data-type": move.type,
+      "data-realm": move.realm,
+      "data-x": move.x,
+      "data-y": move.y,
+      title: `沿路走一步。剩餘 ${seat?.speed ?? 0} 步。`,
+    }, [walkLabel(state, seat, move, taken)])),
+  ]);
+}
+
+function turnActColumn(state, controls, seat) {
+  const actions = playerActions(state);
+  const nodes = [];
+  if (actions.act) {
+    nodes.push(walkControls(state, seat, actions));
+    nodes.push(h("button", {
+      type: "button",
+      class: "go small",
+      "data-action": "open-chest",
+      "data-dock": "chest",
+      disabled: actions.chest ? null : "disabled",
+      title: actions.chest
+        ? "打開腳下的寶箱，從牌堆抽一張。不消耗步數，也不結束回合。"
+        : actions.chestReason,
+    }, ["開箱"]));
+    if (!actions.chest && actions.chestReason) nodes.push(h("p", { class: "act-note" }, [actions.chestReason]));
+  }
+  nodes.push(
+    h("button", {
+      type: "button",
+      class: "go small",
+      "data-action": "throw-roll",
+      disabled: controls.roll ? null : "disabled",
+    }, ["擲骰"]),
+    h("button", {
+      type: "button",
+      class: "ghost",
+      "data-action": "end",
+      disabled: controls.end ? null : "disabled",
+    }, ["結束回合"]),
+    h("p", { class: "speed" }, [speedRead(state, seat)]),
+  );
+  return nodes;
 }
 
 function turnLabel(state, seat) {
@@ -1225,14 +1293,12 @@ function skillButtons(state, seat) {
   if (!actor || actor.control !== "human" || actor.id !== seat.id) return [];
   if (state.winner || state.phase !== "act" || state.pendingHarm || state.pendingPlace) return [];
   return legalMoves(state, actor).flatMap((move) => {
-    if (move.type !== "tide" && move.type !== "gorgon" && move.type !== "open-chest" && !SKILL_MOVES.has(move.type)) return [];
-    const label = move.type === "open-chest"
-      ? "開寶箱"
-      : move.type === "tide"
-        ? "潮湧"
-        : move.type === "gorgon"
-          ? `戈耳工 ${state.seats.find((item) => item.id === move.targetId)?.name || ""}`.trim()
-          : skillLabel(move, state);
+    if (move.type !== "tide" && move.type !== "gorgon" && !SKILL_MOVES.has(move.type)) return [];
+    const label = move.type === "tide"
+      ? "潮湧"
+      : move.type === "gorgon"
+        ? `戈耳工 ${state.seats.find((item) => item.id === move.targetId)?.name || ""}`.trim()
+        : skillLabel(move, state);
     return [h("button", {
       type: "button",
       class: "ghost tiny",

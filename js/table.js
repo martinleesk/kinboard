@@ -327,6 +327,36 @@ export function turnControls(state) {
   };
 }
 
+/**
+ * Dock actions for the acting human. `steps` are the legal one-tile walks
+ * (adjacent move, gate cross, breach). A chest can be opened only while that
+ * human is standing on one. Spectators, a story choice, placement, battle,
+ * and a finished match get nothing to press. Opening does not spend a step.
+ */
+export function playerActions(state) {
+  const seat = state?.seats?.[state.active];
+  const acting = Boolean(turnControls(state).end);
+  if (!acting || !seat) {
+    return { act: false, steps: [], chest: false, walkReason: "", chestReason: "" };
+  }
+  const moves = legalMoves(state, seat);
+  const steps = moves.filter((move) => move.type === "move" || move.type === "cross" || move.type === "breach");
+  const chest = moves.some((move) => move.type === "open-chest");
+  let walkReason = "";
+  if (!steps.length) {
+    if (seat.gorgon) walkReason = "現在不能移動。";
+    else if (seat.speed <= 0) walkReason = "步數用完了。";
+    else walkReason = "沒有可走的格子。";
+  }
+  return {
+    act: true,
+    steps,
+    chest,
+    walkReason,
+    chestReason: chest ? "" : "這一格沒有寶箱。",
+  };
+}
+
 export function throwRoll(state) {
   if (!state.roll || state.roll.status !== "armed") return { ok: false, reason: "而家不是擲骰。" };
   if (state.roll.kind === "wisdom") return resolveWisdom(state);

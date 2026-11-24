@@ -485,6 +485,7 @@ function onClick(event) {
   }
   else if (action === "end") apply(endTurn(app.table));
   else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
+  else if (action === "open-chest") apply(perform(app.table, { type: "open-chest" }));
   else if (action === "skill") apply(perform(app.table, {
     type: trigger.dataset.type,
     targetId: trigger.dataset.seat || undefined,

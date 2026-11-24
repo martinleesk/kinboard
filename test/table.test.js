@@ -37,6 +37,7 @@ import {
   legalMoves,
   perform,
   playCard,
+  playerActions,
   presentRoll,
   publicTraitor,
   turnControls,
@@ -100,6 +101,93 @@ function zeusOpener() {
   });
   return state;
 }
+
+test("dock walk and chest follow the acting human, remaining steps, and the tile underfoot", () => {
+  const state = zeusOpener();
+  state.seats[0].heroId = "heracles";
+  const mortal = state.cells.find((cell) => cell.role === "start" && cell.realm === "mortal");
+  const heracles = state.seats[0];
+  heracles.realm = mortal.realm;
+  heracles.x = mortal.x;
+  heracles.y = mortal.y;
+  heracles.home = "mortal";
+  for (const cell of state.cells) cell.chest = false;
+
+  const offered = playerActions(state);
+  assert.equal(offered.act, true);
+  assert.equal(offered.chest, false);
+  assert.equal(offered.chestReason, "這一格沒有寶箱。");
+  assert.ok(offered.steps.length > 0);
+  assert.equal(offered.steps.every((move) => move.type === "move" || move.type === "cross" || move.type === "breach"), true);
+  assert.equal(perform(state, { type: "open-chest" }).ok, false);
+
+  const move = offered.steps[0];
+  const before = heracles.speed;
+  const walked = perform(state, move);
+  assert.equal(walked.ok, true);
+  assert.equal(heracles.speed, before - 1);
+  assert.equal(heracles.x, move.x);
+  assert.equal(heracles.y, move.y);
+  assert.equal(state.seats[state.active].id, heracles.id);
+
+  const here = findCell(state, heracles.realm, heracles.x, heracles.y);
+  here.chest = true;
+  state.deck.push("spear");
+  const speed = heracles.speed;
+  assert.equal(playerActions(state).chest, true);
+  const opened = perform(state, { type: "open-chest" });
+  assert.equal(opened.ok, true);
+  assert.equal(opened.ended, false);
+  assert.equal(opened.cardId, "spear");
+  assert.equal(heracles.speed, speed);
+  assert.equal(here.chest, false);
+  assert.equal(state.phase, "act");
+
+  heracles.speed = 0;
+  const stuck = playerActions(state);
+  assert.equal(stuck.act, true);
+  assert.equal(stuck.steps.length, 0);
+  assert.equal(stuck.chest, false);
+  assert.match(stuck.walkReason, /步數用完/);
+  assert.equal(perform(state, { type: "move", realm: "mortal", x: 9, y: 9 }).ok, false);
+
+  const boxed = zeusOpener();
+  const zeus = boxed.seats[0];
+  zeus.x = 50;
+  zeus.y = 50;
+  const nowhere = playerActions(boxed);
+  assert.equal(nowhere.act, true);
+  assert.equal(nowhere.steps.length, 0);
+  assert.equal(nowhere.chest, false);
+  assert.equal(nowhere.walkReason, "沒有可走的格子。");
+  assert.equal(nowhere.chestReason, "這一格沒有寶箱。");
+
+  endTurn(state);
+  const watching = playerActions(state);
+  assert.equal(state.seats[state.active].control, "ai");
+  assert.deepEqual(watching, { act: false, steps: [], chest: false, walkReason: "", chestReason: "" });
+
+  const choosing = createTable({
+    seats: [
+      { control: "human", heroId: "heracles" },
+      { control: "ai", heroId: "perseus" },
+      { control: "ai", heroId: "zeus" },
+      { control: "ai", heroId: "hades" },
+      { control: "ai", heroId: "poseidon" },
+      { control: "ai", heroId: "athena" },
+    ],
+    rng: () => 0.2,
+    story: "odyssey",
+  });
+  assert.equal(choosing.phase, "story");
+  assert.equal(playerActions(choosing).act, false);
+  const fighting = zeusOpener();
+  fighting.battle = { margin: 1 };
+  assert.equal(playerActions(fighting).act, false);
+  fighting.battle = null;
+  fighting.winner = "loyal";
+  assert.equal(playerActions(fighting).act, false);
+});
 
 test("the human can end a fresh turn with steps left, and dice stays unarmed", () => {
   const state = zeusOpener();
