@@ -143,8 +143,9 @@ test("lobby, mode, select, and codex use the locked copy and portrait", async ()
   assert.equal(texts(root).includes("單一"), false);
   assert.equal(texts(root).includes("神裔棋盤"), false);
   const stage = walk(root).find((node) => node.className.includes("select-portrait"));
-  assert.match(stage.attrs.src, /heroes\/zeus\.jpg$/);
+  assert.match(stage.attrs.src, /select\/zeus-cut\.png$/);
   assert.equal(walk(root).some((node) => node.className.includes("select-stage")), false);
+  assert.equal(texts(root).includes("可以遊玩角色"), true);
 
   session.screen = "codex";
   session.codexHeroId = null;

@@ -1,8 +1,8 @@
-import { CODEX_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForRace, playerWon, takenHeroIds } from "./flow.js";
+import { CODEX_FILTERS, SELECT_FILTERS, TURN_SECONDS_DEFAULT, heroesForCodex, heroesForSelect, playerWon, selectSecondsLeft, takenHeroIds } from "./flow.js";
 import { AXIS_MAX, HEROES, STAT_AXES, heroMeshUrl, listedAbilities, passiveForHero, realmCaption } from "./heroes.js";
 import { SKILL_MOVES, skillLabel } from "./passives.js";
 import { shownName, shownTitle } from "./profile.js";
-import { MODE_ART, codexBackdrop, codexFace, portraitCatalog, resolvePortrait } from "./portraits.js";
+import { MODE_ART, codexBackdrop, codexFace, portraitCatalog, resolvePortrait, selectCut, selectFace } from "./portraits.js";
 import { STORIES } from "./stories.js";
 import { glassBoard } from "./board-view.js";
 import { SHAPES, edgeDir } from "./paths.js";
@@ -513,92 +513,287 @@ function modeScreen(app) {
 }
 
 function selectScreen(app) {
-  const roster = app.raceId ? heroesForRace(app.raceId) : [];
+  const filter = SELECT_FILTERS.some((item) => item.id === app.selectFilter) ? app.selectFilter : "all";
+  const roster = filter === "all" ? HEROES : heroesForSelect({ selectFilter: filter });
   const taken = new Set(takenHeroIds(app));
-  const picked = app.heroId && !taken.has(app.heroId) ? heroOf(app.heroId) : null;
-  const ready = Boolean(app.raceId && picked && picked.raceId === app.raceId);
+  const picked = app.heroId && !taken.has(app.heroId) ? heroByIdSafe(app.heroId) : null;
+  const hovered = app.hoverHeroId ? heroByIdSafe(app.hoverHeroId) : null;
+  const preview = hovered || picked;
+  const ready = Boolean(picked && app.raceId && picked.raceId === app.raceId);
   const online = app.mode === "online";
-  return hall(app, "select-hall", [
-    h("div", { class: "select-layout" }, [
-      h("section", { class: "select-main" }, [
-        h("header", { class: "lobby-head" }, [
-          h("p", { class: "eyebrow" }, [app.mode === "online" ? "多人連線" : "單人遊戲"]),
-          h("h2", {}, ["按血脈選人"]),
-          h("p", { class: "lede" }, ["四十人，人類、半人神、神、惡魔各十人。種族只是分類，不是好壞陣營。同一局六席，不可重複。沒有立繪的用名字卡。"]),
+  const groups = (filter === "all" ? RACE_LIST : RACE_LIST.filter((race) => race.id === filter))
+    .map((race) => ({ race, heroes: roster.filter((hero) => hero.raceId === race.id) }))
+    .filter((group) => group.heroes.length);
+  return h("main", { class: "select-07" }, [
+    h("div", { class: "select-fit" }, [
+      h("div", { class: "screen" }, [
+        h("div", {
+          class: "bg",
+          style: "background-image:url('./assets/ui/board-mortal.jpg');background-position:58% 40%;",
+        }),
+        h("div", { class: "top-left" }, [
+          h("div", { class: "mode-chip" }, [
+            h("span", { class: "eyebrow" }, ["目前模式"]),
+            h("span", { class: "label" }, [online ? "多人連線" : "單人遊戲"]),
+            h("span", { class: "hint" }, ["六人對局 · 未入座由電腦補上"]),
+          ]),
         ]),
-        h("div", { class: "race-row" }, RACE_LIST.map((race) => h("button", {
-          type: "button",
-          class: `race-card${app.raceId === race.id ? " is-on" : ""}`,
-          "data-action": "race",
-          "data-race": race.id,
-        }, [
-          h("strong", {}, [race.name]),
-          h("em", {}, [race.passiveName]),
-        ]))),
-        h("div", { class: "roster" }, roster.map((hero) => {
-          const unavailable = taken.has(hero.id);
-          return h("button", {
+        h("div", { class: "top-right" }, [settingsLauncher()]),
+        selectRecord(app),
+        h("aside", { class: "roster-40" }, [
+          h("div", { class: "roster-head" }, [
+            h("span", { class: "ttl" }, ["可以遊玩角色"]),
+            h("span", { class: "hint" }, ["四十人可選 · 六席唯一"]),
+          ]),
+          h("div", { class: "race-tabs", role: "tablist", "aria-label": "角色分類" }, SELECT_FILTERS.map((item) => h("button", {
             type: "button",
-            class: `hero-pick${app.heroId === hero.id && !unavailable ? " is-on" : ""}${unavailable ? " is-taken" : ""}`,
-            "data-action": "hero",
-            "data-hero": hero.id,
-            "data-taken": unavailable ? "1" : null,
-            disabled: unavailable ? "disabled" : null,
-            "aria-disabled": unavailable ? "true" : null,
-            title: unavailable ? "這位已被其他席選走" : hero.name,
-          }, [
-            h("span", { class: "pick-frame" }, [
-              heroSlot(hero, "bust", `pick-${hero.id}`),
-            ]),
-            h("strong", { class: hero.name.length > 6 ? "is-long" : null }, [hero.name]),
-            h("em", {}, [hero.epithet || "未定"]),
-            unavailable ? h("em", { class: "taken-flag" }, ["已選"]) : null,
-          ]);
-        })),
-        roster.length === 0 ? h("p", { class: "hint" }, ["先選血脈，人物才會出現。"]) : null,
+            class: `tab${filter === item.id ? " is-on" : ""}`,
+            role: "tab",
+            "aria-selected": filter === item.id ? "true" : "false",
+            "data-action": "roster-filter",
+            "data-filter": item.id,
+          }, [item.name]))),
+          h("div", { class: "roster-scroll", "data-scroll": "roster" }, [
+            ...groups.map((group) => selectGroup(group.race, group.heroes, app, taken)),
+            filter === "all" ? h("div", { class: "scroll-foot" }, ["繼續下拉 · 四十人已全部列入"]) : null,
+          ]),
+        ]),
+        selectStage(preview),
+        preview ? selectMeta(preview) : h("aside", { class: "hero-meta plate compact-right is-empty" }, [
+          h("p", { class: "title" }, ["選擇角色"]),
+          h("p", {}, ["指向或點選左側名單。六席不可重複。"]),
+        ]),
+        selectCta(app, ready),
+        selectSeats(app, taken),
+        h("div", { class: "bottom-left" }, [
+          h("button", { type: "button", class: "btn btn-ghost", "data-action": "back-mode" }, ["返回"]),
+          h("button", {
+            type: "button",
+            class: "btn btn-brass",
+            "data-action": "invite-friend",
+            disabled: online ? null : "disabled",
+            title: online ? "經 Steam 邀請好友" : "單人對局由電腦補滿空位，不設邀請。",
+          }, ["邀請好友"]),
+        ]),
+        h("div", { class: "vignette" }),
+        h("div", { class: "grain" }),
       ]),
-      ready ? selectDetail(picked) : h("aside", { class: "select-detail is-empty" }, [
-        h("p", { class: "scene-kicker" }, ["選定人物後，右側顯示大肖像同五維。"]),
-      ]),
-    ]),
-    app.message ? h("p", { class: "hint" }, [app.message]) : null,
-    h("div", { class: "select-actions" }, [
-      h("button", {
-        type: "button",
-        class: "ghost",
-        "data-action": "invite-friend",
-        disabled: online ? null : "disabled",
-        title: online ? "經 Steam 邀請好友" : "單人對局由電腦補滿空位，不設邀請。",
-      }, ["邀請好友"]),
-      h("p", { class: "invite-note" }, [online
-        ? "多人連線可以邀請好友。未入席的位子由電腦補上。"
-        : "單人對局由電腦補滿空位，邀請好友先不開放。"]),
-      h("span", { class: "action-spacer" }),
-      h("button", { type: "button", class: "ghost", "data-action": "back-mode" }, ["返回模式"]),
-      app.heroConfirmed
-        ? h("button", { type: "button", class: "go", "data-action": "ready" }, ["準備並開始"])
-        : h("button", {
-          type: "button",
-          class: "go",
-          "data-action": "confirm-hero",
-          disabled: ready ? null : "disabled",
-        }, ["確定"]),
     ]),
   ]);
 }
 
-function selectDetail(hero) {
-  const passive = passiveForHero(hero);
-  return h("aside", { class: "select-detail hero-stage-pane" }, [
-    hero.portrait
-      ? h("img", { class: "select-portrait", src: hero.portrait, alt: hero.name })
-      : nameCard(hero, "select-portrait"),
-    h("div", { class: "select-copy" }, [
-      h("p", { class: "eyebrow" }, [`${passive.name} · ${hero.epithet || "未定"}`]),
-      h("h2", {}, [hero.name]),
-      h("p", { class: "lede" }, [hero.blurb]),
-      h("div", { class: "pentagon" }, [radarChart(hero), gauges(hero)]),
+function heroByIdSafe(id) {
+  return HEROES.find((hero) => hero.id === id) || null;
+}
+
+function selectRecord(app) {
+  const dossier = app.profile || { played: 0, wins: 0, losses: 0, recent: [] };
+  const played = dossier.played || 0;
+  const wins = dossier.wins || 0;
+  const losses = dossier.losses || 0;
+  const rate = played ? Math.round((wins / played) * 100) : 0;
+  const last = Array.isArray(dossier.recent) ? dossier.recent[0] : null;
+  return h("div", { class: "record-bar plate" }, [
+    h("span", { class: "rb-title" }, ["遊戲紀錄"]),
+    h("span", { class: "rb-stat" }, [
+      "場數 ",
+      h("b", {}, [String(played)]),
+      "　勝 ",
+      h("b", {}, [String(wins)]),
+      "　敗 ",
+      h("b", {}, [String(losses)]),
+      "　勝率 ",
+      h("b", {}, [`${rate}%`]),
     ]),
+    h("span", { class: "rb-last" }, last?.heroName
+      ? ["上局　", last.heroName, "　", h("em", {}, [last.label || ""])]
+      : ["上局　尚無"]),
+  ]);
+}
+
+function selectGroup(race, heroes, app, taken) {
+  const faced = heroes.filter((hero) => selectFace(hero.id));
+  const named = heroes.filter((hero) => !selectFace(hero.id));
+  return [
+    h("div", { class: "group-label" }, [`${race.name} · ${heroes.length}`]),
+    faced.length ? h("div", { class: "thumbs-row" }, faced.map((hero) => selectPick(hero, app, taken, "thumb"))) : null,
+    named.length ? h("div", { class: "name-grid" }, named.map((hero) => selectPick(hero, app, taken, "name"))) : null,
+  ];
+}
+
+function selectPick(hero, app, taken, kind) {
+  const unavailable = taken.has(hero.id);
+  const mine = app.heroId === hero.id && !unavailable;
+  const face = selectFace(hero.id);
+  const stats = `${hero.axes.might}／${hero.axes.guard}／${hero.axes.speed}／${hero.axes.spirit}／${hero.axes.mind}`;
+  const epithet = hero.epithet && hero.epithet !== "未定" ? hero.epithet : "";
+  return h("button", {
+    type: "button",
+    class: `${kind === "thumb" ? "thumb" : "name-card"} hero-pick${mine ? " is-on is-selected" : ""}${unavailable ? " is-taken" : ""}`,
+    "data-action": "hero",
+    "data-hero": hero.id,
+    "data-taken": unavailable ? "1" : null,
+    disabled: unavailable ? "disabled" : null,
+    "aria-disabled": unavailable ? "true" : null,
+    title: unavailable ? "這位已被其他席選走" : hero.name,
+  }, kind === "thumb" ? [
+    h("span", { class: `realm-pip ${realmPip(hero)}` }),
+    h("img", { src: face, alt: hero.name }),
+    h("span", { class: "cap" }, [hero.name]),
+    unavailable ? h("em", { class: "taken-flag" }, ["已選"]) : null,
+  ] : [
+    h("div", { class: "nm" }, [hero.name]),
+    h("div", { class: "ep" }, [epithet ? `${epithet} · ${hero.skillName}` : hero.skillName]),
+    h("div", { class: "st" }, [stats]),
+    unavailable ? h("em", { class: "taken-flag" }, ["已選"]) : null,
+  ]);
+}
+
+function realmPip(hero) {
+  if (hero.realm === "heaven" || hero.realm === "hell" || hero.realm === "mortal") return hero.realm;
+  return "mortal";
+}
+
+function selectStage(hero) {
+  const cut = hero ? selectCut(hero.id) : "";
+  return h("div", { class: "hero-stage from-left" }, [
+    h("div", { class: "hero-glow" }),
+    cut
+      ? h("img", { class: "select-portrait", src: cut, alt: hero.name })
+      : h("div", { class: "stage-name" }, [hero ? hero.name : ""]),
+  ]);
+}
+
+function selectMeta(hero) {
+  const race = RACES[hero.raceId];
+  const ability = listedAbilities(hero)[0];
+  const skillName = ability?.name || hero.skillName || "";
+  const skillText = ability?.text || hero.skill || "";
+  const flavor = hero.blurb && hero.blurb !== skillText ? hero.blurb : "";
+  return h("aside", { class: "hero-meta plate compact-right" }, [
+    h("div", { class: "kicker" }, [
+      h("span", { class: "pill" }, [
+        h("i", { class: realmPip(hero) }),
+        race?.name || "",
+      ]),
+    ]),
+    h("h1", { class: hero.name.length > 6 ? "is-long" : null }, [hero.name]),
+    h("div", { class: "title" }, [skillName]),
+    h("div", { class: "axes" }, [
+      h("h2", {}, ["五維"]),
+      selectRadar(hero),
+      h("div", { class: "axis-row" }, STAT_AXES.map((axis) => {
+        const value = hero.axes[axis.key] ?? 0;
+        return h("div", { class: "axis" }, [
+          h("span", {}, [axis.label]),
+          h("span", { class: "bar" }, [h("i", { style: `width:${(value / AXIS_MAX) * 100}%` })]),
+          h("span", { class: "n" }, [String(value)]),
+        ]);
+      })),
+    ]),
+    h("div", { class: "skill-box" }, [
+      h("div", { class: "sk" }, [`技能 · ${skillName}`]),
+      h("p", {}, [skillText]),
+      flavor ? h("p", { class: "flavor" }, [flavor]) : null,
+    ]),
+  ]);
+}
+
+function selectCta(app, ready) {
+  const seconds = selectSecondsLeft(app);
+  return h("div", { class: "cta-stack" }, [
+    h("div", { class: "timer-medal", "aria-label": "選人倒數" }, [
+      h("span", { class: "num", "data-select-clock": String(seconds) }, [String(seconds)]),
+    ]),
+    app.heroConfirmed
+      ? h("button", { type: "button", class: "btn-confirm is-ready", "data-action": "ready" }, ["準備並開始"])
+      : h("button", {
+        type: "button",
+        class: `btn-confirm${ready ? "" : " is-dim"}`,
+        "data-action": "confirm-hero",
+        disabled: ready ? null : "disabled",
+      }, ["確定"]),
+    h("div", { class: "cta-caption" }, [app.heroConfirmed ? "已確定，準備並開始" : "確定後進入準備並開始"]),
+    app.message ? h("p", { class: "select-note" }, [app.message]) : null,
+  ]);
+}
+
+const SEAT_NUMERAL = ["一", "二", "三", "四", "五"];
+
+function selectSeats(app, taken) {
+  const roster = Array.isArray(app.roster) && app.roster.length === 6
+    ? app.roster
+    : Array.from({ length: 6 }, (_, index) => ({
+      id: `s${index + 1}`,
+      control: index === 0 ? "human" : "ai",
+      heroId: index === 0 ? (app.heroId && !taken.has(app.heroId) ? app.heroId : null) : null,
+    }));
+  let computers = 0;
+  return h("div", { class: "seats" }, roster.slice(0, 6).map((seat, index) => {
+    const local = seat.id === (app.localSeatId || "s1") || (index === 0 && seat.control === "human");
+    const hero = seat.heroId ? heroByIdSafe(seat.heroId) : null;
+    const face = hero ? selectFace(hero.id) : "";
+    const who = local ? "玩家" : `電腦${SEAT_NUMERAL[computers++] || ""}`;
+    const state = hero
+      ? `${local && !app.heroConfirmed ? "未確定" : "已確定"} · ${hero.name}`
+      : "正在選人";
+    return h("div", { class: `seat${local ? " is-self" : ""}${hero && !local ? " is-locked" : ""}` }, [
+      local ? h("span", { class: "tag" }, ["你"]) : null,
+      face
+        ? h("div", { class: "portrait" }, [h("img", { src: face, alt: "" })])
+        : h("div", { class: "portrait empty" }, [hero ? "" : "◇"]),
+      h("div", { class: "who" }, [who]),
+      h("div", { class: state === "正在選人" ? "state picking-dots" : "state" }, [state]),
+    ]);
+  }));
+}
+
+function selectRadar(hero) {
+  const cx = 66;
+  const cy = 72;
+  const radius = 46;
+  const point = (index, scale) => {
+    const angle = -Math.PI / 2 + index * (Math.PI * 2 / STAT_AXES.length);
+    return `${(cx + Math.cos(angle) * radius * scale).toFixed(1)},${(cy + Math.sin(angle) * radius * scale).toFixed(1)}`;
+  };
+  const ring = (scale, alpha) => svgEl("polygon", {
+    points: STAT_AXES.map((_, index) => point(index, scale)).join(" "),
+    fill: "none",
+    stroke: `rgba(230,197,106,${alpha})`,
+    "stroke-width": "1",
+  });
+  const labels = STAT_AXES.map((axis, index) => {
+    const angle = -Math.PI / 2 + index * (Math.PI * 2 / STAT_AXES.length);
+    const x = cx + Math.cos(angle) * (radius + 16);
+    const y = cy + Math.sin(angle) * (radius + 14);
+    return svgEl("text", {
+      x: x.toFixed(1),
+      y: y.toFixed(1),
+      "text-anchor": "middle",
+      "dominant-baseline": "middle",
+      fill: "#f3de9a",
+      "font-size": "11",
+      "font-family": "Noto Serif TC, serif",
+    }, [axis.label]);
+  });
+  return svgEl("svg", {
+    class: "radar",
+    viewBox: "0 0 140 150",
+    width: "132",
+    height: "146",
+    role: "img",
+    "aria-label": "力量、護體、速度、靈魄、睿智",
+  }, [
+    ring(1, 0.35),
+    ring(0.66, 0.22),
+    ring(0.33, 0.18),
+    svgEl("polygon", {
+      points: STAT_AXES.map((axis, index) => point(index, (hero.axes[axis.key] || 0) / AXIS_MAX)).join(" "),
+      fill: "rgba(230,197,106,0.28)",
+      stroke: "#e6c56a",
+      "stroke-width": "1.6",
+    }),
+    labels,
   ]);
 }
 
