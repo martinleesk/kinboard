@@ -1069,12 +1069,27 @@ function openChest(state, seat, rng) {
   return { ok: true, type: "open-chest", cardId, ended: false, stopped: false };
 }
 
+/**
+ * Action a cell step should run. Cross, then develop, stay ahead of whatever
+ * was listed first. Demon orders are listed before walks, so the first match
+ * on a shared cell is often a minion command. A character step wins that tie.
+ * A minion order still runs when it is the only action on the cell.
+ */
+export function chooseStepAction(matches, realm, x, y) {
+  const list = matches || [];
+  const cross = list.find((item) => item.type === "cross");
+  if (cross) return cross;
+  const develop = list.find((item) => item.type === "develop");
+  if (develop) return develop;
+  const first = list[0];
+  const walk = list.find((item) => item.type === "move" || item.type === "breach");
+  if (walk && (first?.type === "demon-move" || first?.type === "demon-attack")) return walk;
+  return first || { type: "move", realm, x, y };
+}
+
 export function step(state, realm, x, y, rng = Math.random) {
   const matches = legalMoves(state).filter((move) => move.realm === realm && move.x === x && move.y === y);
-  const move = matches.find((item) => item.type === "cross")
-    || matches.find((item) => item.type === "develop")
-    || matches[0]
-    || { type: "move", realm, x, y };
+  const move = chooseStepAction(matches, realm, x, y);
   if (move.type === "develop") return beginPlace(state, realm, x, y);
   return perform(state, move, rng);
 }
