@@ -220,7 +220,12 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.6));
   pointer-events: none;
 }
-.hero-pick strong { font-size: 0.92rem; }
+.hero-pick strong { font-size: 0.92rem; line-height: 1.25; }
+.hero-pick strong.is-long {
+  font-size: 0.76rem;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
 .name-card {
   display: grid;
   align-content: end;
@@ -237,6 +242,45 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
 .name-card b { font-size: 1.55rem; line-height: 1; }
 .name-card i, .name-card small { color: #d9c79a; font-style: normal; font-size: 0.72rem; }
 .pick-portrait.name-card, .select-portrait.name-card { min-height: 132px; width: 100%; }
+/* Portrait frames set display:block, which beats .name-card and runs the
+   token, epithet, and stats together on one line. Stack them so the
+   first character stays on its own row and cannot cover the numbers. */
+.hero-pick .pick-portrait.name-card {
+  display: grid;
+  grid-template-rows: auto auto auto;
+  align-content: end;
+  justify-items: center;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px 7px;
+  overflow: hidden;
+}
+.hero-pick .pick-portrait.name-card b,
+.hero-pick .pick-portrait.name-card i,
+.hero-pick .pick-portrait.name-card small {
+  position: static;
+  max-width: 100%;
+  margin: 0;
+}
+.hero-pick .pick-portrait.name-card b {
+  font-size: 1.55rem;
+  line-height: 1;
+}
+.hero-pick .pick-portrait.name-card i {
+  font-size: 0.72rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hero-pick .pick-portrait.name-card small {
+  color: #f6edd4;
+  font-size: 0.68rem;
+  line-height: 1.15;
+  letter-spacing: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .codex-art.name-card { min-height: 120px; }
 .hero-pick.is-on { box-shadow: 0 0 0 2px var(--gold); }
 .hero-pick.is-taken,
