@@ -520,7 +520,18 @@ function onClick(event) {
     beginThrow(throwRoll(app.table));
   }
   else if (action === "end") apply(endTurn(app.table));
-  else if (action === "step") apply(step(app.table, trigger.dataset.realm, Number(trigger.dataset.x), Number(trigger.dataset.y)));
+  else if (action === "step") {
+    const realm = trigger.dataset.realm;
+    const x = Number(trigger.dataset.x);
+    const y = Number(trigger.dataset.y);
+    const kind = trigger.dataset.type;
+    // 行棋 names the walk. Perform that step even when a minion order shares the cell.
+    if (kind === "move" || kind === "cross" || kind === "breach") {
+      apply(perform(app.table, { type: kind, realm, x, y }));
+    } else {
+      apply(step(app.table, realm, x, y));
+    }
+  }
   else if (action === "open-chest") apply(perform(app.table, { type: "open-chest" }));
   else if (action === "skill") apply(perform(app.table, {
     type: trigger.dataset.type,
