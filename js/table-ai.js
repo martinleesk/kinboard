@@ -43,6 +43,11 @@ function goalStep(state, seat, moves) {
   return best;
 }
 
+/** A chest draw needs a card in the match deck or the discard. Both empty means every card is already in a hand. */
+function chestDrawable(state) {
+  return (state?.deck?.length || 0) > 0 || (state?.discard?.length || 0) > 0;
+}
+
 export function pickAction(state, seat) {
   const moves = legalMoves(state, seat);
   const storyMove = moves.find((move) => move.type === "ignite" || move.type === "defeat-monster" || move.type === "take-fleece" || move.type === "return-fleece" || move.type === "seal-titan" || move.type === "tide");
@@ -50,7 +55,10 @@ export function pickAction(state, seat) {
   const gorgon = moves.find((move) => move.type === "gorgon");
   if (gorgon) return gorgon;
   const chest = moves.find((move) => move.type === "open-chest");
-  if (chest) return chest;
+  // Opening is still preferred when a card can be drawn. An empty deck and
+  // discard fails inside openChest, and the caller then ends the turn, so
+  // a computer must walk or take another legal action instead.
+  if (chest && chestDrawable(state)) return chest;
   if (state.storyActive) {
     const attack = moves.find((move) => move.type === "attack" || move.type === "attack-foe" || move.type === "demon-attack");
     if (attack) return attack;

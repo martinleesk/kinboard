@@ -677,7 +677,7 @@ function selectMeta(hero) {
         race?.name || "",
       ]),
     ]),
-    h("h1", {}, [hero.name]),
+    h("h1", { class: hero.name.length > 6 ? "is-long" : null }, [hero.name]),
     h("div", { class: "title" }, [skillName]),
     h("div", { class: "axes" }, [
       h("h2", {}, ["五維"]),
