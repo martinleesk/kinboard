@@ -1252,6 +1252,7 @@ function table(app) {
       ]),
     ]),
     h("section", { class: "board glass-board" }, [
+      bossBanner(state),
       glassBoard(state, moves, (cell) => {
         const figures = cellStandees(state, cell.realm, cell.x, cell.y);
         return [
@@ -1272,7 +1273,7 @@ function table(app) {
       h("ul", { class: "spectate" }, state.log.slice(-4).map((entry) => h("li", {}, [entry.text]))),
     ]),
     h("section", { class: "dock" }, [
-      playerSheet(state),
+      playerSheet(state, app),
       cardStage(state),
       h("div", { class: "act-col" }, turnActColumn(state, controls, seat)),
       cardTray(state),
@@ -1418,7 +1419,40 @@ function localSeat(state) {
   return state.seats.find((seat) => seat.control === "human") || state.seats[state.active];
 }
 
-function playerSheet(state) {
+function bossBanner(state) {
+  const boss = state?.boss;
+  if (!boss) return null;
+  if (boss.defeated) {
+    return h("div", { class: "boss-banner is-defeated" }, [
+      h("strong", {}, [`🏆 神話首領「${boss.name}」已被斬殺`]),
+    ]);
+  }
+  const intent = boss.intent;
+  const pct = Math.max(0, Math.min(100, Math.round((boss.hp / Math.max(1, boss.maxHp)) * 100)));
+  const pips = "◆".repeat(Math.max(0, boss.stagger || 0)) + "◇".repeat(Math.max(0, (boss.maxStagger || 0) - (boss.stagger || 0)));
+  const statusClass = boss.stunned ? " is-stunned" : intent?.interruptible ? " is-charge" : "";
+  return h("div", { class: `boss-banner${statusClass}`, "data-boss": boss.id }, [
+    h("div", { class: "boss-head" }, [
+      h("span", { class: "boss-name" }, [`${boss.name} · ${boss.title}`]),
+      h("span", { class: "boss-stats" }, [
+        `HP ${boss.hp}/${boss.maxHp}`,
+        boss.shield ? ` · 🛡 ${boss.shield}` : "",
+        ` · 破防 ${pips}`,
+        boss.fury ? ` · 怒氣 +${boss.fury}` : "",
+      ]),
+    ]),
+    h("div", { class: "boss-hp-bar" }, [
+      h("span", { class: "boss-hp-fill", style: `width:${pct}%` }),
+    ]),
+    intent ? h("p", { class: "boss-intent" }, [
+      h("b", {}, [boss.stunned ? "💫 破防暈眩" : intent.interruptible ? `⚡ 蓄力預告：${intent.label}（可打斷！）` : `⚠ 下輪預告：${intent.label}`]),
+      intent.damage > 0 ? ` · 傷害 ${intent.damage}` : "",
+      ` — ${intent.detail}`,
+    ]) : null,
+  ]);
+}
+
+function playerSheet(state, app = {}) {
   const seat = localSeat(state);
   const hero = HEROES.find((item) => item.id === seat.heroId) || HEROES[0];
   const passive = passiveForHero(hero);
@@ -1438,6 +1472,11 @@ function playerSheet(state) {
   const councilMoves = ready && state.hiddenRoles
     ? legalMoves(state, seat).filter((move) => move.type === "call-council")
     : [];
+  const combatBuffs = [
+    seat.shield ? `🛡 護盾 ${seat.shield}` : "",
+    seat.reflect ? `↩ 反傷 ${seat.reflect}` : "",
+    seat.warCry ? `🔥 戰吼 +${seat.warCry}` : "",
+  ].filter(Boolean).join(" · ");
   return h("article", { class: `sheet${seat.defeated ? " is-down" : ""}${mine ? " is-turn" : ""}` }, [
     h("span", { class: "sheet-portrait-wrap" }, [
       heroSlot(hero, "bust", `sheet-${seat.id}`),
@@ -1447,6 +1486,7 @@ function playerSheet(state) {
       h("h2", {}, [hero.name]),
       h("p", {}, [`${hero.epithet || "未定"} · ${realmCaption(hero)}`]),
       h("p", {}, [seat.defeated ? "已倒下" : `剩餘 ${state.seats[state.active]?.id === seat.id ? seat.speed : seat.axes.speed} 步`]),
+      combatBuffs ? h("p", { class: "tag buff-tag" }, [combatBuffs]) : null,
       h("p", { class: traitor ? "tag bad" : "tag" }, [tag]),
     ]),
     h("div", { class: "sheet-pent" }, [
@@ -1471,7 +1511,7 @@ function playerSheet(state) {
         class: "go small",
         "data-action": "invoke-item",
         disabled: !(ready && items.length),
-        title: items.length ? "打出手上的道具。" : "手牌沒有道具",
+        title: items.length ? "打出手上的道具或戰技。" : "手牌沒有道具",
       }, ["打出道具"]),
       h("button", {
         type: "button",
@@ -1485,15 +1525,20 @@ function playerSheet(state) {
         class: "go small",
         "data-action": "reveal-traitor",
       }, ["撕破偽裝（跳反）"]) : null,
-      ...councilMoves.map((move) => {
+      councilMoves.length ? h("button", {
+        type: "button",
+        class: `ghost tiny${app.councilPickerOpen ? " is-on" : ""}`,
+        "data-action": "council-picker",
+      }, [app.councilPickerOpen ? "收起公審" : "神庭公審"]) : null,
+      councilMoves.length && app.councilPickerOpen ? h("div", { class: "council-picker" }, councilMoves.map((move) => {
         const suspect = state.seats.find((item) => item.id === move.targetId);
         return h("button", {
           type: "button",
           class: "ghost tiny",
           "data-action": "call-council",
           "data-seat": move.targetId,
-        }, [`公審 ${suspect?.name || move.targetId}`]);
-      }),
+        }, [`指控 ${suspect?.name || move.targetId}`]);
+      })) : null,
       ...strikeButtons(state, seat),
       ...skillButtons(state, seat),
     ]),
@@ -1538,6 +1583,14 @@ function strikeButtons(state, seat) {
   const actor = state.seats[state.active];
   if (!actor || actor.control !== "human" || actor.id !== seat.id) return [];
   return legalMoves(state, actor).flatMap((move) => {
+    if (move.type === "attack-boss" && state.boss && !state.boss.defeated) {
+      return [h("button", {
+        type: "button",
+        class: "go small",
+        "data-action": "attack-boss",
+        "data-boss": state.boss.id,
+      }, [`⚔ 強攻 ${state.boss.name}`])];
+    }
     if (move.type === "attack") {
       const other = state.seats.find((item) => item.id === move.targetId);
       if (!other) return [];
@@ -1591,14 +1644,14 @@ function cardStage(state) {
   const card = (state.inspect && TABLE_CARDS[state.inspect]) || (state.lastCard ? TABLE_CARDS[state.lastCard] : null);
   if (!card) {
     return h("article", { class: "stage empty" }, [
-      h("p", {}, ["站在寶箱上開箱，會從這一局的牌堆抽一張道具、事件或詛咒。"]),
-      h("p", {}, ["沒有手牌上限。對戰或回合中都可以出。"]),
+      h("p", {}, ["留意棋盤上的⚠預告危險格！可用護盾硬扛、走位閃避，或以【破防／反制】牌打斷首領蓄力大招。"]),
+      h("p", {}, ["每回合自動補牌，開寶箱再額外抽牌。"]),
     ]);
   }
   return h("article", { class: `stage kind-${card.kind}` }, [
     h("img", { src: card.art, alt: "" }),
     h("div", {}, [
-      h("p", { class: "kicker" }, [`${card.typeLabel}${state.lastRoll ? ` · 擲出 ${state.lastRoll}` : ""}`]),
+      h("p", { class: "kicker" }, [`${card.tag ? `${card.tag} · ` : ""}${card.typeLabel}${state.lastRoll ? ` · 擲出 ${state.lastRoll}` : ""}`]),
       h("h2", {}, [card.name]),
       h("p", {}, [card.text]),
     ]),
@@ -1645,8 +1698,9 @@ function cardTray(state) {
     masked
       ? h("p", { class: "empty-slot" }, [shown.length ? `暗牌 ${shown.length} 張（僅本人可見）。` : "手牌是空的。"])
       : shown.length
-        ? h("div", { class: "tray-row" }, shown.map((card) => h("figure", { class: `tray-card kind-${card.kind}` }, [
+        ? h("div", { class: "tray-row" }, shown.map((card) => h("figure", { class: `tray-card kind-${card.kind}`, title: card.text }, [
           h("img", { src: card.art, alt: "" }),
+          card.tag ? h("span", { class: "card-tag" }, [card.tag]) : null,
           h("figcaption", {}, [ownedDraw === card.id ? `剛抽出 · ${card.name}` : `${card.typeLabel} · ${card.name}`]),
           mine ? h("button", { type: "button", class: "ghost tiny", "data-action": "play-card", "data-card": card.id }, ["打出"]) : null,
         ])))

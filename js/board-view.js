@@ -3,7 +3,7 @@ import { dioramaHtml } from "./diorama.js";
 import { HEX_SIZE, axialToPixel, hexDisk } from "./hex-layout.js";
 import { DIR_DEG, SHAPES, worldSeals } from "./paths.js";
 import { mountScenery, refreshScenery } from "./scenery-stage.js";
-import { REALM_META } from "./table.js";
+import { REALM_META, telegraphedWarnings } from "./table.js";
 
 const GLASS_RADIUS = 6;
 
@@ -100,7 +100,18 @@ export function glassBoard(state, moves, mountTokens) {
     const move = moves.find((item) => item.realm === cell.realm && item.x === cell.x && item.y === cell.y);
     const legal = Boolean(move);
     const label = cell.role === "start" ? (REALM_META[cell.realm]?.boardName || "") : "";
-    return anchor(cell.x, cell.y, `is-prism${legal ? " is-legal" : ""}${cell.role === "start" ? " is-start" : ""}${cell.fresh ? " is-fresh" : ""}`, {
+    const warnings = telegraphedWarnings(state, cell.realm, cell.x, cell.y);
+    const hasCharge = warnings.some((w) => w.interruptible);
+    const maxWarnDmg = warnings.reduce((max, w) => Math.max(max, w.damage || 0), 0);
+    const hasBoss = Boolean(
+      state.boss
+      && !state.boss.defeated
+      && state.boss.realm === cell.realm
+      && state.boss.x === cell.x
+      && state.boss.y === cell.y,
+    );
+    const warnClass = hasCharge ? " is-telegraph is-telegraph-charge" : warnings.length ? " is-telegraph" : "";
+    return anchor(cell.x, cell.y, `is-prism${legal ? " is-legal" : ""}${cell.role === "start" ? " is-start" : ""}${cell.fresh ? " is-fresh" : ""}${warnClass}${hasBoss ? " is-boss" : ""}`, {
       "data-realm": cell.realm,
     }, [
       h("button", {
@@ -114,6 +125,8 @@ export function glassBoard(state, moves, mountTokens) {
       }, [
         prism(cell, cell.rotation || 0, cell.terrain === "sea" ? "is-sea" : "", h("span", { class: "token-stack" }, mountTokens(cell))),
         label ? h("em", { class: "realm-tag" }, [label]) : null,
+        hasBoss ? h("em", { class: "boss-tag" }, [`${state.boss.name} ${state.boss.hp}HP`]) : null,
+        warnings.length ? h("em", { class: `telegraph-tag${hasCharge ? " is-charge" : ""}` }, [hasCharge ? `⚡ 蓄力 ${maxWarnDmg}傷` : `⚠ 預告 ${maxWarnDmg}傷`]) : null,
         cell.role === "gate" ? h("em", { class: "gate-tag" }, ["門"]) : null,
         cell.roadblock ? h("em", { class: "block-tag" }, ["路障"]) : null,
         cell.chest ? h("em", { class: "chest-tag" }, ["寶箱"]) : null,

@@ -6,7 +6,9 @@ import {
   endTurn,
   legalMoves,
   perform,
+  playCard,
   submitAiTrialCards,
+  telegraphedWarnings,
   throwRoll,
 } from "./table.js";
 
@@ -44,7 +46,8 @@ function goalStep(state, seat, moves) {
   let bestScore = Math.abs(seat.x - spot.x) + Math.abs(seat.y - spot.y) + (seat.realm === spot.realm ? 0 : 3);
   for (const move of steps) {
     const realm = move.realm || seat.realm;
-    const score = Math.abs(move.x - spot.x) + Math.abs(move.y - spot.y) + (realm === spot.realm ? 0 : 3);
+    const dangerPenalty = state.tacticalCombat && telegraphedWarnings(state, realm, move.x, move.y).length ? 2 : 0;
+    const score = Math.abs(move.x - spot.x) + Math.abs(move.y - spot.y) + (realm === spot.realm ? 0 : 3) + dangerPenalty;
     if (score < bestScore) {
       best = move;
       bestScore = score;
@@ -58,12 +61,39 @@ function chestDrawable(state) {
   return (state?.deck?.length || 0) > 0 || (state?.discard?.length || 0) > 0;
 }
 
+function pickTacticalCard(state, seat) {
+  if (!state.tacticalCombat || !seat.hand?.length || seat.aiPlayedCard) return null;
+  const boss = state.boss && !state.boss.defeated ? state.boss : null;
+  const inDanger = telegraphedWarnings(state, seat.realm, seat.x, seat.y).length > 0;
+  // Priority 1: Interrupt a charging Boss ultimate!
+  if (boss?.intent?.interruptible) {
+    if (seat.hand.includes("athena-feint")) return "athena-feint";
+    if (seat.hand.includes("shockwave")) return "shockwave";
+  }
+  // Priority 2: Shield up when standing in a telegraphed danger zone.
+  if (inDanger && (seat.shield || 0) < 2) {
+    if (seat.hand.includes("aegis-guard")) return "aegis-guard";
+    if (seat.hand.includes("fate-parry")) return "fate-parry";
+    if (seat.hand.includes("ambrosia")) return "ambrosia";
+  }
+  // Priority 3: Execute a stunned Boss or play offensive combo!
+  if (boss?.stunned && seat.hand.includes("double-edge")) return "double-edge";
+  if (boss && !seat.traitor) {
+    for (const id of ["war-cry", "sun-arrow", "charge-strike", "styx-chain"]) {
+      if (seat.hand.includes(id)) return id;
+    }
+  }
+  return null;
+}
+
 export function pickAction(state, seat) {
   const moves = legalMoves(state, seat);
   if (state.hiddenRoles && seat.traitor && !seat.revealedTraitor && seat.exiled) {
     const reveal = moves.find((move) => move.type === "reveal-traitor");
     if (reveal) return reveal;
   }
+  const cardId = pickTacticalCard(state, seat);
+  if (cardId) return { type: "play-card", cardId };
   const storyMove = moves.find((move) => move.type === "ignite" || move.type === "defeat-monster" || move.type === "take-fleece" || move.type === "return-fleece" || move.type === "seal-titan" || move.type === "tide");
   if (storyMove) return storyMove;
   const gorgon = moves.find((move) => move.type === "gorgon");
@@ -74,6 +104,8 @@ export function pickAction(state, seat) {
   // a computer must walk or take another legal action instead.
   if (chest && chestDrawable(state)) return chest;
   if (state.storyActive) {
+    const bossAttack = !seat.traitor ? moves.find((move) => move.type === "attack-boss") : null;
+    if (bossAttack) return bossAttack;
     const attack = moves.find((move) => {
       if (move.type === "attack-foe" || move.type === "demon-attack") return true;
       if (move.type !== "attack") return false;
@@ -139,11 +171,18 @@ export function playAiTurn(state, rng = Math.random) {
     if (state.phase !== "act") return;
     const action = pickAction(state, seat);
     if (!action || action.type === "end") {
+      seat.aiPlayedCard = false;
       endTurn(state);
       return;
     }
+    if (action.type === "play-card") {
+      seat.aiPlayedCard = true;
+      playCard(state, action.cardId, rng);
+      continue;
+    }
     const result = perform(state, action, rng);
     if (!result?.ok) {
+      seat.aiPlayedCard = false;
       endTurn(state);
       return;
     }

@@ -3985,3 +3985,131 @@ h1, h2, strong { font-family: "Noto Serif TC", serif; }
   content: "…";
   letter-spacing: 0.15em;
 }
+
+/* --- Tactical Combat Heart: Boss Intent Banner, Danger Telegraphs & Card Tags --- */
+.boss-banner {
+  position: relative;
+  z-index: 6;
+  margin: 0 12px 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(230, 197, 106, 0.45);
+  background: linear-gradient(135deg, rgba(28, 16, 18, 0.92), rgba(14, 18, 30, 0.92));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.boss-banner.is-charge {
+  border-color: #ff6b4a;
+  box-shadow: 0 0 18px rgba(255, 107, 74, 0.45);
+}
+.boss-banner.is-stunned {
+  border-color: #63d4ff;
+  background: linear-gradient(135deg, rgba(16, 30, 44, 0.94), rgba(12, 18, 32, 0.94));
+}
+.boss-banner.is-defeated {
+  border-color: #7ee29a;
+  color: #d9ffe4;
+  text-align: center;
+}
+.boss-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+.boss-name {
+  font-weight: 700;
+  color: #f6dc8f;
+  letter-spacing: 0.05em;
+}
+.boss-stats {
+  font-size: 0.82rem;
+  color: #d7deea;
+}
+.boss-hp-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.boss-hp-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #c93b2b, #f07b3f);
+  transition: width 220ms ease;
+}
+.boss-intent {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #e8edf6;
+  line-height: 1.4;
+}
+.boss-banner.is-charge .boss-intent b {
+  color: #ff9c78;
+}
+.boss-banner.is-stunned .boss-intent b {
+  color: #8ee2ff;
+}
+
+.hex-anchor.is-telegraph .prism-cap {
+  box-shadow: 0 0 0 2px rgba(240, 118, 66, 0.9), 0 0 18px rgba(240, 118, 66, 0.55);
+}
+.hex-anchor.is-telegraph-charge .prism-cap {
+  box-shadow: 0 0 0 3px #ff5436, 0 0 24px rgba(255, 84, 54, 0.8);
+}
+.boss-tag,
+.telegraph-tag {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 6;
+}
+.boss-tag {
+  top: 6px;
+  background: rgba(145, 24, 24, 0.94);
+  color: #ffe8a3;
+  border: 1px solid rgba(255, 214, 128, 0.65);
+}
+.telegraph-tag {
+  top: 28px;
+  background: rgba(180, 62, 18, 0.92);
+  color: #fff3d6;
+}
+.telegraph-tag.is-charge {
+  background: #d92d20;
+  color: #fff;
+}
+
+.buff-tag {
+  background: rgba(58, 166, 201, 0.22);
+  border-color: rgba(108, 208, 240, 0.55);
+  color: #cbeeff;
+}
+.card-tag {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(230, 197, 106, 0.2);
+  border: 1px solid rgba(230, 197, 106, 0.55);
+  color: #f7df94;
+}
+.council-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  padding-top: 4px;
+}

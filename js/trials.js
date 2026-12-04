@@ -6,6 +6,7 @@
  * knows who slipped in a curse — creating real suspicion and table talk.
  */
 import { shuffle } from "./cards.js";
+import { TACTICAL_CARDS } from "./tactics.js";
 
 export const TRIAL_POWER = {
   spear: 2,
@@ -41,7 +42,8 @@ const CRISIS_DECK = [
 ];
 
 export function cardTrialPower(cardId) {
-  return TRIAL_POWER[cardId] ?? 0;
+  if (Object.prototype.hasOwnProperty.call(TRIAL_POWER, cardId)) return TRIAL_POWER[cardId];
+  return TACTICAL_CARDS[cardId]?.trialPower ?? 0;
 }
 
 function drawFateCard(state, rng) {

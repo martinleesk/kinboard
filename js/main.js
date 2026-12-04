@@ -235,14 +235,18 @@ function kickAi() {
   }
   const action = pickAction(table, seat);
   if (!action || action.type === "end") {
+    seat.aiPlayedCard = false;
     endTurn(table);
     syncClock(true);
     paint();
     kickAi();
     return;
   }
-  const result = perform(table, action);
+  const result = action.type === "play-card"
+    ? (seat.aiPlayedCard = true, playCard(table, action.cardId))
+    : perform(table, action);
   if (!result?.ok) {
+    seat.aiPlayedCard = false;
     endTurn(table);
     syncClock(true);
   }
@@ -549,8 +553,17 @@ function onClick(event) {
   if (action === "gear-discard") return apply(resolveGear(app.table, "discard"));
   const seat = app.table.seats[app.table.active];
   if (seat?.control !== "human") return;
+  if (action === "council-picker") {
+    app.councilPickerOpen = !app.councilPickerOpen;
+    paint();
+    return;
+  }
   if (action === "reveal-traitor") apply(perform(app.table, { type: "reveal-traitor" }));
-  else if (action === "call-council") apply(perform(app.table, { type: "call-council", targetId: trigger.dataset.seat }));
+  else if (action === "call-council") {
+    app.councilPickerOpen = false;
+    apply(perform(app.table, { type: "call-council", targetId: trigger.dataset.seat }));
+  }
+  else if (action === "attack-boss") apply(perform(app.table, { type: "attack-boss", bossId: trigger.dataset.boss }));
   else if (action === "rotate") apply(rotatePlace(app.table, Number(trigger.dataset.turns)));
   else if (action === "confirm") apply(confirmPlace(app.table, undefined, { arm: true }));
   else if (action === "cancel-place") apply(cancelPlace(app.table));

@@ -25,17 +25,40 @@ import { commandLesserDemon as prepareDemonCommand, demonOrders, refreshControll
 import { spawnTurnChest } from "./chests.js";
 import { layStoryMap, scatterOpeningSpots } from "./story-maps.js";
 import { STORIES, lesserDemonPack, storyById } from "./stories.js";
+import {
+  BOSS_SPECS,
+  damageBoss,
+  executeBossIntent,
+  interruptBoss,
+  planBossIntent,
+  planDemonIntents,
+  spawnStoryBoss,
+  telegraphedWarnings,
+} from "./boss.js";
+import {
+  TACTICAL_CARDS,
+  TACTICAL_DECK_IDS,
+  applyShieldAndDamage,
+  resolveTacticalCard,
+} from "./tactics.js";
 import { cardTrialPower, dismissTrial, resolveTrial, startTrial, submitAiTrialCards, submitTrialCard } from "./trials.js";
 import { callCouncil, castAiCouncilVotes, castCouncilVote, dismissCouncil } from "./vote.js";
 import { projectTableForSeat } from "./view.js";
 
 export {
+  BOSS_SPECS,
+  TACTICAL_CARDS,
   cardTrialPower,
+  damageBoss,
   dismissTrial,
+  executeBossIntent,
+  interruptBoss,
+  planBossIntent,
   resolveTrial,
   startTrial,
   submitAiTrialCards,
   submitTrialCard,
+  telegraphedWarnings,
   callCouncil,
   castAiCouncilVotes,
   castCouncilVote,
@@ -206,6 +229,7 @@ export const TABLE_CARDS = {
     rollMod: -1,
     dice: 0,
   },
+  ...TACTICAL_CARDS,
 };
 
 const DECK_IDS = [
@@ -594,6 +618,22 @@ export function playCard(state, cardId, rng = Math.random) {
   if (card.clearRoadblock && !state.cells.some((cell) => cell.roadblock)) {
     return { ok: false, reason: "沒有路障。" };
   }
+  if (card.tactical) {
+    const resolved = resolveTacticalCard(state, seat, card, {
+      drawCard: (s, who) => drawToHand(s, who, rng),
+      adjustAxis,
+      checkWin,
+    });
+    if (!resolved.ok) return resolved;
+    const idx = hand.indexOf(cardId);
+    if (idx >= 0) hand.splice(idx, 1);
+    state.discard.push(cardId);
+    state.lastCard = cardId;
+    state.lastCardSeatId = seat.id;
+    state.lastCardHidden = false;
+    checkWin(state);
+    return resolved;
+  }
   const index = hand.indexOf(cardId);
   hand.splice(index, 1);
   state.discard.push(cardId);
@@ -697,6 +737,10 @@ export function legalMoves(state, seat = currentSeat(state)) {
       if (foe.defeated || foe.hp <= 0) continue;
       if ((!state.hiddenRoles || seat.revealedTraitor) && foe.traitor === seat.traitor) continue;
       if (sameCell(seat, foe)) moves.push({ type: "attack-foe", foeId: foe.id });
+    }
+    const maxBossStrikes = seat.heroId === "heracles" && !seat.silenced ? 2 : 1;
+    if (state.boss && !state.boss.defeated && sameCell(seat, state.boss) && (seat.attacksThisTurn || 0) < maxBossStrikes) {
+      moves.push({ type: "attack-boss", bossId: state.boss.id });
     }
   }
   if (!seat.gorgon) moves.push(...demonOrders(state, seat));
@@ -948,6 +992,7 @@ export function perform(state, action, rng = Math.random) {
     if (action.type === "call-council") return move.type === "call-council" && move.targetId === action.targetId;
     if (action.type === "attack") return move.type === "attack" && move.targetId === action.targetId;
     if (action.type === "attack-foe") return move.type === "attack-foe" && move.foeId === action.foeId;
+    if (action.type === "attack-boss") return move.type === "attack-boss";
     if (action.type === "demon-attack") return move.type === "demon-attack" && move.demonId === action.demonId && move.targetId === action.targetId;
     if (action.type === "demon-move") return move.type === "demon-move" && move.demonId === action.demonId && move.realm === action.realm && move.x === action.x && move.y === action.y;
     if (action.type === "gorgon") return move.type === "gorgon" && move.targetId === action.targetId;
@@ -968,6 +1013,28 @@ export function perform(state, action, rng = Math.random) {
 
   if (allowed.type === "reveal-traitor") return revealTraitor(state, seat.id);
   if (allowed.type === "call-council") return callCouncil(state, seat.id, allowed.targetId);
+
+  if (allowed.type === "attack-boss") {
+    const axis = action.axis || seat.contestAxis || "might";
+    seat.contestAxis = null;
+    const faces = presentRoll(rng, Math.max(1, sideDice(seat, axis)));
+    const total = contestTotal(faces) + takeMod(seat);
+    const damage = Math.max(1, Math.ceil(total / 4)) + (seat.warCry || 0);
+    const breakPower = 1 + (seat.warCryBreak || 0);
+    seat.warCry = 0;
+    seat.warCryBreak = 0;
+    seat.attacksThisTurn = (seat.attacksThisTurn || 0) + 1;
+    const hit = damageBoss(state, damage, { breakPower, source: seat });
+    if (hit.reflected > 0) {
+      applyShieldAndDamage(state, seat, hit.reflected, {
+        sourceName: `${state.boss?.name || "首領"}反傷`,
+        boss: state.boss,
+        adjustAxisFn: adjustAxis,
+      });
+    }
+    checkWin(state);
+    return { ok: true, type: "attack-boss", faces, total, ...hit };
+  }
 
   if (allowed.type === "attack") {
     const target = state.seats.find((item) => item.id === allowed.targetId);
@@ -1167,6 +1234,14 @@ export function settleScore(state) {
 
 function beginSeatTurn(state, index) {
   const seat = state.seats[index];
+  if (state.tacticalCombat && index === 0 && state.turn >= 1 && state.boss && !state.boss.defeated && !state.winner) {
+    executeBossIntent(state, (s, victim, dmg, meta) => applyShieldAndDamage(s, victim, dmg, {
+      ...meta,
+      adjustAxisFn: adjustAxis,
+    }));
+    checkWin(state);
+    if (state.winner) return;
+  }
   state.active = index;
   state.phase = "act";
   state.dice = null;
@@ -1180,6 +1255,10 @@ function beginSeatTurn(state, index) {
   seat.contestAxis = null;
   seat.gateCrosses = 0;
   seat.councilCalled = false;
+  seat.shield = 0;
+  seat.reflect = 0;
+  seat.warCry = 0;
+  seat.warCryBreak = 0;
   if (seat.gorgonPending) {
     seat.gorgon = true;
     seat.gorgonPending = false;
@@ -1207,6 +1286,10 @@ function beginSeatTurn(state, index) {
   }
   state.turn += 1;
   refreshControlledDemons(state, seat);
+  if (state.tacticalCombat && !seat.defeated && !state.winner) {
+    drawToHand(state, seat, state.rng || Math.random);
+    planDemonIntents(state);
+  }
   const chest = spawnTurnChest(state, state.rng || Math.random);
   if (chest) log(state, `寶箱出現在${REALM_META[chest.realm].name}。`);
   log(state, `輪到${seat.name}。步數 ${seat.speed}${seat.exiled ? "（放逐中）" : ""}。`);
@@ -1360,9 +1443,14 @@ export function createTable(options = {}) {
       revealedThisTurn: false,
       gorgon: false,
       zeroSteps: false,
+      shield: 0,
+      reflect: 0,
+      warCry: 0,
+      warCryBreak: 0,
     };
   });
   const hiddenRoles = Boolean(options.hiddenRoles);
+  const tacticalCombat = Boolean(options.tacticalCombat);
   if (Array.isArray(options.traitorIds)) {
     for (const seat of seats) seat.traitor = options.traitorIds.includes(seat.id);
   } else {
@@ -1389,12 +1477,14 @@ export function createTable(options = {}) {
     mapAnchors: laid.anchors,
     rng,
     hiddenRoles,
+    tacticalCombat,
+    boss: null,
     storyId: story.id,
     storyActive: false,
     goal: null,
     lesserDemons: lesserDemonPack(story),
     winner: null,
-    deck: shuffle([...DECK_IDS], rng),
+    deck: shuffle(tacticalCombat ? [...TACTICAL_DECK_IDS] : [...DECK_IDS], rng),
     discard: [],
     lastCard: null,
     lastCardSeatId: null,
@@ -1417,6 +1507,19 @@ export function createTable(options = {}) {
     : "六席開局。專用地圖已經攤開，角色散落在起始點。路障和封印都在上面。步數等於速度。故事立刻開始。");
   log(state, `這一局的故事是${story.title}。小惡魔「${story.lesserDemon.name}」共 ${story.lesserDemon.count} 隻，五維 ${story.lesserDemon.axes.might}/${story.lesserDemon.axes.guard}/${story.lesserDemon.axes.speed}/${story.lesserDemon.axes.spirit}/${story.lesserDemon.axes.mind}。`);
   activateStory(state);
+  if (tacticalCombat) {
+    spawnStoryBoss(state);
+    for (const seat of seats) {
+      for (let i = 0; i < 3; i += 1) {
+        const idx = state.deck.findLastIndex((id) => TABLE_CARDS[id]?.kind !== "curse");
+        if (idx < 0) break;
+        const [cardId] = state.deck.splice(idx, 1);
+        seat.hand.push(cardId);
+      }
+    }
+    state.lastCard = null;
+    state.lastCardSeatId = null;
+  }
   if (!state.winner) {
     const chest = spawnTurnChest(state, rng);
     if (chest) log(state, `寶箱出現在${REALM_META[chest.realm].name}。`);
