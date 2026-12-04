@@ -279,7 +279,7 @@ function syncCells(cells) {
 }
 
 export function mountScenery(stage, cells) {
-  if (!stage) return;
+  if (!stage || typeof window === "undefined") return;
   if (stage.dataset.sceneryBound !== "1") {
     stage.dataset.sceneryBound = "1";
     stage.addEventListener("kinboard-camera", () => refreshScenery(stage));

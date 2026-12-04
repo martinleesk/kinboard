@@ -62,11 +62,15 @@ import {
   assignHarm,
   attackSeat,
   cancelPlace,
+  castAiCouncilVotes,
+  castCouncilVote,
   closeSurrender,
   commandLesserDemon,
   confirmPlace,
   continueHaunt,
   dismissBattle,
+  dismissCouncil,
+  dismissTrial,
   concedeTurn,
   dismissRoll,
   endTurn,
@@ -78,6 +82,8 @@ import {
   resolveGear,
   rotatePlace,
   stageBoardReview,
+  submitAiTrialCards,
+  submitTrialCard,
   throwRoll,
   step,
 } from "./table.js";
@@ -127,7 +133,7 @@ function syncClock(force) {
 function canAiAct() {
   const table = app.table;
   if (aiLock || !table || app.screen !== "play" || table.winner || table.phase === "over") return false;
-  if (table.pendingPlace || table.phase === "story" || table.pendingStory || table.surrender?.open) return false;
+  if (table.pendingPlace || table.phase === "story" || table.pendingStory || table.surrender?.open || table.trial || table.council) return false;
   if (table.pendingHarm) {
     const loser = table.seats.find((seat) => seat.id === table.pendingHarm.seatId)
       || table.foes?.find((foe) => foe.id === table.pendingHarm.seatId);
@@ -150,6 +156,17 @@ function gearScore(card) {
 
 function kickAi() {
   const table = app.table;
+  if (table?.trial?.status === "collect") {
+    const submitted = submitAiTrialCards(table);
+    if (submitted.ok && submitted.count > 0) paint();
+    return;
+  }
+  if (table?.council?.status === "voting") {
+    const voted = castAiCouncilVotes(table);
+    if (voted.ok && voted.count > 0) paint();
+    return;
+  }
+  if (table?.trial || table?.council) return;
   const roll = table?.roll;
   if (roll?.status === "settled") {
     const seat = table.seats?.[table.active];
@@ -489,6 +506,27 @@ function onClick(event) {
     apply(dismissBattle(app.table));
     return;
   }
+  if (action === "trial-submit") {
+    const human = app.table.seats.find((item) => item.control === "human");
+    if (!human) return;
+    const cardId = trigger.dataset.card || null;
+    apply(submitTrialCard(app.table, human.id, cardId));
+    return;
+  }
+  if (action === "trial-dismiss") {
+    apply(dismissTrial(app.table));
+    return;
+  }
+  if (action === "council-vote") {
+    const human = app.table.seats.find((item) => item.control === "human");
+    if (!human) return;
+    apply(castCouncilVote(app.table, human.id, trigger.dataset.choice));
+    return;
+  }
+  if (action === "council-dismiss") {
+    apply(dismissCouncil(app.table));
+    return;
+  }
   if (action === "assign") {
     apply(assignHarm(app.table, trigger.dataset.axis));
     return;
@@ -511,7 +549,9 @@ function onClick(event) {
   if (action === "gear-discard") return apply(resolveGear(app.table, "discard"));
   const seat = app.table.seats[app.table.active];
   if (seat?.control !== "human") return;
-  if (action === "rotate") apply(rotatePlace(app.table, Number(trigger.dataset.turns)));
+  if (action === "reveal-traitor") apply(perform(app.table, { type: "reveal-traitor" }));
+  else if (action === "call-council") apply(perform(app.table, { type: "call-council", targetId: trigger.dataset.seat }));
+  else if (action === "rotate") apply(rotatePlace(app.table, Number(trigger.dataset.turns)));
   else if (action === "confirm") apply(confirmPlace(app.table, undefined, { arm: true }));
   else if (action === "cancel-place") apply(cancelPlace(app.table));
   else if (action === "roll" || action === "throw-roll") {
@@ -653,7 +693,7 @@ window.setInterval(() => {
   }
   if (!app.clock || app.screen !== "play" || !app.table || app.table.winner || aiLock) return;
   const table = app.table;
-  if (table.phase === "story" || table.pendingStory || table.roll?.status === "rolling" || table.surrender?.open) return;
+  if (table.phase === "story" || table.pendingStory || table.roll?.status === "rolling" || table.surrender?.open || table.trial || table.council) return;
   app.clock.left -= 250;
   const node = document.querySelector("[data-clock]");
   if (node) node.textContent = String(Math.max(0, Math.ceil(app.clock.left / 1000)));

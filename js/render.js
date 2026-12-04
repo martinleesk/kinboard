@@ -13,6 +13,7 @@ import {
   ROLL_ATTRIBUTES,
   TABLE_CARDS,
   attributeDiceCount,
+  cardTrialPower,
   findCell,
   legalMoves,
   placementConnects,
@@ -1279,6 +1280,8 @@ function table(app) {
     state.pendingGear ? gearModal(state) : null,
     state.pendingPlace && !state.roll ? placeModal(state) : null,
     state.phase === "story" || state.pendingStory ? storyModal(state) : null,
+    state.trial ? trialModal(state) : null,
+    state.council ? councilModal(state) : null,
     state.battle ? battleModal(state) : null,
     state.surrender?.open ? surrenderModal(state) : null,
     !state.roll && state.winner ? winModal(state) : null,
@@ -1419,13 +1422,22 @@ function playerSheet(state) {
   const seat = localSeat(state);
   const hero = HEROES.find((item) => item.id === seat.heroId) || HEROES[0];
   const passive = passiveForHero(hero);
-  const traitor = publicTraitor(state, seat);
-  const tag = traitor == null ? "身份未明" : traitor ? "叛徒" : "好人";
+  const traitor = state.hiddenRoles ? Boolean(seat.traitor) : publicTraitor(state, seat);
+  const tagBase = traitor == null
+    ? "身份未明"
+    : traitor
+      ? (state.hiddenRoles ? (seat.revealedTraitor ? "已跳反叛徒" : "潛伏叛徒（僅自己可見）") : "叛徒")
+      : "好人";
+  const tag = seat.exiled ? `${tagBase} · 放逐中` : tagBase;
   const mine = state.seats[state.active]?.id === seat.id && seat.control === "human";
-  const ready = mine && !state.winner && !state.pendingPlace && (state.phase === "roll" || state.phase === "act");
+  const ready = mine && !state.winner && !state.pendingPlace && !state.trial && !state.council && (state.phase === "roll" || state.phase === "act");
   const handCards = (seat.hand || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
   const items = handCards.filter((card) => card.kind === "item");
   const curses = handCards.filter((card) => card.kind === "curse");
+  const canReveal = ready && state.hiddenRoles && seat.traitor && !seat.revealedTraitor;
+  const councilMoves = ready && state.hiddenRoles
+    ? legalMoves(state, seat).filter((move) => move.type === "call-council")
+    : [];
   return h("article", { class: `sheet${seat.defeated ? " is-down" : ""}${mine ? " is-turn" : ""}` }, [
     h("span", { class: "sheet-portrait-wrap" }, [
       heroSlot(hero, "bust", `sheet-${seat.id}`),
@@ -1468,6 +1480,20 @@ function playerSheet(state) {
         disabled: !(ready && curses.length),
         title: curses.length ? "打出手上的詛咒。" : "手牌沒有詛咒",
       }, ["打出詛咒"]),
+      canReveal ? h("button", {
+        type: "button",
+        class: "go small",
+        "data-action": "reveal-traitor",
+      }, ["撕破偽裝（跳反）"]) : null,
+      ...councilMoves.map((move) => {
+        const suspect = state.seats.find((item) => item.id === move.targetId);
+        return h("button", {
+          type: "button",
+          class: "ghost tiny",
+          "data-action": "call-council",
+          "data-seat": move.targetId,
+        }, [`公審 ${suspect?.name || move.targetId}`]);
+      }),
       ...strikeButtons(state, seat),
       ...skillButtons(state, seat),
     ]),
@@ -1612,16 +1638,113 @@ function cardTray(state) {
   if (!seat) return null;
   const shown = (seat.hand || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
   const mine = seat.control === "human" && !state.winner;
+  const masked = Boolean(state.hiddenRoles && !state.winner && !mine);
   const ownedDraw = state.lastCardSeatId === seat.id ? state.lastCard : null;
   return h("div", { class: "card-tray" }, [
     h("p", { class: "tray-label" }, [`${seat.name}的牌 · ${shown.length}`]),
-    shown.length
-      ? h("div", { class: "tray-row" }, shown.map((card) => h("figure", { class: `tray-card kind-${card.kind}` }, [
-        h("img", { src: card.art, alt: "" }),
-        h("figcaption", {}, [ownedDraw === card.id ? `剛抽出 · ${card.name}` : `${card.typeLabel} · ${card.name}`]),
-        mine ? h("button", { type: "button", class: "ghost tiny", "data-action": "play-card", "data-card": card.id }, ["打出"]) : null,
-      ])))
-      : h("p", { class: "empty-slot" }, ["手牌是空的。開寶箱會抽一張。"]),
+    masked
+      ? h("p", { class: "empty-slot" }, [shown.length ? `暗牌 ${shown.length} 張（僅本人可見）。` : "手牌是空的。"])
+      : shown.length
+        ? h("div", { class: "tray-row" }, shown.map((card) => h("figure", { class: `tray-card kind-${card.kind}` }, [
+          h("img", { src: card.art, alt: "" }),
+          h("figcaption", {}, [ownedDraw === card.id ? `剛抽出 · ${card.name}` : `${card.typeLabel} · ${card.name}`]),
+          mine ? h("button", { type: "button", class: "ghost tiny", "data-action": "play-card", "data-card": card.id }, ["打出"]) : null,
+        ])))
+        : h("p", { class: "empty-slot" }, ["手牌是空的。開寶箱會抽一張。"]),
+  ]);
+}
+
+function trialModal(state) {
+  const trial = state.trial;
+  if (!trial) return null;
+  const human = localSeat(state);
+  const participating = Boolean(human && trial.participants.includes(human.id));
+  const submitted = Boolean(human && Object.prototype.hasOwnProperty.call(trial.submissions || {}, human.id));
+  const cards = (human?.hand || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
+
+  if (trial.status === "resolved") {
+    const revealed = (trial.revealedCards || []).map((id) => TABLE_CARDS[id]).filter(Boolean);
+    return h("div", { class: "overlay" }, [
+      h("article", { class: "story trial-view" }, [
+        h("p", { class: "eyebrow" }, ["暗牌試煉結果"]),
+        h("h2", {}, [trial.passed ? `試煉通過（${trial.total} / ${trial.target}）` : `試煉失敗（${trial.total} / ${trial.target}）`]),
+        h("p", { class: "story-text" }, [trial.summary]),
+        h("p", { class: "hint" }, ["以下為洗勻後的匿名翻牌池（含 1 張命運盲牌）："]),
+        h("div", { class: "tray-row" }, revealed.map((card) => {
+          const power = cardTrialPower(card.id);
+          return h("figure", { class: `tray-card kind-${card.kind}` }, [
+            h("img", { src: card.art, alt: "" }),
+            h("figcaption", {}, [`${card.name}（${power > 0 ? `+${power}` : power}）`]),
+          ]);
+        })),
+        h("button", { type: "button", class: "go", "data-action": "trial-dismiss" }, ["繼續"]),
+      ]),
+    ]);
+  }
+
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story trial-view" }, [
+      h("p", { class: "eyebrow" }, [`神諭試煉 · 目標 ${trial.target} 分`]),
+      h("h2", {}, [trial.title]),
+      h("p", { class: "story-text" }, [trial.prompt]),
+      participating && !submitted
+        ? h("div", { class: "choices" }, [
+          ...cards.map((card) => {
+            const power = cardTrialPower(card.id);
+            return h("button", {
+              type: "button",
+              class: "choice",
+              "data-action": "trial-submit",
+              "data-card": card.id,
+            }, [
+              h("strong", {}, [`暗投 ${card.name}（${power > 0 ? `+${power}` : power}）`]),
+              h("span", {}, [power >= 0 ? "正向支援牌，提升試煉總分。" : "破壞詛咒牌，暗中拉低試煉總分。"]),
+            ]);
+          }),
+          h("button", {
+            type: "button",
+            class: "choice",
+            "data-action": "trial-submit",
+            "data-card": "",
+          }, [
+            h("strong", {}, ["保留不投牌（0 分）"]),
+            h("span", {}, ["不消耗手牌，只看其他人與命運盲牌。"]),
+          ]),
+        ])
+        : h("p", { class: "hint" }, [submitted ? "已完成暗投，等待其他席位提交…" : "本席不參與本次試煉，等待結算…"]),
+    ]),
+  ]);
+}
+
+function councilModal(state) {
+  const council = state.council;
+  if (!council) return null;
+  const accuser = state.seats.find((seat) => seat.id === council.accuserId);
+  const target = state.seats.find((seat) => seat.id === council.targetId);
+  const human = localSeat(state);
+  const canVote = Boolean(
+    council.status === "voting"
+    && human
+    && council.voters.includes(human.id)
+    && !council.votes[human.id],
+  );
+  return h("div", { class: "overlay" }, [
+    h("article", { class: "story council-view" }, [
+      h("p", { class: "eyebrow" }, ["神庭公審"]),
+      h("h2", {}, [`${accuser?.name || "旅人"}指控 ${target?.name || "嫌疑人"}`]),
+      h("p", { class: "story-text" }, [council.status === "resolved"
+        ? (council.passed
+          ? `公審通過（贊成 ${council.yes}／需要 ${council.need}）。${target?.name || ""}已被放逐，步數減半且無法完成劇本勝利行動。`
+          : `公審未通過（贊成 ${council.yes}／需要 ${council.need}）。${target?.name || ""}暫獲清白。`)
+        : `是否將 ${target?.name || ""} 打入放逐？（需要 ${council.need} 票贊成）`]),
+      canVote ? h("div", { class: "spin-row" }, [
+        h("button", { type: "button", class: "go", "data-action": "council-vote", "data-choice": "yes" }, ["贊成放逐"]),
+        h("button", { type: "button", class: "ghost", "data-action": "council-vote", "data-choice": "no" }, ["反對"]),
+      ]) : null,
+      council.status === "resolved"
+        ? h("button", { type: "button", class: "go", "data-action": "council-dismiss" }, ["繼續"])
+        : (!canVote ? h("p", { class: "hint" }, ["等待其他席位表決…"]) : null),
+    ]),
   ]);
 }
 

@@ -25,6 +25,23 @@ import { commandLesserDemon as prepareDemonCommand, demonOrders, refreshControll
 import { spawnTurnChest } from "./chests.js";
 import { layStoryMap, scatterOpeningSpots } from "./story-maps.js";
 import { STORIES, lesserDemonPack, storyById } from "./stories.js";
+import { cardTrialPower, dismissTrial, resolveTrial, startTrial, submitAiTrialCards, submitTrialCard } from "./trials.js";
+import { callCouncil, castAiCouncilVotes, castCouncilVote, dismissCouncil } from "./vote.js";
+import { projectTableForSeat } from "./view.js";
+
+export {
+  cardTrialPower,
+  dismissTrial,
+  resolveTrial,
+  startTrial,
+  submitAiTrialCards,
+  submitTrialCard,
+  callCouncil,
+  castAiCouncilVotes,
+  castCouncilVote,
+  dismissCouncil,
+  projectTableForSeat,
+};
 import {
   HEX_STEP,
   OPPOSITE,
@@ -314,6 +331,8 @@ export function turnControls(state) {
     || state?.pendingGear
     || state?.pendingHarm
     || state?.battle
+    || state?.trial
+    || state?.council
     || state?.haunt?.pause
     || state?.surrender?.open
     || state?.phase === "story"
@@ -529,7 +548,27 @@ export function continueHaunt() {
 
 export function publicTraitor(state, seat) {
   if (!state.storyActive) return null;
+  if (state.hiddenRoles && !state.winner && state.phase !== "over") {
+    return seat?.revealedTraitor ? true : null;
+  }
   return Boolean(seat?.traitor);
+}
+
+export function revealTraitor(state, seatId = currentSeat(state)?.id) {
+  if (!state || state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
+  const seat = state.seats.find((item) => item.id === seatId);
+  if (!seat || seat.defeated) return { ok: false, reason: "找不到該席角色。" };
+  if (!seat.traitor) return { ok: false, reason: "好人不能跳反。" };
+  if (seat.revealedTraitor) return { ok: false, reason: "這位已經公開叛徒身分。" };
+  seat.revealedTraitor = true;
+  const brokeOut = Boolean(seat.exiled);
+  seat.exiled = false;
+  seat.speed = (seat.speed || 0) + 1;
+  refreshControlledDemons(state, seat);
+  log(state, brokeOut
+    ? `${seat.name}撕破偽裝、衝破放逐並公開叛徒身分！獲得額外 1 步，小惡魔開始聽候差遣。`
+    : `${seat.name}撕破偽裝，公開叛徒身分！獲得額外 1 步，小惡魔開始聽候差遣。`);
+  return { ok: true, type: "reveal-traitor", seatId: seat.id, brokeOut };
 }
 
 function applyAxisChange(state, seat, axis, delta) {
@@ -543,6 +582,7 @@ export function playCard(state, cardId, rng = Math.random) {
   const seat = currentSeat(state);
   if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.trial || state.council) return { ok: false, reason: "先完成眼前的試煉或公審。" };
   if (state.pendingPlace) return { ok: false, reason: "先確認或取消手上呢塊板。" };
   if (state.roll?.endsTurn) return { ok: false, reason: "先看完打出的牌。" };
   if (state.phase !== "act" && state.phase !== "omen" && !state.pendingHarm && !state.battle) {
@@ -559,6 +599,7 @@ export function playCard(state, cardId, rng = Math.random) {
   state.discard.push(cardId);
   state.lastCard = cardId;
   state.lastCardSeatId = seat.id;
+  state.lastCardHidden = false;
   const notes = [];
   if (curseOpensRoad(cardId)) {
     if (!seat.curses) seat.curses = [];
@@ -633,17 +674,28 @@ function sameCell(seat, other) {
 export function legalMoves(state, seat = currentSeat(state)) {
   if (!seat || seat.defeated || state.winner || state.pendingPlace || state.pendingHarm) return [];
   if (state.phase === "story" || state.phase === "omen" || state.phase === "over" || state.phase === "roll") return [];
-  if (state.haunt?.pause || state.pendingStory || state.surrender?.open) return [];
+  if (state.haunt?.pause || state.pendingStory || state.surrender?.open || state.trial || state.council) return [];
   if (state.roll?.status === "armed" || state.roll?.status === "rolling") return [];
   const moves = [];
+  if (state.hiddenRoles && seat.traitor && !seat.revealedTraitor) {
+    moves.push({ type: "reveal-traitor" });
+  }
+  if (state.hiddenRoles && !seat.exiled && !seat.councilCalled) {
+    for (const other of state.seats) {
+      if (other.defeated || other.exiled || other.id === seat.id) continue;
+      moves.push({ type: "call-council", targetId: other.id });
+    }
+  }
   if (!seat.gorgon && !seat.revealedThisTurn && state.storyActive) {
     for (const other of state.seats) {
-      if (other.defeated || other.id === seat.id || other.traitor === seat.traitor) continue;
+      if (other.defeated || other.id === seat.id) continue;
+      if (!state.hiddenRoles && other.traitor === seat.traitor) continue;
       if (seat.truceTarget === other.id) continue;
       if (sameCell(seat, other)) moves.push({ type: "attack", targetId: other.id });
     }
     for (const foe of state.foes || []) {
-      if (foe.defeated || foe.hp <= 0 || foe.traitor === seat.traitor) continue;
+      if (foe.defeated || foe.hp <= 0) continue;
+      if ((!state.hiddenRoles || seat.revealedTraitor) && foe.traitor === seat.traitor) continue;
       if (sameCell(seat, foe)) moves.push({ type: "attack-foe", foeId: foe.id });
     }
   }
@@ -654,11 +706,12 @@ export function legalMoves(state, seat = currentSeat(state)) {
   }
   if (!seat.silenced && seat.heroId === "athena" && !seat.gorgonUsed && state.storyActive) {
     for (const other of state.seats) {
-      if (other.defeated || other.id === seat.id || other.traitor === seat.traitor) continue;
+      if (other.defeated || other.id === seat.id) continue;
+      if (!state.hiddenRoles && other.traitor === seat.traitor) continue;
       if (sameCell(seat, other)) moves.push({ type: "gorgon", targetId: other.id });
     }
   }
-  moves.push(...goalMoves(state, seat));
+  if (!seat.exiled) moves.push(...goalMoves(state, seat));
   moves.push(...passiveMoves(state, seat));
   const here = findCell(state, seat.realm, seat.x, seat.y);
   if (here?.chest) moves.push({ type: "open-chest", realm: here.realm, x: here.x, y: here.y });
@@ -884,12 +937,15 @@ export function perform(state, action, rng = Math.random) {
   if (!seat || state.winner) return { ok: false, reason: "這局已經結束。" };
   if (seat.defeated) return { ok: false, reason: "這一位已經倒下。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.trial || state.council) return { ok: false, reason: "先完成眼前的試煉或公審。" };
   if (state.phase === "omen" || state.roll?.status === "armed") return { ok: false, reason: "先擲骰。" };
   if (state.pendingHarm) return { ok: false, reason: "先把差額分到五維。" };
   if (state.phase !== "act") return { ok: false, reason: "而家不能行動。" };
   if (action.type === "end") return endTurn(state);
 
   const allowed = legalMoves(state, seat).find((move) => {
+    if (action.type === "reveal-traitor") return move.type === "reveal-traitor";
+    if (action.type === "call-council") return move.type === "call-council" && move.targetId === action.targetId;
     if (action.type === "attack") return move.type === "attack" && move.targetId === action.targetId;
     if (action.type === "attack-foe") return move.type === "attack-foe" && move.foeId === action.foeId;
     if (action.type === "demon-attack") return move.type === "demon-attack" && move.demonId === action.demonId && move.targetId === action.targetId;
@@ -909,6 +965,9 @@ export function perform(state, action, rng = Math.random) {
     return move.type === action.type && move.realm === action.realm && move.x === action.x && move.y === action.y;
   });
   if (!allowed) return { ok: false, reason: "現在不能這樣走。" };
+
+  if (allowed.type === "reveal-traitor") return revealTraitor(state, seat.id);
+  if (allowed.type === "call-council") return callCouncil(state, seat.id, allowed.targetId);
 
   if (allowed.type === "attack") {
     const target = state.seats.find((item) => item.id === allowed.targetId);
@@ -1065,7 +1124,10 @@ function openChest(state, seat, rng) {
     cell.chest = true;
     return { ok: false, reason: "牌堆已經空了。" };
   }
-  log(state, `${seat.name}打開寶箱，抽到${card.typeLabel}「${card.name}」。`);
+  state.lastCardHidden = Boolean(state.hiddenRoles);
+  log(state, state.hiddenRoles
+    ? `${seat.name}打開寶箱，暗中收起一張牌。`
+    : `${seat.name}打開寶箱，抽到${card.typeLabel}「${card.name}」。`);
   return { ok: true, type: "open-chest", cardId, ended: false, stopped: false };
 }
 
@@ -1117,6 +1179,7 @@ function beginSeatTurn(state, index) {
   seat.revealedThisTurn = false;
   seat.contestAxis = null;
   seat.gateCrosses = 0;
+  seat.councilCalled = false;
   if (seat.gorgonPending) {
     seat.gorgon = true;
     seat.gorgonPending = false;
@@ -1139,16 +1202,23 @@ function beginSeatTurn(state, index) {
   } else if (!held) {
     grantStride(seat);
   }
+  if (seat.exiled && seat.speed > 0) {
+    seat.speed = Math.max(1, Math.floor(seat.speed / 2));
+  }
   state.turn += 1;
   refreshControlledDemons(state, seat);
   const chest = spawnTurnChest(state, state.rng || Math.random);
   if (chest) log(state, `寶箱出現在${REALM_META[chest.realm].name}。`);
-  log(state, `輪到${seat.name}。步數 ${seat.speed}。`);
+  log(state, `輪到${seat.name}。步數 ${seat.speed}${seat.exiled ? "（放逐中）" : ""}。`);
+  if (state.hiddenRoles && index === 0 && state.turn > 1 && !state.trial && !state.council && !state.winner) {
+    startTrial(state, {}, state.rng || Math.random);
+  }
 }
 
 export function endTurn(state) {
   if (state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
   if (state.phase === "story" || state.pendingStory) return { ok: false, reason: "先把眼前的故事選完。" };
+  if (state.trial || state.council) return { ok: false, reason: "先完成眼前的試煉或公審。" };
   if (state.roll?.status === "armed") return { ok: false, reason: "先擲骰。" };
   if (state.pendingHarm) return { ok: false, reason: "先把差額分到五維。" };
   if (state.pendingPlace) {
@@ -1199,7 +1269,7 @@ function drainHarm(state) {
  */
 export function concedeTurn(state) {
   if (!state || state.winner || state.phase === "over") return { ok: false, reason: "這局已經結束。" };
-  if (state.phase === "story" || state.pendingStory || state.haunt?.pause || state.surrender?.open) {
+  if (state.phase === "story" || state.pendingStory || state.haunt?.pause || state.surrender?.open || state.trial || state.council) {
     return { ok: false, reason: "先看完眼前這一幕。" };
   }
   if (state.pendingPlace) state.pendingPlace = null;
@@ -1266,6 +1336,9 @@ export function createTable(options = {}) {
       items: [],
       passage: [],
       traitor: false,
+      revealedTraitor: false,
+      exiled: false,
+      councilCalled: false,
       defeated: false,
       axes: { ...hero.axes },
       baseAxes: { ...hero.axes },
@@ -1289,11 +1362,15 @@ export function createTable(options = {}) {
       zeroSteps: false,
     };
   });
+  const hiddenRoles = Boolean(options.hiddenRoles);
   if (Array.isArray(options.traitorIds)) {
     for (const seat of seats) seat.traitor = options.traitorIds.includes(seat.id);
   } else {
     const order = shuffle(seats.map((_, index) => index), rng);
     for (const index of order.slice(0, story.traitor)) seats[index].traitor = true;
+  }
+  for (const seat of seats) {
+    seat.revealedTraitor = Boolean(!hiddenRoles && seat.traitor);
   }
   const opener = seats[0];
   opener.speed = Math.max(0, opener.axes.speed || 0);
@@ -1311,6 +1388,7 @@ export function createTable(options = {}) {
     dice: null,
     mapAnchors: laid.anchors,
     rng,
+    hiddenRoles,
     storyId: story.id,
     storyActive: false,
     goal: null,
@@ -1320,6 +1398,7 @@ export function createTable(options = {}) {
     discard: [],
     lastCard: null,
     lastCardSeatId: null,
+    lastCardHidden: false,
     lastRoll: null,
     pendingStory: null,
     storiesResolved: {},
@@ -1327,10 +1406,15 @@ export function createTable(options = {}) {
     pendingPlace: null,
     pendingHarm: null,
     battle: null,
+    trial: null,
+    trialCount: 0,
+    council: null,
     wisdomPending: false,
     roll: null,
   };
-  log(state, "六席開局。專用地圖已經攤開，角色散落在起始點。路障和封印都在上面。步數等於速度。故事立刻開始。");
+  log(state, hiddenRoles
+    ? "六席開局，陣營身分已暗中分派。專用地圖已經攤開，叛徒潛伏其中，每輪將爆發神諭暗牌試煉。"
+    : "六席開局。專用地圖已經攤開，角色散落在起始點。路障和封印都在上面。步數等於速度。故事立刻開始。");
   log(state, `這一局的故事是${story.title}。小惡魔「${story.lesserDemon.name}」共 ${story.lesserDemon.count} 隻，五維 ${story.lesserDemon.axes.might}/${story.lesserDemon.axes.guard}/${story.lesserDemon.axes.speed}/${story.lesserDemon.axes.spirit}/${story.lesserDemon.axes.mind}。`);
   activateStory(state);
   if (!state.winner) {

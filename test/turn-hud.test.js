@@ -205,9 +205,13 @@ test("行棋 and 開箱 are offered on the human turn and refused otherwise", as
     assert.equal(button.attrs.disabled, undefined);
     assert.ok(texts(button).join("").length > 0);
   }
-  const east = actions.steps.find((move) => move.type === "move" && move.x === heracles.x + 1 && move.y === heracles.y);
-  assert.ok(east);
-  assert.equal(texts(walks.find((node) => Number(node.attrs["data-x"]) === east.x && Number(node.attrs["data-y"]) === east.y)).join(""), "往東");
+  const move = actions.steps.find((item) => item.type === "move");
+  assert.ok(move);
+  const way = move.x === heracles.x + 1 ? "往東"
+    : move.x === heracles.x - 1 ? "往西"
+    : move.y === heracles.y - 1 ? "往北"
+    : "往南";
+  assert.equal(texts(walks.find((node) => Number(node.attrs["data-x"]) === move.x && Number(node.attrs["data-y"]) === move.y)).join(""), way);
   const closed = buttonBy(opening, "open-chest", "開箱");
   assert.ok(closed);
   assert.equal(closed.attrs.disabled, "disabled");

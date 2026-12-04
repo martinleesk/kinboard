@@ -1,4 +1,14 @@
-import { applyStory, assignHarm, dismissRoll, endTurn, legalMoves, perform, throwRoll } from "./table.js";
+import {
+  applyStory,
+  assignHarm,
+  castAiCouncilVotes,
+  dismissRoll,
+  endTurn,
+  legalMoves,
+  perform,
+  submitAiTrialCards,
+  throwRoll,
+} from "./table.js";
 
 /**
  * A computer seat clears its own settled 「繼續」 during its turn.
@@ -50,6 +60,10 @@ function chestDrawable(state) {
 
 export function pickAction(state, seat) {
   const moves = legalMoves(state, seat);
+  if (state.hiddenRoles && seat.traitor && !seat.revealedTraitor && seat.exiled) {
+    const reveal = moves.find((move) => move.type === "reveal-traitor");
+    if (reveal) return reveal;
+  }
   const storyMove = moves.find((move) => move.type === "ignite" || move.type === "defeat-monster" || move.type === "take-fleece" || move.type === "return-fleece" || move.type === "seal-titan" || move.type === "tide");
   if (storyMove) return storyMove;
   const gorgon = moves.find((move) => move.type === "gorgon");
@@ -60,7 +74,15 @@ export function pickAction(state, seat) {
   // a computer must walk or take another legal action instead.
   if (chest && chestDrawable(state)) return chest;
   if (state.storyActive) {
-    const attack = moves.find((move) => move.type === "attack" || move.type === "attack-foe" || move.type === "demon-attack");
+    const attack = moves.find((move) => {
+      if (move.type === "attack-foe" || move.type === "demon-attack") return true;
+      if (move.type !== "attack") return false;
+      if (!state.hiddenRoles) return true;
+      const target = state.seats.find((item) => item.id === move.targetId);
+      if (!target) return false;
+      if (seat.traitor) return !target.traitor && Boolean(seat.revealedTraitor);
+      return Boolean(target.revealedTraitor);
+    });
     if (attack) return attack;
     const aimed = goalStep(state, seat, moves);
     if (aimed) return aimed;
@@ -74,6 +96,15 @@ export function playAiTurn(state, rng = Math.random) {
   let guard = 16;
   while (guard-- > 0) {
     if (state.phase === "over" || state.winner) return;
+    if (state.trial?.status === "collect") {
+      submitAiTrialCards(state, rng);
+      if (state.trial) return;
+    }
+    if (state.council?.status === "voting") {
+      castAiCouncilVotes(state);
+      if (state.council) return;
+    }
+    if (state.trial || state.council) return;
     if (state.pendingHarm) {
       const loser = state.seats.find((seat) => seat.id === state.pendingHarm.seatId)
         || state.foes?.find((foe) => foe.id === state.pendingHarm.seatId);

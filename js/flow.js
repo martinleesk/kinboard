@@ -429,6 +429,7 @@ export function confirmMatch(session, rng) {
   session.table = createTable({
     seats: filled.seats.map((seat) => ({ control: seat.control, heroId: seat.heroId })),
     story: storyId,
+    hiddenRoles: true,
     rng,
   });
   session.voyages += 1;

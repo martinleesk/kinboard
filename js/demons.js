@@ -197,6 +197,7 @@ function sameCell(a, b) {
 
 export function demonOrders(state, seat) {
   if (!state.storyActive || !seat?.traitor) return [];
+  if (state.hiddenRoles && !seat.revealedTraitor) return [];
   const orders = [];
   for (const demon of demonRoster(state)) {
     if (demon.defeated || !demon.controllerIds?.includes(seat.id)) continue;
@@ -233,6 +234,7 @@ export function commandLesserDemon(state, demonId, order = {}) {
   if (!demon || !demon.spawned) return { ok: false, reason: "小惡魔尚未登場。" };
   const seat = state.seats[state.active];
   if (!seat || !demon.controllerIds.includes(seat.id)) return { ok: false, reason: "這隻小惡魔不由這一席操控。" };
+  if (state.hiddenRoles && !seat.revealedTraitor) return { ok: false, reason: "潛伏期間不能公開指揮小惡魔，請先跳反。" };
   if (order.type === "move") {
     const allowed = demonOrders(state, seat).find((item) => item.type === "demon-move" && item.demonId === demonId && item.realm === order.realm && item.x === order.x && item.y === order.y);
     if (!allowed) return { ok: false, reason: "小惡魔走不過去。" };
