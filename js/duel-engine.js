@@ -1,621 +1,639 @@
 /**
- * Kinboard Duel — Hearthstone × Shadowverse 1v1 Core Rules Engine.
- * Pure JS state machine (zero DOM dependency, fully verified by node --test).
+ * Kinboard Duel — Streamlined Hearthstone-style 1v1 CCG Pure State Machine (Phase A).
+ * Zero DOM dependencies so every mechanic is deterministic and unit-tested via `node --test`.
+ *
+ * Core Loop:
+ * - 30 HP Leaders, Mana 1 -> 10, 5-slot minion lanes, 20-card decks, Mulligan.
+ * - Board clashes are pure Attack (力量) vs. Health (血量) with Taunt (守護) as the only board keyword.
+ * - Every placed card fires its one-time On-Play Special Skill (入場技).
+ * - Tracks rich match events & MVP card statistics for cinematic Winner Showcase.
  */
-import { shuffle } from "./cards.js";
+
 import { DUEL_CARDS, DUEL_LEADERS } from "./duel-cards.js";
 
 export const MAX_BOARD = 5;
 export const MAX_HAND = 8;
 export const MAX_MANA = 10;
-export const EVOLVE_UNLOCK_TURN = 4;
 
 let nextUid = 1;
-function uid(prefix) {
-  return `${prefix}-${nextUid++}`;
+function uid(prefix = "u") {
+  nextUid += 1;
+  return `${prefix}-${nextUid}`;
+}
+
+export function createRng(seed = 1337) {
+  let s = (Number(seed) || 1337) >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffle(list, rng) {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
 }
 
 export function otherSide(sideKey) {
   return sideKey === "player" ? "enemy" : "player";
 }
 
-function makeSide(sideKey, leaderId, control, rng) {
+function createSide(leaderId, rng, customDeck = null) {
   const leader = DUEL_LEADERS[leaderId] || DUEL_LEADERS.athena;
+  const deckIds = Array.isArray(customDeck) && customDeck.length ? customDeck : leader.deck;
   return {
-    sideKey,
-    control,
     leaderId: leader.id,
     name: leader.name,
     title: leader.title,
+    deckTitle: leader.deckTitle,
     faction: leader.faction,
+    factionName: leader.factionName,
+    theme: leader.theme,
     art: leader.art,
     accent: leader.accent,
-    powerName: leader.powerName,
-    powerCost: leader.powerCost,
-    powerTarget: leader.powerTarget,
-    powerDesc: leader.powerDesc,
     hp: leader.hp,
     maxHp: leader.hp,
-    armor: 0,
     mana: 0,
     maxMana: 0,
-    evolvePoints: 2,
-    evolvedThisTurn: false,
-    powerUsed: false,
-    weapon: null,
-    heroAttacked: false,
-    aura: null, // { id, name, art, left, desc }
-    deck: shuffle([...leader.deck], rng),
+    deck: shuffle(deckIds, rng),
     hand: [],
     board: [],
     graveyard: [],
     fatigue: 0,
+    stats: {
+      damageDealt: 0,
+      cardsPlayed: 0,
+      skillsTriggered: 0,
+      minionsSlain: 0,
+      cardImpact: {},
+    },
   };
 }
 
-function log(state, text) {
-  state.log.push({ turn: state.turn, text });
-  if (state.log.length > 40) state.log.shift();
+function addLog(state, text, meta = {}) {
+  state.log.push({ id: uid("log"), turn: state.turn, text, ...meta });
+  if (state.log.length > 48) state.log.shift();
 }
 
-export function createDuel({ playerHeroId = "athena", enemyHeroId = "hades", skipMulligan = false, rng = Math.random } = {}) {
-  const state = {
-    phase: skipMulligan ? "play" : "mulligan",
-    turn: 1,
-    active: "player",
-    winner: null,
-    rng,
-    player: makeSide("player", playerHeroId, "human", rng),
-    enemy: makeSide("enemy", enemyHeroId, "ai", rng),
-    log: [],
-    lastFx: [],
-  };
-  // Opening hands: P1 draws 3, P2 draws 4 + 0-cost Oracle Coin.
-  for (let i = 0; i < 3; i += 1) drawOne(state, "player", { silentFatigue: true });
-  for (let i = 0; i < 4; i += 1) drawOne(state, "enemy", { silentFatigue: true });
-  state.enemy.hand.push({ uid: uid("c"), cardId: "oracle-coin" });
-
-  if (skipMulligan) {
-    startTurn(state, "player", { skipDraw: false });
-  }
-  return state;
+function pushEvent(state, evt) {
+  state.events.push({ id: uid("ev"), ...evt });
+  if (state.events.length > 60) state.events.shift();
 }
 
-export function finishMulligan(state, swapIndices = []) {
-  if (state.phase !== "mulligan") return { ok: false, reason: "開局換牌已結束。" };
-  const player = state.player;
-  const unique = [...new Set(swapIndices)].filter((i) => Number.isInteger(i) && i >= 0 && i < player.hand.length);
-  const returned = [];
-  for (const idx of unique.sort((a, b) => b - a)) {
-    const [removed] = player.hand.splice(idx, 1);
-    if (removed) returned.push(removed.cardId);
-  }
-  if (returned.length) {
-    player.deck = shuffle([...player.deck, ...returned], state.rng);
-    for (let i = 0; i < returned.length; i += 1) {
-      drawOne(state, "player", { silentFatigue: true });
-    }
-    log(state, `開局更換了 ${returned.length} 張手牌。`);
-  }
-  state.phase = "play";
-  startTurn(state, "player", { skipDraw: false });
-  return { ok: true };
+export function drainEvents(state) {
+  const out = state.events.slice();
+  state.events.length = 0;
+  return out;
 }
 
-export function drawOne(state, sideKey, { silentFatigue = false } = {}) {
-  const side = state[sideKey];
-  if (side.deck.length === 0) {
-    if (silentFatigue) return null;
-    side.fatigue += 1;
-    damageHero(state, sideKey, side.fatigue, "疲勞");
-    return null;
-  }
-  const cardId = side.deck.pop();
-  if (side.hand.length >= MAX_HAND) {
-    log(state, `${side.name}手牌已滿，${DUEL_CARDS[cardId]?.name || cardId}被棄置。`);
-    return null;
-  }
-  const entry = { uid: uid("c"), cardId };
-  side.hand.push(entry);
-  return entry;
+function recordCardImpact(side, cardId, points) {
+  if (!cardId || !points) return;
+  side.stats.cardImpact[cardId] = (side.stats.cardImpact[cardId] || 0) + points;
 }
 
-function startTurn(state, sideKey, { skipDraw = false } = {}) {
-  const side = state[sideKey];
-  state.active = sideKey;
-  side.maxMana = Math.min(MAX_MANA, side.maxMana + 1);
-  side.mana = side.maxMana;
-  side.powerUsed = false;
-  side.evolvedThisTurn = false;
-  side.heroAttacked = false;
-  for (const minion of side.board) {
-    minion.summoningSick = false;
-    minion.attacked = false;
-    minion.rushOnly = false;
-  }
-  if (!skipDraw) drawOne(state, sideKey);
-  log(state, `第 ${state.turn} 回合：輪到${side.name}（神力 ${side.mana}/${side.maxMana}）。`);
-  checkWin(state);
-}
-
-export function spawnMinion(state, sideKey, cardId, { rush = false } = {}) {
-  const side = state[sideKey];
-  const card = DUEL_CARDS[cardId];
-  if (!card || card.type !== "minion") return null;
-  if (side.board.length >= MAX_BOARD) return null;
-  const kw = new Set(card.keywords || []);
-  if (rush) kw.add("rush");
-  const hasRush = kw.has("rush");
-  const minion = {
+function makeMinionInstance(cardId) {
+  const def = DUEL_CARDS[cardId];
+  return {
     uid: uid("m"),
-    cardId: card.id,
-    name: card.name,
-    art: card.art,
-    atk: card.atk,
-    hp: card.hp,
-    maxHp: card.hp,
-    taunt: kw.has("taunt"),
-    divineShield: kw.has("divineShield"),
-    lifesteal: kw.has("lifesteal"),
-    rush: hasRush,
-    evolved: false,
-    legendary: Boolean(card.legendary),
-    deathrattle: card.deathrattle ? { ...card.deathrattle } : null,
-    summoningSick: !hasRush,
-    rushOnly: hasRush,
+    cardId: def.id,
+    name: def.name,
+    art: def.art,
+    faction: def.faction,
+    cost: def.cost,
+    atk: def.atk,
+    baseAtk: def.atk,
+    hp: def.hp,
+    maxHp: def.hp,
+    taunt: Boolean(def.taunt),
+    legendary: Boolean(def.legendary),
+    skillName: def.skillName || "",
+    skillText: def.skillText || "",
+    summoningSick: true,
     attacked: false,
   };
-  side.board.push(minion);
-  return minion;
 }
 
-function healHero(state, sideKey, amount) {
+export function drawCards(state, sideKey, count = 1) {
   const side = state[sideKey];
-  if (!side || amount <= 0) return 0;
-  const before = side.hp;
-  side.hp = Math.min(side.maxHp, side.hp + amount);
-  const healed = side.hp - before;
-  if (healed > 0) state.lastFx.push({ kind: "heal", target: { side: sideKey, type: "hero" }, value: healed });
-  return healed;
-}
-
-function damageHero(state, sideKey, amount, sourceName = "") {
-  const side = state[sideKey];
-  if (!side || amount <= 0) return 0;
-  let rem = amount;
-  if (side.armor > 0) {
-    const blk = Math.min(side.armor, rem);
-    side.armor -= blk;
-    rem -= blk;
-  }
-  side.hp = Math.max(0, side.hp - rem);
-  state.lastFx.push({ kind: "dmg", target: { side: sideKey, type: "hero" }, value: rem, sourceName });
-  checkWin(state);
-  return rem;
-}
-
-function damageMinion(state, sideKey, minion, amount, attackerSideKey = null, lifesteal = false) {
-  if (!minion || amount <= 0) return { dealt: 0, died: false, poppedShield: false };
-  if (minion.divineShield) {
-    minion.divineShield = false;
-    state.lastFx.push({ kind: "shield-pop", target: { side: sideKey, type: "minion", uid: minion.uid }, value: 0 });
-    return { dealt: 0, died: false, poppedShield: true };
-  }
-  minion.hp -= amount;
-  state.lastFx.push({ kind: "dmg", target: { side: sideKey, type: "minion", uid: minion.uid }, value: amount });
-  if (lifesteal && attackerSideKey) {
-    healHero(state, attackerSideKey, amount);
-  }
-  return { dealt: amount, died: minion.hp <= 0, poppedShield: false };
-}
-
-function cleanupDeaths(state) {
-  let anyDied = false;
-  for (const sideKey of ["player", "enemy"]) {
-    const side = state[sideKey];
-    const dead = side.board.filter((m) => m.hp <= 0);
-    if (!dead.length) continue;
-    anyDied = true;
-    side.board = side.board.filter((m) => m.hp > 0);
-    for (const m of dead) {
-      if (!DUEL_CARDS[m.cardId]?.token) side.graveyard.push(m.cardId);
-      log(state, `${side.name}的「${m.name}」陣亡。`);
-      if (m.deathrattle?.damageEnemyHero) {
-        damageHero(state, otherSide(sideKey), m.deathrattle.damageEnemyHero, `${m.name}亡語`);
-      }
-      if (m.deathrattle?.summon) {
-        spawnMinion(state, sideKey, m.deathrattle.summon);
-      }
-      // Check Styx Ferry aura on both sides!
-      for (const auraOwner of ["player", "enemy"]) {
-        if (state[auraOwner].aura?.id === "styx-ferry") {
-          healHero(state, auraOwner, 1);
-          damageHero(state, otherSide(auraOwner), 1, "冥河渡口");
-        }
-      }
+  const drawn = [];
+  for (let i = 0; i < count; i += 1) {
+    if (!side.deck.length) {
+      side.fatigue += 1;
+      side.hp = Math.max(0, side.hp - side.fatigue);
+      addLog(state, `${side.name} 牌庫已空，承受 ${side.fatigue} 點疲勞傷害！`, { kind: "fatigue", side: sideKey });
+      pushEvent(state, { kind: "damage", side: sideKey, targetType: "hero", amount: side.fatigue });
+      checkWinner(state, null);
+      if (state.winner) break;
+      continue;
     }
+    const cardId = side.deck.pop();
+    if (side.hand.length >= MAX_HAND) {
+      side.graveyard.push(cardId);
+      addLog(state, `${side.name} 手牌已滿，「${DUEL_CARDS[cardId]?.name || cardId}」化為灰燼。`, { kind: "burn", side: sideKey });
+      continue;
+    }
+    const entry = { uid: uid("h"), cardId };
+    side.hand.push(entry);
+    drawn.push(entry);
   }
-  if (anyDied) checkWin(state);
+  return drawn;
 }
 
-function checkWin(state) {
+export function checkWinner(state, sourceCardId = null) {
   if (state.winner) return state.winner;
   if (state.enemy.hp <= 0 && state.player.hp <= 0) {
     state.winner = "draw";
-    state.phase = "over";
   } else if (state.enemy.hp <= 0) {
     state.winner = "player";
-    state.phase = "over";
-    log(state, `🏆 ${state.player.name}獲得勝利！`);
+    state.lethalCardId = sourceCardId || state.lethalCardId;
   } else if (state.player.hp <= 0) {
     state.winner = "enemy";
-    state.phase = "over";
-    log(state, `💀 ${state.enemy.name}獲得勝利！`);
+    state.lethalCardId = sourceCardId || state.lethalCardId;
+  }
+  if (state.winner) {
+    state.phase = "gameover";
+    const winName = state.winner === "player" ? state.player.name : state.winner === "enemy" ? state.enemy.name : "雙方同歸於盡";
+    addLog(state, state.winner === "draw" ? "平手！雙神同隕於神殿。" : `勝負已分！${winName} 贏得神域之戰！`, { kind: "victory" });
+    pushEvent(state, { kind: "victory", winner: state.winner, lethalCardId: state.lethalCardId });
   }
   return state.winner;
 }
 
-export function cardNeedsTarget(state, sideKey, cardId) {
-  const card = DUEL_CARDS[cardId];
-  if (!card) return null;
-  if (card.type === "spell" && card.target && card.target !== "none") return card.target;
-  if (card.type === "minion" && card.target) {
-    // Minion battlecry targets are optional if no valid target exists.
-    const targets = validTargetList(state, sideKey, card.target);
-    return targets.length ? card.target : null;
+export function createDuelState({
+  playerLeader = "athena",
+  enemyLeader = "hades",
+  seed = Date.now(),
+  playerDeck = null,
+  enemyDeck = null,
+} = {}) {
+  const rng = createRng(seed);
+  const state = {
+    seed,
+    rng,
+    turn: 0,
+    active: "player",
+    phase: "mulligan",
+    winner: null,
+    lethalCardId: null,
+    player: createSide(playerLeader, rng, playerDeck),
+    enemy: createSide(enemyLeader, rng, enemyDeck),
+    log: [],
+    events: [],
+    history: [],
+    mulliganMarks: [],
+  };
+
+  // Opening hands: Player 1 draws 3; Player 2 draws 4 + 0-cost Oracle Coin
+  drawCards(state, "player", 3);
+  drawCards(state, "enemy", 4);
+  state.enemy.hand.push({ uid: uid("h"), cardId: "oracle-coin" });
+
+  // Enemy AI auto-mulligans cards costing >= 4
+  const keepEnemy = [];
+  const swapEnemy = [];
+  for (const entry of state.enemy.hand) {
+    const def = DUEL_CARDS[entry.cardId];
+    if (entry.cardId !== "oracle-coin" && def && def.cost >= 4) {
+      swapEnemy.push(entry.cardId);
+    } else {
+      keepEnemy.push(entry);
+    }
   }
-  return null;
+  if (swapEnemy.length) {
+    state.enemy.hand = keepEnemy;
+    state.enemy.deck.push(...swapEnemy);
+    state.enemy.deck = shuffle(state.enemy.deck, rng);
+    drawCards(state, "enemy", swapEnemy.length);
+  }
+
+  addLog(state, `${state.player.name} 與 ${state.enemy.name} 踏入神殿對戰桌，請檢視起手牌。`, { kind: "intro" });
+  return state;
 }
 
-export function validTargetList(state, sideKey, rule) {
+export function toggleMulliganMark(state, handIndex) {
+  if (state.phase !== "mulligan") return state;
+  if (handIndex < 0 || handIndex >= state.player.hand.length) return state;
+  const idx = state.mulliganMarks.indexOf(handIndex);
+  if (idx >= 0) state.mulliganMarks.splice(idx, 1);
+  else state.mulliganMarks.push(handIndex);
+  return state;
+}
+
+export function confirmMulligan(state, swapIndices = null) {
+  if (state.phase !== "mulligan") return state;
+  const marks = new Set(Array.isArray(swapIndices) ? swapIndices : state.mulliganMarks);
+  const kept = [];
+  const returned = [];
+  state.player.hand.forEach((entry, i) => {
+    if (marks.has(i)) returned.push(entry.cardId);
+    else kept.push(entry);
+  });
+  if (returned.length) {
+    state.player.hand = kept;
+    state.player.deck.push(...returned);
+    state.player.deck = shuffle(state.player.deck, state.rng);
+    drawCards(state, "player", returned.length);
+    addLog(state, `${state.player.name} 更換了 ${returned.length} 張起手牌。`, { kind: "mulligan" });
+  }
+  state.mulliganMarks = [];
+  state.phase = "play";
+  startTurn(state, "player");
+  return state;
+}
+
+export function startTurn(state, sideKey) {
+  if (state.winner) return state;
+  state.active = sideKey;
+  if (sideKey === "player") state.turn += 1;
+  const side = state[sideKey];
+  side.maxMana = Math.min(MAX_MANA, side.maxMana + 1);
+  side.mana = side.maxMana;
+  for (const m of side.board) {
+    m.summoningSick = false;
+    m.attacked = false;
+  }
+  drawCards(state, sideKey, 1);
+  if (!state.winner) {
+    addLog(state, `第 ${state.turn} 回合：輪到 ${side.name}（神力 ${side.mana}/${side.maxMana}）。`, {
+      kind: "turn",
+      side: sideKey,
+    });
+    pushEvent(state, { kind: "turn", side: sideKey, turn: state.turn });
+  }
+  return state;
+}
+
+export function cardNeedsTarget(state, sideKey, cardId) {
+  const def = DUEL_CARDS[cardId];
+  const need = def?.onPlay?.target || "none";
+  if (need === "none") return null;
+  // If a targeted skill has no valid target (e.g., enemy board empty for enemy-minion skill),
+  // Hearthstone rule: minion can still be played without triggering the targeted skill!
+  const list = validTargetList(state, sideKey, need);
+  return list.length > 0 ? need : null;
+}
+
+export function validTargetList(state, sideKey, targetRule) {
   const oppKey = otherSide(sideKey);
-  if (rule === "friendly-minion") {
-    return state[sideKey].board.map((m) => ({ side: sideKey, type: "minion", uid: m.uid }));
-  }
-  if (rule === "enemy-minion") {
-    return state[oppKey].board.map((m) => ({ side: oppKey, type: "minion", uid: m.uid }));
-  }
-  if (rule === "enemy-any") {
+  const opp = state[oppKey];
+  const self = state[sideKey];
+  if (targetRule === "enemy-any") {
     return [
-      ...state[oppKey].board.map((m) => ({ side: oppKey, type: "minion", uid: m.uid })),
       { side: oppKey, type: "hero" },
+      ...opp.board.map((m) => ({ side: oppKey, type: "minion", uid: m.uid })),
     ];
+  }
+  if (targetRule === "enemy-minion") {
+    return opp.board.map((m) => ({ side: oppKey, type: "minion", uid: m.uid }));
+  }
+  if (targetRule === "friendly-minion") {
+    return self.board.map((m) => ({ side: sideKey, type: "minion", uid: m.uid }));
   }
   return [];
 }
 
-export function validAttackTargets(state, sideKey, attacker) {
-  if (!attacker || state.winner || state.phase !== "play" || state.active !== sideKey) return [];
+export function validAttackTargets(state, sideKey) {
   const oppKey = otherSide(sideKey);
   const opp = state[oppKey];
   const taunts = opp.board.filter((m) => m.taunt);
   if (taunts.length) {
     return taunts.map((m) => ({ side: oppKey, type: "minion", uid: m.uid }));
   }
-  const targets = opp.board.map((m) => ({ side: oppKey, type: "minion", uid: m.uid }));
-  if (!attacker.rushOnly) {
-    targets.push({ side: oppKey, type: "hero" });
+  return [
+    { side: oppKey, type: "hero" },
+    ...opp.board.map((m) => ({ side: oppKey, type: "minion", uid: m.uid })),
+  ];
+}
+
+function dealDamageToMinion(state, ownerKey, minion, amount, attackerSideKey = null, sourceCardId = null) {
+  if (amount <= 0 || minion.hp <= 0) return 0;
+  minion.hp -= amount;
+  pushEvent(state, { kind: "damage", side: ownerKey, targetType: "minion", uid: minion.uid, amount });
+  if (attackerSideKey) {
+    state[attackerSideKey].stats.damageDealt += amount;
+    recordCardImpact(state[attackerSideKey], sourceCardId, amount);
   }
-  return targets;
+  return amount;
 }
 
-export function canEvolve(state, sideKey, minionUid = null) {
-  if (!state || state.winner || state.phase !== "play" || state.active !== sideKey) return false;
-  const side = state[sideKey];
-  if (state.turn < EVOLVE_UNLOCK_TURN) return false;
-  if (side.evolvePoints <= 0 || side.evolvedThisTurn) return false;
-  if (!minionUid) return side.board.some((m) => !m.evolved);
-  const m = side.board.find((item) => item.uid === minionUid);
-  return Boolean(m && !m.evolved);
+function dealDamageToHero(state, targetSideKey, amount, attackerSideKey = null, sourceCardId = null) {
+  if (amount <= 0) return 0;
+  const target = state[targetSideKey];
+  target.hp = Math.max(0, target.hp - amount);
+  pushEvent(state, { kind: "damage", side: targetSideKey, targetType: "hero", amount });
+  if (attackerSideKey) {
+    state[attackerSideKey].stats.damageDealt += amount;
+    recordCardImpact(state[attackerSideKey], sourceCardId, amount + (target.hp <= 0 ? 12 : 0));
+  }
+  checkWinner(state, sourceCardId);
+  return amount;
 }
 
-export function playDuelCard(state, sideKey, handIndex, targetSpec = null) {
-  state.lastFx = [];
-  if (state.winner || state.phase !== "play") return { ok: false, reason: "對戰未在進行中。" };
-  if (state.active !== sideKey) return { ok: false, reason: "現在不是你的回合。" };
+function healHero(state, sideKey, amount, sourceCardId = null) {
+  if (amount <= 0) return 0;
   const side = state[sideKey];
+  const before = side.hp;
+  side.hp = Math.min(side.maxHp, side.hp + amount);
+  const healed = side.hp - before;
+  if (healed > 0) {
+    pushEvent(state, { kind: "heal", side: sideKey, targetType: "hero", amount: healed });
+    recordCardImpact(side, sourceCardId, healed);
+  }
+  return healed;
+}
+
+function cleanupDeadMinions(state, creditSideKey = null) {
+  for (const sideKey of ["player", "enemy"]) {
+    const side = state[sideKey];
+    const dead = side.board.filter((m) => m.hp <= 0);
+    if (!dead.length) continue;
+    side.board = side.board.filter((m) => m.hp > 0);
+    for (const d of dead) {
+      side.graveyard.push(d.cardId);
+      pushEvent(state, { kind: "death", side: sideKey, uid: d.uid, cardId: d.cardId, name: d.name });
+      addLog(state, `「${d.name}」陣亡。`, { kind: "death", side: sideKey, cardId: d.cardId });
+      if (creditSideKey && creditSideKey !== sideKey) {
+        state[creditSideKey].stats.minionsSlain += 1;
+      }
+    }
+  }
+}
+
+function pushHistory(state, sideKey, cardId, summary) {
+  state.history.push({ id: uid("his"), turn: state.turn, side: sideKey, cardId, summary });
+  if (state.history.length > 10) state.history.shift();
+}
+
+function resolveOnPlaySkill(state, sideKey, def, summonedMinion, target) {
+  const fx = def.onPlay;
+  if (!fx) return false;
+  const self = state[sideKey];
   const oppKey = otherSide(sideKey);
+  const opp = state[oppKey];
+  let triggered = false;
+
+  if (fx.gainMana) {
+    self.mana = Math.min(MAX_MANA, self.mana + fx.gainMana);
+    triggered = true;
+  }
+  if (fx.draw) {
+    drawCards(state, sideKey, fx.draw);
+    recordCardImpact(self, def.id, fx.draw * 2);
+    triggered = true;
+  }
+  if (fx.healHero) {
+    healHero(state, sideKey, fx.healHero, def.id);
+    triggered = true;
+  }
+  if (fx.damageEnemyHero) {
+    dealDamageToHero(state, oppKey, fx.damageEnemyHero, sideKey, def.id);
+    triggered = true;
+  }
+  if (fx.aoeEnemyMinions && opp.board.length) {
+    for (const m of [...opp.board]) {
+      dealDamageToMinion(state, oppKey, m, fx.aoeEnemyMinions, sideKey, def.id);
+    }
+    triggered = true;
+  }
+  if (fx.aoeEnemyAll) {
+    for (const m of [...opp.board]) {
+      dealDamageToMinion(state, oppKey, m, fx.aoeEnemyAll, sideKey, def.id);
+    }
+    dealDamageToHero(state, oppKey, fx.aoeEnemyAll, sideKey, def.id);
+    triggered = true;
+  }
+  if (fx.buffRandomAlly) {
+    const allies = self.board.filter((m) => !summonedMinion || m.uid !== summonedMinion.uid);
+    if (allies.length) {
+      const pick = allies[Math.floor(state.rng() * allies.length)];
+      pick.atk += fx.buffRandomAlly[0];
+      pick.hp += fx.buffRandomAlly[1];
+      pick.maxHp += fx.buffRandomAlly[1];
+      pushEvent(state, { kind: "buff", side: sideKey, uid: pick.uid, atk: fx.buffRandomAlly[0], hp: fx.buffRandomAlly[1] });
+      recordCardImpact(self, def.id, fx.buffRandomAlly[0] + fx.buffRandomAlly[1]);
+      triggered = true;
+    }
+  }
+  if (fx.buffAllAllies) {
+    const allies = self.board.filter((m) => !summonedMinion || m.uid !== summonedMinion.uid);
+    for (const ally of allies) {
+      ally.atk += fx.buffAllAllies[0];
+      ally.hp += fx.buffAllAllies[1];
+      ally.maxHp += fx.buffAllAllies[1];
+      pushEvent(state, { kind: "buff", side: sideKey, uid: ally.uid, atk: fx.buffAllAllies[0], hp: fx.buffAllAllies[1] });
+      recordCardImpact(self, def.id, fx.buffAllAllies[0] + fx.buffAllAllies[1]);
+      triggered = true;
+    }
+  }
+  if (fx.summonToken && self.board.length < MAX_BOARD) {
+    const tok = makeMinionInstance(fx.summonToken);
+    self.board.push(tok);
+    pushEvent(state, { kind: "summon", side: sideKey, uid: tok.uid, cardId: tok.cardId });
+    recordCardImpact(self, def.id, 3);
+    triggered = true;
+  }
+
+  // Targeted skills
+  if (target && fx.damage) {
+    if (target.type === "hero") {
+      dealDamageToHero(state, target.side, fx.damage, sideKey, def.id);
+      triggered = true;
+    } else if (target.type === "minion") {
+      const m = state[target.side].board.find((x) => x.uid === target.uid);
+      if (m) {
+        dealDamageToMinion(state, target.side, m, fx.damage, sideKey, def.id);
+        triggered = true;
+      }
+    }
+  }
+  if (target && fx.setAttackTo != null && target.type === "minion") {
+    const m = state[target.side].board.find((x) => x.uid === target.uid);
+    if (m) {
+      const lost = Math.max(0, m.atk - fx.setAttackTo);
+      m.atk = fx.setAttackTo;
+      pushEvent(state, { kind: "debuff", side: target.side, uid: m.uid, newAtk: fx.setAttackTo });
+      recordCardImpact(self, def.id, Math.max(2, lost));
+      triggered = true;
+    }
+  }
+
+  if (triggered && def.type === "minion") {
+    self.stats.skillsTriggered += 1;
+    pushEvent(state, {
+      kind: "skill",
+      side: sideKey,
+      uid: summonedMinion?.uid,
+      cardId: def.id,
+      skillName: def.skillName,
+    });
+  }
+  return triggered;
+}
+
+export function playCard(state, sideKey, handIndex, target = null, insertIndex = null) {
+  if (state.winner || state.phase !== "play" || state.active !== sideKey) {
+    return { ok: false, reason: "not-your-turn" };
+  }
+  const side = state[sideKey];
   const entry = side.hand[handIndex];
-  const card = entry ? DUEL_CARDS[entry.cardId] : null;
-  if (!card) return { ok: false, reason: "找不到這張手牌。" };
-  if (side.mana < card.cost) return { ok: false, reason: "神力水晶不足。" };
-  if (card.type === "minion" && side.board.length >= MAX_BOARD) {
-    return { ok: false, reason: "戰場隨從已滿（上限 5 隻）。" };
+  if (!entry) return { ok: false, reason: "no-card" };
+  const def = DUEL_CARDS[entry.cardId];
+  if (!def) return { ok: false, reason: "unknown-card" };
+  if (side.mana < def.cost) return { ok: false, reason: "no-mana" };
+  if (def.type === "minion" && side.board.length >= MAX_BOARD) {
+    return { ok: false, reason: "board-full" };
   }
 
-  const needed = cardNeedsTarget(state, sideKey, card.id);
-  if (needed) {
-    const valid = validTargetList(state, sideKey, needed);
-    if (!valid.length) return { ok: false, reason: "場上沒有合法目標。" };
-    const matched = targetSpec && valid.some((t) => t.side === targetSpec.side && t.type === targetSpec.type && t.uid === targetSpec.uid);
-    if (!matched) return { ok: false, reason: "請先選擇一個合法目標。" };
+  const requiredTarget = cardNeedsTarget(state, sideKey, def.id);
+  if (requiredTarget) {
+    const valid = validTargetList(state, sideKey, requiredTarget);
+    const matched = target && valid.some((v) => v.side === target.side && v.type === target.type && (v.uid || null) === (target.uid || null));
+    if (!matched) return { ok: false, reason: "invalid-target" };
   }
 
-  side.mana -= card.cost;
+  side.mana -= def.cost;
   side.hand.splice(handIndex, 1);
+  side.stats.cardsPlayed += 1;
 
-  if (card.type === "minion") {
-    const spawned = spawnMinion(state, sideKey, card.id);
-    log(state, `${side.name}召喚了「${card.name}」（${card.atk}/${card.hp}）。`);
-    const bc = card.battlecry;
-    if (bc?.damage && targetSpec) {
-      if (targetSpec.type === "hero") {
-        damageHero(state, targetSpec.side, bc.damage, card.name);
-      } else {
-        const tm = state[targetSpec.side].board.find((m) => m.uid === targetSpec.uid);
-        if (tm) damageMinion(state, targetSpec.side, tm, bc.damage, sideKey, false);
-      }
-      cleanupDeaths(state);
+  let summoned = null;
+  if (def.type === "minion") {
+    summoned = makeMinionInstance(def.id);
+    if (typeof insertIndex === "number" && insertIndex >= 0 && insertIndex <= side.board.length) {
+      side.board.splice(insertIndex, 0, summoned);
+    } else {
+      side.board.push(summoned);
     }
-    if (bc?.aoeEnemyMinions) {
-      for (const em of state[oppKey].board) {
-        damageMinion(state, oppKey, em, bc.aoeEnemyMinions, sideKey, false);
-      }
-      cleanupDeaths(state);
-    }
-    if (bc?.reviveFriendly && side.graveyard.length > 0 && side.board.length < MAX_BOARD) {
-      const revivedId = side.graveyard[side.graveyard.length - 1];
-      const rev = spawnMinion(state, sideKey, revivedId, { rush: true });
-      if (rev) log(state, `${card.name}復活了「${rev.name}」並賦予【突襲】！`);
-    }
-    checkWin(state);
-    return { ok: true, cardId: card.id, spawnedUid: spawned?.uid };
+    recordCardImpact(side, def.id, 1);
+    pushEvent(state, { kind: "summon", side: sideKey, uid: summoned.uid, cardId: def.id });
+    const fired = resolveOnPlaySkill(state, sideKey, def, summoned, target);
+    const skillNote = fired && def.skillName ? `，觸發【${def.skillName}】` : "";
+    addLog(state, `${side.name} 派出「${def.name}」（${summoned.atk}/${summoned.hp}）${skillNote}。`, {
+      kind: "play",
+      side: sideKey,
+      cardId: def.id,
+    });
+    pushHistory(state, sideKey, def.id, `上場 ${summoned.atk}/${summoned.hp}${skillNote}`);
+  } else {
+    // Oracle Coin
+    resolveOnPlaySkill(state, sideKey, def, null, target);
+    side.graveyard.push(def.id);
+    addLog(state, `${side.name} 啟用「${def.name}」，本回合獲得 +1 神力。`, { kind: "coin", side: sideKey, cardId: def.id });
+    pushHistory(state, sideKey, def.id, "獲得 +1 神力");
   }
 
-  if (card.type === "weapon") {
-    side.weapon = {
-      cardId: card.id,
-      name: card.name,
-      art: card.art,
-      atk: card.atk,
-      durability: card.durability,
-    };
-    log(state, `${side.name}裝備了神器「${card.name}」（${card.atk}/${card.durability}）。`);
-    return { ok: true, cardId: card.id };
-  }
-
-  if (card.type === "aura") {
-    side.aura = {
-      id: card.auraId,
-      name: card.name,
-      art: card.art,
-      left: card.duration,
-      desc: card.desc,
-    };
-    log(state, `${side.name}展開了神域場地「${card.name}」（持續 ${card.duration} 回合）！`);
-    return { ok: true, cardId: card.id };
-  }
-
-  if (card.type === "spell") {
-    const ef = card.effect || {};
-    log(state, `${side.name}施放了法術「${card.name}」。`);
-    if (ef.gainMana) {
-      side.mana = Math.min(MAX_MANA, side.mana + ef.gainMana);
-    }
-    if (ef.buffAtk || ef.buffHp || ef.grantDivineShield) {
-      const fm = targetSpec ? side.board.find((m) => m.uid === targetSpec.uid) : null;
-      if (fm) {
-        fm.atk += ef.buffAtk || 0;
-        fm.hp += ef.buffHp || 0;
-        fm.maxHp += ef.buffHp || 0;
-        if (ef.grantDivineShield) fm.divineShield = true;
-        state.lastFx.push({ kind: "buff", target: { side: sideKey, type: "minion", uid: fm.uid }, value: `+${ef.buffAtk || 0}/+${ef.buffHp || 0}` });
-      }
-    }
-    if (ef.damage && targetSpec) {
-      let killedMinion = false;
-      if (targetSpec.type === "hero") {
-        damageHero(state, targetSpec.side, ef.damage, card.name);
-      } else {
-        const tm = state[targetSpec.side].board.find((m) => m.uid === targetSpec.uid);
-        if (tm) {
-          const hit = damageMinion(state, targetSpec.side, tm, ef.damage, sideKey, false);
-          killedMinion = hit.died;
-        }
-      }
-      if (ef.healHero) healHero(state, sideKey, ef.healHero);
-      cleanupDeaths(state);
-      if (killedMinion && ef.drawOnKill) {
-        for (let i = 0; i < ef.drawOnKill; i += 1) drawOne(state, sideKey);
-      }
-    }
-    if (ef.aoeEnemyMinions) {
-      for (const em of state[oppKey].board) {
-        damageMinion(state, oppKey, em, ef.aoeEnemyMinions, sideKey, false);
-      }
-      cleanupDeaths(state);
-    }
-    if (ef.draw) {
-      for (let i = 0; i < ef.draw; i += 1) drawOne(state, sideKey);
-    }
-    checkWin(state);
-    return { ok: true, cardId: card.id };
-  }
-
-  return { ok: false, reason: "未知的卡牌類型。" };
+  cleanupDeadMinions(state, sideKey);
+  checkWinner(state, def.id);
+  return { ok: true, card: def, minion: summoned };
 }
 
-export function attackWithMinion(state, sideKey, attackerUid, targetSpec) {
-  state.lastFx = [];
+export function attackWithMinion(state, sideKey, attackerUid, target) {
   if (state.winner || state.phase !== "play" || state.active !== sideKey) {
-    return { ok: false, reason: "現在不能發動攻擊。" };
+    return { ok: false, reason: "not-your-turn" };
   }
   const side = state[sideKey];
-  const attacker = side.board.find((m) => m.uid === attackerUid);
-  if (!attacker) return { ok: false, reason: "找不到攻擊隨從。" };
-  if (attacker.summoningSick) return { ok: false, reason: "剛上場的隨從本回合還不能攻擊（需有突襲）。" };
-  if (attacker.attacked) return { ok: false, reason: "這隻隨從本回合已經攻擊過了。" };
-  if (attacker.atk <= 0) return { ok: false, reason: "攻擊力為 0，無法攻擊。" };
-
-  const valid = validAttackTargets(state, sideKey, attacker);
-  const okTarget = targetSpec && valid.some((t) => t.side === targetSpec.side && t.type === targetSpec.type && t.uid === targetSpec.uid);
-  if (!okTarget) {
-    const opp = state[otherSide(sideKey)];
-    if (opp.board.some((m) => m.taunt)) return { ok: false, reason: "必須先攻擊具有【守護】的隨從！" };
-    if (attacker.rushOnly && targetSpec?.type === "hero") return { ok: false, reason: "【突襲】隨從首回合只能攻擊敵方隨從！" };
-    return { ok: false, reason: "這不是合法的攻擊目標。" };
+  const minion = side.board.find((m) => m.uid === attackerUid);
+  if (!minion) return { ok: false, reason: "no-attacker" };
+  if (minion.summoningSick || minion.attacked || minion.atk <= 0) {
+    return { ok: false, reason: "cannot-attack" };
   }
+  const valid = validAttackTargets(state, sideKey);
+  const matched = target && valid.some((v) => v.side === target.side && v.type === target.type && (v.uid || null) === (target.uid || null));
+  if (!matched) return { ok: false, reason: "blocked-by-taunt" };
 
-  attacker.attacked = true;
-  if (targetSpec.type === "hero") {
-    damageHero(state, targetSpec.side, attacker.atk, attacker.name);
-    if (attacker.lifesteal) healHero(state, sideKey, attacker.atk);
-    log(state, `${attacker.name}直擊${state[targetSpec.side].name}，造成 ${attacker.atk} 點傷害！`);
+  minion.attacked = true;
+  const oppKey = otherSide(sideKey);
+
+  if (target.type === "hero") {
+    pushEvent(state, { kind: "attack", side: sideKey, attackerUid: minion.uid, targetSide: oppKey, targetType: "hero" });
+    dealDamageToHero(state, oppKey, minion.atk, sideKey, minion.cardId);
+    addLog(state, `「${minion.name}」直擊 ${state[oppKey].name}，造成 ${minion.atk} 點傷害！`, {
+      kind: "attack",
+      side: sideKey,
+      cardId: minion.cardId,
+    });
+    pushHistory(state, sideKey, minion.cardId, `直擊領袖 -${minion.atk}`);
   } else {
-    const defender = state[targetSpec.side].board.find((m) => m.uid === targetSpec.uid);
-    const atkDmg = attacker.atk;
+    const defender = state[oppKey].board.find((m) => m.uid === target.uid);
+    if (!defender) return { ok: false, reason: "no-target" };
+    pushEvent(state, {
+      kind: "attack",
+      side: sideKey,
+      attackerUid: minion.uid,
+      targetSide: oppKey,
+      targetType: "minion",
+      targetUid: defender.uid,
+    });
+    const atkDmg = minion.atk;
     const defDmg = defender.atk;
-    damageMinion(state, targetSpec.side, defender, atkDmg, sideKey, attacker.lifesteal);
-    damageMinion(state, sideKey, attacker, defDmg, targetSpec.side, defender.lifesteal);
-    log(state, `${attacker.name}撞擊${defender.name}（互造成 ${atkDmg}/${defDmg} 傷害）。`);
-    cleanupDeaths(state);
+    dealDamageToMinion(state, oppKey, defender, atkDmg, sideKey, minion.cardId);
+    dealDamageToMinion(state, sideKey, minion, defDmg, oppKey, defender.cardId);
+    addLog(state, `「${minion.name}」（${atkDmg}力）撞擊「${defender.name}」（${defDmg}力）！`, {
+      kind: "clash",
+      side: sideKey,
+      cardId: minion.cardId,
+    });
+    pushHistory(state, sideKey, minion.cardId, `對撞「${defender.name}」`);
   }
-  checkWin(state);
+
+  cleanupDeadMinions(state, sideKey);
+  checkWinner(state, minion.cardId);
   return { ok: true };
 }
 
-export function attackWithHero(state, sideKey, targetSpec) {
-  state.lastFx = [];
-  if (state.winner || state.phase !== "play" || state.active !== sideKey) {
-    return { ok: false, reason: "現在不能發動英雄攻擊。" };
-  }
-  const side = state[sideKey];
-  if (!side.weapon || side.weapon.atk <= 0) return { ok: false, reason: "英雄沒有裝備武器。" };
-  if (side.heroAttacked) return { ok: false, reason: "英雄本回合已經攻擊過了。" };
-
-  const valid = validAttackTargets(state, sideKey, { rushOnly: false });
-  const okTarget = targetSpec && valid.some((t) => t.side === targetSpec.side && t.type === targetSpec.type && t.uid === targetSpec.uid);
-  if (!okTarget) return { ok: false, reason: "必須先擊破敵方【守護】隨從！" };
-
-  const dmg = side.weapon.atk;
-  side.heroAttacked = true;
-  side.weapon.durability -= 1;
-  const weaponName = side.weapon.name;
-  if (side.weapon.durability <= 0) side.weapon = null;
-
-  if (targetSpec.type === "hero") {
-    damageHero(state, targetSpec.side, dmg, `${side.name}（${weaponName}）`);
-    log(state, `${side.name}揮動「${weaponName}」直擊${state[targetSpec.side].name}造成 ${dmg} 傷！`);
-  } else {
-    const defender = state[targetSpec.side].board.find((m) => m.uid === targetSpec.uid);
-    const defDmg = defender.atk;
-    damageMinion(state, targetSpec.side, defender, dmg, sideKey, false);
-    if (defDmg > 0) damageHero(state, sideKey, defDmg, defender.name);
-    log(state, `${side.name}揮動「${weaponName}」斬擊${defender.name}！`);
-    cleanupDeaths(state);
-  }
-  checkWin(state);
-  return { ok: true };
+export function endTurn(state) {
+  if (state.winner || state.phase !== "play") return { ok: false, reason: "not-playing" };
+  const next = otherSide(state.active);
+  startTurn(state, next);
+  return { ok: true, active: next };
 }
 
-export function useDuelHeroPower(state, sideKey, targetSpec = null) {
-  state.lastFx = [];
-  if (state.winner || state.phase !== "play" || state.active !== sideKey) {
-    return { ok: false, reason: "現在不能發動英雄技能。" };
-  }
+export function hasAnyPlayableAction(state, sideKey = "player") {
+  if (state.winner || state.phase !== "play" || state.active !== sideKey) return false;
   const side = state[sideKey];
-  if (side.powerUsed) return { ok: false, reason: "本回合已經發動過英雄技能。" };
-  if (side.mana < side.powerCost) return { ok: false, reason: "神力水晶不足。" };
-
-  if (side.leaderId === "athena") {
-    if (side.board.length === 0) {
-      side.mana -= side.powerCost;
-      side.powerUsed = true;
-      spawnMinion(state, sideKey, "olympus-squire");
-      log(state, `雅典娜發動「神盾祝福」，召喚了 1/2【守護】神殿侍衛！`);
-      return { ok: true };
+  for (const entry of side.hand) {
+    const def = DUEL_CARDS[entry.cardId];
+    if (!def) continue;
+    if (def.cost <= side.mana && (def.type !== "minion" || side.board.length < MAX_BOARD)) {
+      return true;
     }
-    const target = targetSpec
-      ? side.board.find((m) => m.uid === targetSpec.uid)
-      : side.board[0];
-    if (!target) return { ok: false, reason: "請選擇 1 隻友方隨從。" };
-    side.mana -= side.powerCost;
-    side.powerUsed = true;
-    target.atk += 1;
-    target.hp += 1;
-    target.maxHp += 1;
-    target.divineShield = true;
-    state.lastFx.push({ kind: "buff", target: { side: sideKey, type: "minion", uid: target.uid }, value: "+1/+1 聖盾" });
-    log(state, `雅典娜對「${target.name}」施放神盾祝福（+1/+1 並獲聖盾）！`);
-    return { ok: true };
   }
-
-  if (side.leaderId === "zeus" || side.leaderId === "hades") {
-    const valid = validTargetList(state, sideKey, "enemy-any");
-    const matched = targetSpec && valid.some((t) => t.side === targetSpec.side && t.type === targetSpec.type && t.uid === targetSpec.uid);
-    if (!matched) return { ok: false, reason: "請選擇一個敵方目標。" };
-    side.mana -= side.powerCost;
-    side.powerUsed = true;
-    const dmg = side.leaderId === "zeus" ? 2 : 1;
-    let killed = false;
-    if (targetSpec.type === "hero") {
-      damageHero(state, targetSpec.side, dmg, side.powerName);
-    } else {
-      const tm = state[targetSpec.side].board.find((m) => m.uid === targetSpec.uid);
-      if (tm) killed = damageMinion(state, targetSpec.side, tm, dmg, sideKey, false).died;
-    }
-    cleanupDeaths(state);
-    if (side.leaderId === "hades" && killed && side.board.length < MAX_BOARD) {
-      spawnMinion(state, sideKey, "styx-shade-token");
-      log(state, `哈迪斯「冥河汲魂」收割成功，召喚 2/1【突襲】冥府陰魂！`);
-    } else {
-      log(state, `${side.name}發動「${side.powerName}」，造成 ${dmg} 點傷害！`);
-    }
-    checkWin(state);
-    return { ok: true };
+  for (const m of side.board) {
+    if (!m.summoningSick && !m.attacked && m.atk > 0) return true;
   }
-
-  return { ok: false, reason: "未知的英雄技能。" };
+  return false;
 }
 
-export function evolveMinion(state, sideKey, minionUid) {
-  state.lastFx = [];
-  if (!canEvolve(state, sideKey, minionUid)) {
-    return { ok: false, reason: state.turn < EVOLVE_UNLOCK_TURN ? `第 ${EVOLVE_UNLOCK_TURN} 回合才解鎖【神化】！` : "無法神化這隻隨從。" };
-  }
-  const side = state[sideKey];
-  const m = side.board.find((item) => item.uid === minionUid);
-  side.evolvePoints -= 1;
-  side.evolvedThisTurn = true;
-  m.evolved = true;
-  m.atk += 2;
-  m.hp += 2;
-  m.maxHp += 2;
-  if (m.summoningSick) {
-    m.summoningSick = false;
-    m.rush = true;
-    m.rushOnly = true;
-  }
-  state.lastFx.push({ kind: "evolve", target: { side: sideKey, type: "minion", uid: m.uid }, value: "✨ 神化 +2/+2!" });
-  log(state, `✨ ${side.name}神化了「${m.name}」（+2/+2 並獲得突襲）！`);
-  return { ok: true, minionUid: m.uid };
-}
+export function getMatchMvp(state) {
+  const winKey = state.winner === "enemy" ? "enemy" : "player";
+  const side = state[winKey];
+  let bestId = state.lethalCardId && DUEL_CARDS[state.lethalCardId]?.type === "minion"
+    ? state.lethalCardId
+    : null;
+  let bestScore = bestId ? (side.stats.cardImpact[bestId] || 1) : -1;
 
-export function endDuelTurn(state) {
-  state.lastFx = [];
-  if (state.winner || state.phase !== "play") return { ok: false, reason: "對戰已結束。" };
-  const endingSideKey = state.active;
-  const endingSide = state[endingSideKey];
-
-  // End-of-turn Realm Aura trigger & countdown.
-  if (endingSide.aura) {
-    if (endingSide.aura.id === "olympus-sanctuary" && endingSide.board.length > 0) {
-      for (const m of endingSide.board) {
-        m.atk += 1;
-        m.hp += 1;
-        m.maxHp += 1;
-      }
-      log(state, `奧林匹斯神壇發光：所有友方隨從獲得 +1/+1！`);
-    }
-    endingSide.aura.left -= 1;
-    if (endingSide.aura.left <= 0) {
-      log(state, `${endingSide.name}的神域場地「${endingSide.aura.name}」力量散去。`);
-      endingSide.aura = null;
+  for (const [cardId, score] of Object.entries(side.stats.cardImpact)) {
+    const def = DUEL_CARDS[cardId];
+    if (!def || def.type !== "minion") continue;
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = cardId;
     }
   }
-
-  const nextKey = otherSide(endingSideKey);
-  if (nextKey === "player") state.turn += 1;
-  startTurn(state, nextKey);
-  return { ok: true, active: state.active, turn: state.turn };
+  if (!bestId) {
+    bestId = side.board[0]?.cardId || side.graveyard.find((id) => DUEL_CARDS[id]?.type === "minion") || DUEL_LEADERS[side.leaderId].deck[0];
+    bestScore = Math.max(1, bestScore);
+  }
+  const card = DUEL_CARDS[bestId];
+  const isLethal = state.lethalCardId === bestId;
+  return {
+    card,
+    score: Math.max(1, bestScore),
+    reason: isLethal ? "致勝終結者 · 給予致命一擊" : "全場最高戰功 · 決定戰局關鍵",
+  };
 }

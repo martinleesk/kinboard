@@ -1,610 +1,1131 @@
-import { isMuted, playSfx, toggleMute } from "./arena-audio.js";
-import { stepDuelAi } from "./duel-ai.js";
-import { DUEL_CARDS, DUEL_LEADER_LIST, DUEL_LEADERS, KEYWORD_LABEL } from "./duel-cards.js";
+/**
+ * Kinboard Duel — Hades Hand-Inked 16:9 Landscape Tabletop UI (Phase A).
+ * Features:
+ * - Zero emojis: 100% handcrafted SVG crests & sculpted marble/bronze frames.
+ * - True Hearthstone Pointer-Events Drag-and-Drop (card-to-board with slot insertion + curved SVG attack arrow).
+ * - Click fallback + Escape cancellation for accessibility.
+ * - Tactile combat juice (floating damage/heal numbers, slam rings, camera shake, shatter).
+ * - 3-Phase Cinematic Winner Showcase (shatter -> 60fps Canvas celebration -> interactive 3D Foil MVP card).
+ */
+
+import { DUEL_CARDS, DUEL_LEADERS, DUEL_LEADER_LIST } from "./duel-cards.js";
 import {
-  EVOLVE_UNLOCK_TURN,
   MAX_BOARD,
-  attackWithHero,
+  MAX_MANA,
   attackWithMinion,
-  canEvolve,
   cardNeedsTarget,
-  createDuel,
-  endDuelTurn,
-  evolveMinion,
-  finishMulligan,
-  playDuelCard,
-  useDuelHeroPower,
+  confirmMulligan,
+  createDuelState,
+  drainEvents,
+  endTurn,
+  getMatchMvp,
+  hasAnyPlayableAction,
+  playCard,
+  toggleMulliganMark,
   validAttackTargets,
   validTargetList,
 } from "./duel-engine.js";
+import { stepDuelAi } from "./duel-ai.js";
+import { isMuted, playSfx, toggleMute } from "./arena-audio.js";
+import { svgIcon } from "./duel-icons.js";
+import {
+  attachFoilTilt,
+  spawnFloater,
+  spawnShatterShards,
+  spawnShockwave,
+  startVictoryCanvas,
+  triggerShake,
+} from "./duel-fx.js";
 
-const root = document.querySelector("#duel-app");
-let pickedLeaderId = "athena";
+const root = document.getElementById("duel-app");
+
+let screen = "lobby"; // "lobby" | "duel"
+let selectedLeader = "athena";
 let state = null;
-let mulliganSwaps = new Set();
-// Pending player interaction:
-// null | { kind: "card", index, cardId, rule } | { kind: "minion", uid } | { kind: "hero-attack" } | { kind: "power" } | { kind: "evolve" }
-let pending = null;
-let notice = "";
+let pending = null; // { kind: "card-target", index, cardId, insertIndex } | { kind: "minion-attack", uid }
+let drag = null;    // active pointer drag session
 let aiTimer = null;
+let victoryTimer = null;
+let stopVictoryCanvas = null;
+let victoryOverlayVisible = false;
+let portraitDismissed = false;
+let toastText = "";
+let toastTimer = null;
+
+// Persistent overlay layers (survive board re-renders for 60fps drag & floating FX)
+let stageHost = null;
+let fxLayer = null;
+let dragLayer = null;
+let aimSvg = null;
+
+function clearTimers() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+  if (victoryTimer) { clearTimeout(victoryTimer); victoryTimer = null; }
+  if (stopVictoryCanvas) { stopVictoryCanvas(); stopVictoryCanvas = null; }
+}
+
+function showToast(msg, duration = 2200) {
+  toastText = msg;
+  if (toastTimer) clearTimeout(toastTimer);
+  const el = root.querySelector(".battle-callout");
+  if (el) {
+    el.textContent = msg;
+    el.classList.add("is-visible");
+  }
+  toastTimer = setTimeout(() => {
+    toastText = "";
+    const cur = root.querySelector(".battle-callout");
+    if (cur) cur.classList.remove("is-visible");
+  }, duration);
+}
 
 function h(tag, attrs = {}, children = []) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
     if (k === "class") el.className = v;
-    else el.setAttribute(k, v === true ? "" : String(v));
+    else if (k === "style") el.setAttribute("style", v);
+    else if (k.startsWith("data-")) el.setAttribute(k, String(v));
+    else el.setAttribute(k, String(v));
   }
-  for (const child of children.flat()) {
+  for (const child of children) {
     if (child == null || child === false) continue;
-    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    el.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
   }
   return el;
 }
 
-function clearAiTimer() {
-  if (aiTimer) {
-    window.clearTimeout(aiTimer);
-    aiTimer = null;
-  }
+function ensurePersistentShell() {
+  if (stageHost && root.contains(stageHost)) return;
+  root.innerHTML = "";
+  stageHost = h("div", { class: "stage-host" });
+  fxLayer = h("div", { class: "fx-layer", "aria-hidden": "true" });
+  dragLayer = h("div", { class: "drag-layer", "aria-hidden": "true" });
+  aimSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  aimSvg.setAttribute("class", "aim-svg");
+  aimSvg.setAttribute("aria-hidden", "true");
+  root.append(stageHost, fxLayer, dragLayer, aimSvg);
 }
 
-function defaultOpponentFor(id) {
-  return id === "hades" ? "athena" : "hades";
+function startNewDuel(leaderId) {
+  clearTimers();
+  selectedLeader = leaderId;
+  const enemyLeader = leaderId === "hades" ? "athena" : "hades";
+  state = createDuelState({ playerLeader: leaderId, enemyLeader, seed: Date.now() });
+  pending = null;
+  drag = null;
+  victoryOverlayVisible = false;
+  toastText = "";
+  screen = "duel";
+  playSfx("card");
+  render();
 }
 
-function activeValidTargets() {
-  if (!state || !pending || state.active !== "player") return [];
-  if (pending.kind === "card") return validTargetList(state, "player", pending.rule);
-  if (pending.kind === "power") {
-    const p = state.player;
-    if (p.leaderId === "athena") return validTargetList(state, "player", "friendly-minion");
-    return validTargetList(state, "player", "enemy-any");
+function activeTargets() {
+  if (!state || state.phase !== "play" || state.active !== "player") return [];
+  if (pending?.kind === "card-target") {
+    const need = cardNeedsTarget(state, "player", pending.cardId);
+    return need ? validTargetList(state, "player", need) : [];
   }
-  if (pending.kind === "minion") {
-    const m = state.player.board.find((item) => item.uid === pending.uid);
-    return m ? validAttackTargets(state, "player", m) : [];
+  if (pending?.kind === "minion-attack") {
+    return validAttackTargets(state, "player");
   }
-  if (pending.kind === "hero-attack") {
-    return validAttackTargets(state, "player", { rushOnly: false });
+  if (drag?.kind === "attack") {
+    return validAttackTargets(state, "player");
+  }
+  if (drag?.kind === "card") {
+    const need = cardNeedsTarget(state, "player", drag.cardId);
+    return need ? validTargetList(state, "player", need) : [];
   }
   return [];
 }
 
-function isTargetHighlighted(targets, side, type, uid = undefined) {
-  return targets.some((t) => t.side === side && t.type === type && t.uid === uid);
+function isTargetMatch(list, side, type, uid = null) {
+  return list.some((t) => t.side === side && t.type === type && (t.uid || null) === (uid || null));
 }
 
-function renderLobby() {
-  const picked = DUEL_LEADERS[pickedLeaderId] || DUEL_LEADERS.athena;
-  const opp = DUEL_LEADERS[defaultOpponentFor(picked.id)];
-  return h("div", { style: "width:100%;height:100%;position:relative;" }, [
-    h("div", { class: "duel-bg" }),
-    h("div", { class: "duel-vignette" }),
-    h("main", { class: "lobby-shell" }, [
-      h("header", { class: "lobby-head" }, [
-        h("p", { class: "eyebrow" }, ["KINBOARD DUEL · 爐石 × 闇影詩章神話對決"]),
-        h("h1", {}, ["選擇你的神域領袖"]),
-        h("p", { class: "lobby-sub" }, ["30 HP · 神力水晶 1→10 · 5 格隨從戰場 · 第 4 回合解鎖【神化】覺醒"]),
-      ]),
-      h("section", { class: "leader-grid" }, DUEL_LEADER_LIST.map((leader) => h("button", {
-        type: "button",
-        class: `leader-card${leader.id === pickedLeaderId ? " is-picked" : ""}`,
-        style: `--accent:${leader.accent}`,
-        "data-action": "pick-leader",
-        "data-leader": leader.id,
-      }, [
-        h("img", { src: leader.art, alt: leader.name }),
-        h("span", { class: "leader-fade" }),
-        h("div", { class: "leader-copy" }, [
-          h("small", {}, [leader.factionName]),
-          h("strong", {}, [leader.name]),
-          h("p", {}, [leader.blurb]),
-        ]),
-      ]))),
-      h("footer", { class: "lobby-footer" }, [
-        h("div", { class: "lobby-power" }, [
-          h("h2", {}, [`${picked.name}（2 費技能：${picked.powerName}） vs. ${opp.name}`]),
-          h("p", {}, [picked.powerDesc]),
-        ]),
-        h("div", { class: "btn-row" }, [
-          h("a", { class: "btn-ghost", href: "./index.html" }, ["舊棋盤版"]),
-          h("button", { type: "button", class: "btn-gold", "data-action": "start-duel" }, ["開始 1v1 神話對決 ⚔"]),
-        ]),
-      ]),
-    ]),
-  ]);
+function getElementCenter(selector) {
+  const el = stageHost?.querySelector(selector);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, rect: r };
 }
 
-function renderHandCard(card, { index, playable = true, selected = false, total = 5, mulliganSwap = false } = {}) {
-  const mid = (total - 1) / 2;
-  const offset = index - mid;
-  const deg = mulliganSwap != null && state?.phase === "mulligan" ? 0 : offset * 3.6;
-  const drop = mulliganSwap != null && state?.phase === "mulligan" ? 0 : Math.abs(offset) * Math.abs(offset) * 3.2;
-  const typeLabel = card.type === "minion" ? (card.legendary ? "傳說隨從" : "隨從")
-    : card.type === "spell" ? "法術"
-    : card.type === "weapon" ? "神器"
-    : "神域";
-  return h("button", {
-    type: "button",
-    class: `hand-card${playable ? " is-playable" : ""}${selected ? " is-selected" : ""}${mulliganSwap ? " is-swap" : ""}`,
-    style: `--deg:${deg.toFixed(1)}deg;--drop:${drop.toFixed(1)}px`,
-    disabled: !playable && state?.phase === "play" ? "disabled" : null,
-    "data-action": state?.phase === "mulligan" ? "toggle-mulligan" : "select-card",
-    "data-index": index,
-  }, [
-    h("span", { class: "cost-gem" }, [String(card.cost)]),
-    h("div", { class: "hand-art" }, [
-      h("img", { src: card.art, alt: card.name }),
-      h("span", { class: "hand-type" }, [typeLabel]),
-    ]),
-    h("strong", {}, [card.name]),
-    h("p", {}, [card.desc]),
-    card.type === "minion" ? h("div", { class: "hand-stats" }, [
-      h("span", { class: "atk" }, [`⚔ ${card.atk}`]),
-      h("span", { class: "hp" }, [`❤ ${card.hp}`]),
-    ]) : card.type === "weapon" ? h("div", { class: "hand-stats" }, [
-      h("span", { class: "atk" }, [`⚔ ${card.atk}`]),
-      h("span", { class: "hp" }, [`耐久 ${card.durability}`]),
-    ]) : null,
-    mulliganSwap ? h("span", { class: "swap-badge" }, ["更換此牌"]) : null,
-  ]);
+function flushEngineEvents() {
+  if (!state) return;
+  const events = drainEvents(state);
+  if (!events.length) return;
+
+  for (const ev of events) {
+    if (ev.kind === "summon") {
+      playSfx("slam");
+      requestAnimationFrame(() => {
+        const pt = getElementCenter(`[data-minion-uid="${ev.uid}"]`);
+        if (pt) spawnShockwave(fxLayer, pt.x, pt.y, ev.side === "player" ? "gold" : "crimson");
+      });
+    } else if (ev.kind === "skill") {
+      playSfx("skill");
+      if (ev.skillName) {
+        requestAnimationFrame(() => {
+          const pt = getElementCenter(`[data-minion-uid="${ev.uid}"]`) || { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
+          spawnFloater(fxLayer, pt.x, pt.y - 28, `【${ev.skillName}】`, "skill");
+        });
+      }
+    } else if (ev.kind === "damage") {
+      playSfx(ev.amount >= 4 ? "heavy" : "slash");
+      triggerShake(stageHost, ev.amount >= 5 ? "heavy" : "normal");
+      requestAnimationFrame(() => {
+        const sel = ev.targetType === "hero"
+          ? `[data-hero-side="${ev.side}"]`
+          : `[data-minion-uid="${ev.uid}"]`;
+        const fallback = ev.side === "enemy"
+          ? { x: window.innerWidth * 0.5, y: window.innerHeight * 0.34 }
+          : { x: window.innerWidth * 0.5, y: window.innerHeight * 0.62 };
+        const pt = getElementCenter(sel) || fallback;
+        spawnFloater(fxLayer, pt.x, pt.y - 10, `-${ev.amount}`, "damage");
+        spawnShockwave(fxLayer, pt.x, pt.y, "crimson");
+      });
+    } else if (ev.kind === "heal") {
+      playSfx("heal");
+      requestAnimationFrame(() => {
+        const pt = getElementCenter(`[data-hero-side="${ev.side}"]`);
+        if (pt) spawnFloater(fxLayer, pt.x, pt.y - 16, `+${ev.amount}`, "heal");
+      });
+    } else if (ev.kind === "buff") {
+      playSfx("shield");
+      requestAnimationFrame(() => {
+        const pt = getElementCenter(`[data-minion-uid="${ev.uid}"]`);
+        if (pt) spawnFloater(fxLayer, pt.x, pt.y - 14, `+${ev.atk}/+${ev.hp}`, "buff");
+      });
+    } else if (ev.kind === "debuff") {
+      playSfx("break");
+      requestAnimationFrame(() => {
+        const pt = getElementCenter(`[data-minion-uid="${ev.uid}"]`);
+        if (pt) spawnFloater(fxLayer, pt.x, pt.y - 14, `力量→${ev.newAtk}`, "debuff");
+      });
+    } else if (ev.kind === "victory") {
+      triggerVictorySequence(ev.winner);
+    }
+  }
 }
 
-function renderMinion(minion, sideKey, targets) {
-  const isPlayerTurn = state.active === "player" && state.phase === "play" && !state.winner;
-  const readyToAttack = sideKey === "player"
-    && isPlayerTurn
-    && !minion.summoningSick
-    && !minion.attacked
-    && minion.atk > 0
-    && validAttackTargets(state, "player", minion).length > 0;
-  const selected = pending?.kind === "minion" && pending.uid === minion.uid;
-  const targetable = isTargetHighlighted(targets, sideKey, "minion", minion.uid);
-  const evolveTarget = pending?.kind === "evolve" && sideKey === "player" && !minion.evolved;
+function triggerVictorySequence(winner) {
+  clearTimers();
+  pending = null;
+  clearDragVisuals();
 
-  const kws = [];
-  if (minion.taunt) kws.push(KEYWORD_LABEL.taunt);
-  if (minion.divineShield) kws.push(KEYWORD_LABEL.divineShield);
-  if (minion.rush && minion.rushOnly) kws.push(KEYWORD_LABEL.rush);
-  if (minion.lifesteal) kws.push(KEYWORD_LABEL.lifesteal);
-  if (minion.deathrattle) kws.push(KEYWORD_LABEL.deathrattle);
-  if (minion.evolved) kws.push("✨神化");
+  // Phase 1: Lethal Shatter & Heavy Shake on the board
+  playSfx("shatter");
+  triggerShake(stageHost, "heavy");
+  const defeatedSide = winner === "player" ? "enemy" : "player";
+  const heroEl = stageHost?.querySelector(`[data-hero-side="${defeatedSide}"]`);
+  if (heroEl) {
+    heroEl.classList.add("is-shattered");
+    const r = heroEl.getBoundingClientRect();
+    spawnShatterShards(fxLayer, r.left + r.width / 2, r.top + r.height / 2, state[defeatedSide].accent);
+  }
 
-  return h("button", {
-    type: "button",
-    class: `minion-card${minion.taunt ? " has-taunt" : ""}${minion.divineShield ? " has-shield" : ""}${minion.evolved ? " is-evolved" : ""}${readyToAttack && !pending ? " is-ready" : ""}${selected ? " is-selected" : ""}${targetable ? " is-targetable" : ""}${evolveTarget ? " is-evolve-target" : ""}${minion.summoningSick ? " is-sick" : ""}`,
-    "data-action": "click-minion",
-    "data-side": sideKey,
-    "data-uid": minion.uid,
-  }, [
-    h("div", { class: "minion-art-wrap" }, [
-      h("img", { src: minion.art, alt: minion.name }),
-      h("span", { class: "minion-shade" }),
-      kws.length ? h("div", { class: "minion-kw" }, kws.map((k) => h("span", { class: "kw-pill" }, [k]))) : null,
-      h("span", { class: "minion-name" }, [minion.name]),
-    ]),
-    h("span", { class: "stat-orb is-atk" }, [String(minion.atk)]),
-    h("span", { class: `stat-orb is-hp${minion.hp < minion.maxHp ? " is-hurt" : ""}` }, [String(minion.hp)]),
-  ]);
-}
-
-function renderMana(side) {
-  return h("div", { class: "mana-pill" }, [
-    h("span", {}, [`💎 ${side.mana}/${side.maxMana}`]),
-    h("span", { class: "mana-gems hide-sm" }, Array.from({ length: Math.max(side.maxMana, 1) }, (_, i) => h("i", {
-      class: i < side.mana ? "is-full" : "",
-    }))),
-  ]);
-}
-
-function renderDuel() {
-  const { player, enemy } = state;
-  const targets = activeValidTargets();
-  const isMyTurn = state.active === "player" && state.phase === "play" && !state.winner;
-  const enemyHeroTarget = isTargetHighlighted(targets, "enemy", "hero");
-  const playerHeroReady = isMyTurn && Boolean(player.weapon) && !player.heroAttacked;
-  const playerHeroSelected = pending?.kind === "hero-attack";
-  const powerDisabled = !isMyTurn || player.powerUsed || player.mana < player.powerCost;
-  const evolveReady = canEvolve(state, "player");
-
-  const promptText = notice
-    || (pending?.kind === "card" ? `請點選「${DUEL_CARDS[pending.cardId]?.name}」的發光目標（點空白取消）`
-      : pending?.kind === "minion" ? "請點選要撞擊的敵方隨從或敵方英雄（有【守護】必須先擊破）"
-      : pending?.kind === "hero-attack" ? "請點選英雄武器要斬擊的目標！"
-      : pending?.kind === "power" ? `請點選「${player.powerName}」的目標`
-      : pending?.kind === "evolve" ? "✨ 請點選 1 隻我方隨從進行【神化】（+2/+2 並獲得突襲）！"
-      : state.active === "enemy" ? `⚡ ${enemy.name}正在思考出牌…`
-      : state.log.at(-1)?.text || "你的回合：出牌召喚隨從或點選綠框隨從發動攻擊！");
-
-  return h("div", { style: "width:100%;height:100%;position:relative;" }, [
-    h("div", { class: "duel-bg" }),
-    h("div", { class: "duel-vignette" }),
-    h("main", { class: "duel-shell" }, [
-      // Row 1: Enemy Hero Top Bar
-      h("header", { class: "hero-bar" }, [
-        h("div", { class: "btn-row hide-sm" }, [
-          renderMana(enemy),
-          h("span", { class: "aura-badge" }, [`手牌 ${enemy.hand.length} · 牌庫 ${enemy.deck.length}`]),
-        ]),
-        h("div", { class: "hero-center" }, [
-          enemy.aura ? h("span", { class: "aura-badge", title: enemy.aura.desc }, [`🏛 ${enemy.aura.name}（${enemy.aura.left}）`]) : null,
-          h("button", {
-            type: "button",
-            class: `leader-plate${enemyHeroTarget ? " is-targetable" : ""}`,
-            "data-action": "click-hero",
-            "data-side": "enemy",
-          }, [
-            h("img", { class: "leader-avatar", src: enemy.art, alt: enemy.name }),
-            h("div", { class: "leader-meta" }, [
-              h("strong", {}, [enemy.name]),
-              h("span", { class: "leader-hp" }, [`❤ ${enemy.hp} / ${enemy.maxHp}`]),
-              h("span", { class: "leader-sub" }, [`神化點 ${enemy.evolvePoints} · 第 ${state.turn} 回合`]),
-            ]),
-          ]),
-          enemy.weapon ? h("span", { class: "weapon-badge" }, [`⚔ ${enemy.weapon.name} ${enemy.weapon.atk}/${enemy.weapon.durability}`]) : null,
-        ]),
-        h("div", { class: "btn-row", style: "justify-content:flex-end;" }, [
-          h("button", { type: "button", class: "btn-ghost", "data-action": "toggle-mute" }, [isMuted() ? "🔇" : "🔊"]),
-          h("button", { type: "button", class: "btn-ghost", "data-action": "back-lobby" }, ["重選領袖"]),
-        ]),
-      ]),
-
-      // Row 2: Enemy Minion Lane
-      h("section", { class: "board-lane is-enemy-lane" }, enemy.board.length
-        ? enemy.board.map((m) => renderMinion(m, "enemy", targets))
-        : [h("span", { class: "lane-empty" }, [`${enemy.name}的戰場（上限 ${MAX_BOARD} 隻）`])]),
-
-      // Row 3: Player Minion Lane
-      h("section", { class: "board-lane is-player-lane" }, player.board.length
-        ? player.board.map((m) => renderMinion(m, "player", targets))
-        : [h("span", { class: "lane-empty" }, [`我方戰場（點選下方手牌召喚隨從）`])]),
-
-      // Row 4: Player Controls + Fan Hand
-      h("section", { class: "player-dock" }, [
-        h("div", { class: "dock-left" }, [
-          h("button", {
-            type: "button",
-            class: `leader-plate${playerHeroReady && !pending ? " is-attack-ready" : ""}${playerHeroSelected ? " is-selected" : ""}`,
-            "data-action": "click-hero",
-            "data-side": "player",
-          }, [
-            h("img", { class: "leader-avatar", src: player.art, alt: player.name }),
-            h("div", { class: "leader-meta" }, [
-              h("strong", {}, [player.name]),
-              h("span", { class: "leader-hp" }, [`❤ ${player.hp} / ${player.maxHp}`]),
-              h("span", { class: "leader-sub" }, [player.weapon ? `⚔ ${player.weapon.name} ${player.weapon.atk}/${player.weapon.durability}` : `牌庫 ${player.deck.length} · 墓地 ${player.graveyard.length}`]),
-            ]),
-          ]),
-          player.aura ? h("span", { class: "aura-badge", title: player.aura.desc }, [`🏛 ${player.aura.name}（${player.aura.left}）`]) : null,
-          h("button", {
-            type: "button",
-            class: `power-pill${pending?.kind === "power" ? " is-armed" : ""}`,
-            "data-action": "hero-power",
-            disabled: powerDisabled ? "disabled" : null,
-          }, [
-            h("strong", {}, [`${player.powerName}（${player.powerCost} 費）`]),
-            h("small", {}, [player.powerUsed ? "本回合已施放" : player.powerDesc]),
-          ]),
-        ]),
-
-        h("div", { class: "hand-fan" }, player.hand.map((entry, idx) => {
-          const card = DUEL_CARDS[entry.cardId];
-          if (!card) return null;
-          const canAfford = isMyTurn && player.mana >= card.cost && (card.type !== "minion" || player.board.length < MAX_BOARD);
-          const needed = cardNeedsTarget(state, "player", card.id);
-          const hasTarget = !needed || validTargetList(state, "player", needed).length > 0;
-          return renderHandCard(card, {
-            index: idx,
-            playable: canAfford && hasTarget,
-            selected: pending?.kind === "card" && pending.index === idx,
-            total: player.hand.length,
-          });
-        })),
-
-        h("div", { class: "dock-right" }, [
-          renderMana(player),
-          h("button", {
-            type: "button",
-            class: `btn-evolve${pending?.kind === "evolve" ? " is-armed" : ""}`,
-            "data-action": "arm-evolve",
-            disabled: !evolveReady ? "disabled" : null,
-            title: state.turn < EVOLVE_UNLOCK_TURN ? `第 ${EVOLVE_UNLOCK_TURN} 回合解鎖` : "使 1 隻友方隨從 +2/+2 並獲得突襲",
-          }, [state.turn < EVOLVE_UNLOCK_TURN
-            ? `✨ 神化（第 ${EVOLVE_UNLOCK_TURN} 回合解鎖）`
-            : `✨ 神化（剩 ${player.evolvePoints} 點）`]),
-          h("button", {
-            type: "button",
-            class: "btn-gold",
-            "data-action": "end-turn",
-            disabled: !isMyTurn ? "disabled" : null,
-          }, [isMyTurn ? "結束回合 ↵" : "對手回合…"]),
-        ]),
-      ]),
-    ]),
-
-    h("div", { class: "action-toast" }, [promptText]),
-
-    state.phase === "mulligan" ? renderMulliganModal() : null,
-    state.phase === "over" ? renderOutcomeModal() : null,
-  ]);
-}
-
-function renderMulliganModal() {
-  return h("div", { class: "duel-overlay" }, [
-    h("div", { class: "overlay-box" }, [
-      h("p", { class: "eyebrow" }, ["MULLIGAN · 開局換牌"]),
-      h("h2", {}, [`${state.player.name} vs. ${state.enemy.name}`]),
-      h("p", { class: "lobby-sub" }, ["點選想換掉的高費手牌（低費隨從與法術建議保留），選好後點擊開始對決！"]),
-      h("div", { class: "mulligan-row" }, state.player.hand.map((entry, idx) => renderHandCard(DUEL_CARDS[entry.cardId], {
-        index: idx,
-        playable: true,
-        mulliganSwap: mulliganSwaps.has(idx),
-        total: state.player.hand.length,
-      }))),
-      h("button", { type: "button", class: "btn-gold", "data-action": "confirm-mulligan" }, [
-        mulliganSwaps.size ? `更換 ${mulliganSwaps.size} 張並開戰 ⚔` : "保留起手並開戰 ⚔",
-      ]),
-    ]),
-  ]);
-}
-
-function renderOutcomeModal() {
-  const won = state.winner === "player";
-  return h("div", { class: "duel-overlay" }, [
-    h("div", { class: "overlay-box" }, [
-      h("p", { class: "eyebrow" }, [won ? "VICTORY · 奧林匹斯榮耀" : "DEFEAT · 捲土重來"]),
-      h("h2", {}, [won ? `🏆 ${state.player.name}獲勝！` : `💀 敗給了${state.enemy.name}`]),
-      h("p", { class: "lobby-sub" }, [won
-        ? `你在第 ${state.turn} 回合擊敗對手，展現了神域統帥的卡牌節奏！`
-        : `第 ${state.turn} 回合落敗。善用【守護】【聖盾】與第 4 回合【神化】奪回場面！`]),
-      h("div", { class: "btn-row", style: "justify-content:center;margin-top:20px;" }, [
-        h("button", { type: "button", class: "btn-gold", "data-action": "start-duel" }, ["再戰一局 ⚔"]),
-        h("button", { type: "button", class: "btn-ghost", "data-action": "back-lobby" }, ["更換領袖"]),
-      ]),
-    ]),
-  ]);
-}
-
-function paint() {
-  if (!root) return;
-  root.replaceChildren(state ? renderDuel() : renderLobby());
+  // Phase 2 & 3: Reveal full-screen Canvas celebration + MVP 3D Foil Card after shatter lands
+  victoryTimer = setTimeout(() => {
+    victoryOverlayVisible = true;
+    playSfx(winner === "player" ? "fanfare" : "boss-hit");
+    render();
+  }, 880);
 }
 
 function scheduleAiTurn() {
-  clearAiTimer();
-  if (!state || state.winner || state.phase !== "play" || state.active !== "enemy") return;
-  aiTimer = window.setTimeout(() => {
-    const step = stepDuelAi(state, "enemy");
-    if (step.action === "card") playSfx("card");
-    else if (step.action === "evolve") playSfx("break");
-    else if (step.action === "minion-attack" || step.action === "hero-attack") playSfx("slash");
-    else if (step.action === "hero-power") playSfx("heavy");
-    if (state.winner) playSfx("victory");
-    paint();
-    if (!step.done && !state.winner && state.active === "enemy") {
+  if (!state || state.winner || state.active !== "enemy") return;
+  if (aiTimer) clearTimeout(aiTimer);
+  aiTimer = setTimeout(() => {
+    aiTimer = null;
+    if (!state || state.winner || state.active !== "enemy") return;
+    const res = stepDuelAi(state, "enemy");
+    render();
+    flushEngineEvents();
+    if (!state.winner && state.active === "enemy" && !res.done) {
       scheduleAiTurn();
     }
-  }, 680);
+  }, 720);
 }
 
-function executeTarget(targetSpec) {
-  if (!pending) return;
-  let res = { ok: false };
-  if (pending.kind === "card") {
-    res = playDuelCard(state, "player", pending.index, targetSpec);
-    if (res.ok) playSfx("heavy");
-  } else if (pending.kind === "power") {
-    res = useDuelHeroPower(state, "player", targetSpec);
-    if (res.ok) playSfx("shield");
-  } else if (pending.kind === "minion") {
-    res = attackWithMinion(state, "player", pending.uid, targetSpec);
-    if (res.ok) playSfx("slash");
-  } else if (pending.kind === "hero-attack") {
-    res = attackWithHero(state, "player", targetSpec);
-    if (res.ok) playSfx("heavy");
-  }
-  if (!res.ok) {
-    notice = res.reason || "無效目標";
-  } else {
-    notice = "";
-    pending = null;
-    if (state.winner) playSfx("victory");
-  }
-  paint();
+// --- Handcrafted Card & Board Sub-components ---
+
+function renderHandCard(card, { index, playable, selected, mulliganSwap, isGhost = false }) {
+  const isCoin = card.type === "coin";
+  return h("div", {
+    class: `ink-card${playable ? " is-playable" : ""}${selected ? " is-selected" : ""}${mulliganSwap ? " is-swap" : ""}${card.taunt ? " is-taunt-card" : ""}${card.legendary ? " is-legendary" : ""}${isGhost ? " is-drag-ghost" : ""}`,
+    "data-hand-index": index,
+    "data-card-id": card.id,
+    "data-action": state?.phase === "mulligan" ? "toggle-mulligan" : "hand-card",
+    role: isGhost ? null : "button",
+    tabindex: isGhost ? null : (playable || state?.phase === "mulligan" ? "0" : "-1"),
+  }, [
+    // Cost Gem (Top-Left)
+    h("div", { class: "card-cost-badge" }, [
+      svgIcon("crystal", "cost-ico"),
+      h("span", {}, [String(card.cost)]),
+    ]),
+    // Taunt Corner Emblem if Taunt
+    card.taunt ? h("div", { class: "card-taunt-tag", title: "守護：敵方必須優先攻擊此隨從" }, [
+      svgIcon("shield", "tag-ico"),
+      h("span", {}, ["守護"]),
+    ]) : null,
+    // Hades Ink Art Frame
+    h("div", { class: "card-art-frame" }, [
+      h("img", { src: card.art, alt: card.name, draggable: "false" }),
+      h("div", { class: "card-art-vignette" }),
+    ]),
+    // Engraved Name Plaque
+    h("div", { class: "card-name-plate" }, [card.name]),
+    // One-Time On-Play Skill Box
+    h("div", { class: "card-skill-box" }, [
+      card.skillName ? h("span", { class: "skill-tag" }, [svgIcon("skill", "sk-ico"), card.skillName]) : null,
+      h("p", {}, [card.skillText]),
+    ]),
+    // Bold Attack & Health Crests (Pure Minion Stats)
+    !isCoin ? h("div", { class: "card-stat-row" }, [
+      h("div", { class: "crest is-atk", title: "力量（攻擊力）" }, [
+        svgIcon("sword", "crest-ico"),
+        h("span", {}, [String(card.atk)]),
+      ]),
+      h("div", { class: "crest is-hp", title: "血量（生命值）" }, [
+        svgIcon("heart", "crest-ico"),
+        h("span", {}, [String(card.hp)]),
+      ]),
+    ]) : h("div", { class: "card-coin-banner" }, ["一次性神力加成"]),
+    mulliganSwap ? h("div", { class: "swap-seal" }, ["更換此牌"]) : null,
+  ]);
 }
 
-document.addEventListener("click", (event) => {
-  const trigger = event.target.closest("[data-action]");
-  if (!trigger) {
-    if (pending) {
-      pending = null;
-      notice = "";
-      paint();
+function renderMinionToken(minion, sideKey, targets) {
+  const isMyTurn = state.active === "player" && state.phase === "play" && !state.winner;
+  const readyToAttack = sideKey === "player" && isMyTurn && !minion.summoningSick && !minion.attacked && minion.atk > 0;
+  const selected = pending?.kind === "minion-attack" && pending.uid === minion.uid;
+  const targetable = isTargetMatch(targets, sideKey, "minion", minion.uid);
+
+  return h("div", {
+    class: `minion-token${minion.taunt ? " has-taunt" : ""}${readyToAttack && !pending ? " is-ready" : ""}${selected ? " is-selected" : ""}${targetable ? " is-targetable" : ""}${minion.summoningSick ? " is-sick" : ""}${minion.legendary ? " is-legendary" : ""}`,
+    "data-minion-uid": minion.uid,
+    "data-side": sideKey,
+    "data-target-side": sideKey,
+    "data-target-type": "minion",
+    "data-target-uid": minion.uid,
+    role: "button",
+    tabindex: readyToAttack || targetable ? "0" : "-1",
+    title: `${minion.name}（力量 ${minion.atk} / 血量 ${minion.hp}）${minion.taunt ? " · 【守護】" : ""}${minion.skillText ? ` · ${minion.skillText}` : ""}`,
+  }, [
+    minion.taunt ? h("div", { class: "taunt-shield-rim" }, [
+      svgIcon("shield", "taunt-rim-ico"),
+    ]) : null,
+    h("div", { class: "token-art-wrap" }, [
+      h("img", { src: minion.art, alt: minion.name, draggable: "false" }),
+      h("div", { class: "token-ink-shade" }),
+      h("div", { class: "token-name" }, [minion.name]),
+    ]),
+    h("div", { class: `token-stat is-atk${minion.atk < minion.baseAtk ? " is-nerfed" : minion.atk > minion.baseAtk ? " is-buffed" : ""}` }, [
+      svgIcon("sword", "ts-ico"),
+      h("span", {}, [String(minion.atk)]),
+    ]),
+    h("div", { class: `token-stat is-hp${minion.hp < minion.maxHp ? " is-hurt" : minion.hp > (DUEL_CARDS[minion.cardId]?.hp || minion.maxHp) ? " is-buffed" : ""}` }, [
+      svgIcon("heart", "ts-ico"),
+      h("span", {}, [String(minion.hp)]),
+    ]),
+  ]);
+}
+
+function renderHeroMedallion(side, sideKey, targetable) {
+  const isShattered = Boolean(state.winner && state.winner !== "draw" && state.winner !== sideKey);
+  return h("div", {
+    class: `hero-medallion is-${sideKey}${targetable ? " is-targetable" : ""}${isShattered ? " is-shattered" : ""}`,
+    "data-hero-side": sideKey,
+    "data-target-side": sideKey,
+    "data-target-type": "hero",
+    role: targetable ? "button" : null,
+  }, [
+    h("div", { class: "hero-portrait-frame" }, [
+      h("img", { src: side.art, alt: side.name, draggable: "false" }),
+    ]),
+    h("div", { class: "hero-info-plate" }, [
+      h("strong", {}, [side.name]),
+      h("span", { class: "hero-deck-label" }, [side.deckTitle]),
+    ]),
+    h("div", { class: `hero-hp-crest${side.hp <= 10 ? " is-critical" : ""}` }, [
+      svgIcon("heart", "hp-ico"),
+      h("span", {}, [String(side.hp)]),
+    ]),
+  ]);
+}
+
+function renderManaTray(side) {
+  return h("div", { class: "mana-tray", title: `神力水晶 ${side.mana} / ${side.maxMana}` }, [
+    h("div", { class: "mana-readout" }, [
+      svgIcon("crystal", "mr-ico"),
+      h("strong", {}, [`${side.mana}/${side.maxMana}`]),
+    ]),
+    h("div", { class: "mana-sockets" }, Array.from({ length: MAX_MANA }, (_, i) => {
+      const unlocked = i < side.maxMana;
+      const full = i < side.mana;
+      return h("span", {
+        class: `mana-gem${full ? " is-full" : unlocked ? " is-spent" : " is-locked"}`,
+      }, [svgIcon("crystal", "gem-ico")]);
+    })),
+  ]);
+}
+
+function renderDeckStack(side, label) {
+  const count = side.deck.length;
+  const layers = Math.min(5, Math.ceil(count / 4));
+  return h("div", { class: "deck-stack", title: `${label}剩餘 ${count} 張` }, [
+    h("div", { class: "deck-pile", style: `--layers:${layers}` }, [
+      svgIcon("deck", "deck-ico"),
+      h("span", { class: "deck-count" }, [String(count)]),
+    ]),
+    h("small", {}, [label]),
+  ]);
+}
+
+function renderHistoryRail() {
+  const recent = state.history.slice(-6).reverse();
+  return h("aside", { class: "history-rail", "aria-label": "近期出牌紀錄" }, [
+    h("span", { class: "rail-title" }, ["戰紀"]),
+    ...recent.map((item) => {
+      const def = DUEL_CARDS[item.cardId];
+      return h("div", {
+        class: `history-tile is-${item.side}`,
+        title: `第 ${item.turn} 回合・${def?.name || ""}：${item.summary}`,
+      }, [
+        def ? h("img", { src: def.art, alt: def.name, draggable: "false" }) : null,
+      ]);
+    }),
+  ]);
+}
+
+// --- Screen 1: Hades Ink Leader Selection Lobby ---
+
+function renderLobby() {
+  const activeLeader = DUEL_LEADERS[selectedLeader];
+  return h("div", { class: "lobby-hall" }, [
+    h("div", { class: "lobby-bg" }),
+    h("div", { class: "lobby-scrim" }),
+    h("div", { class: "lobby-frame" }, [
+      h("header", { class: "lobby-header" }, [
+        h("div", { class: "brand-block" }, [
+          h("span", { class: "brand-kicker" }, ["KINBOARD DUEL · 16:9 TABLETOP"]),
+          h("h1", {}, ["神裔對決"]),
+        ]),
+        h("div", { class: "lobby-tools" }, [
+          h("button", { type: "button", class: "stone-btn", "data-action": "toggle-mute" }, [
+            svgIcon(isMuted() ? "soundOff" : "soundOn", "btn-ico"),
+            h("span", {}, [isMuted() ? "靜音" : "音效"]),
+          ]),
+          h("a", { class: "stone-btn", href: "./index.html" }, [
+            svgIcon("exit", "btn-ico"),
+            h("span", {}, ["返回棋盤"]),
+          ]),
+        ]),
+      ]),
+
+      h("section", { class: "leader-showcase" }, DUEL_LEADER_LIST.map((leader) => {
+        const isSel = leader.id === selectedLeader;
+        return h("button", {
+          type: "button",
+          class: `leader-banner${isSel ? " is-selected" : ""}`,
+          style: `--accent:${leader.accent}`,
+          "data-action": "pick-leader",
+          "data-leader": leader.id,
+        }, [
+          h("div", { class: "banner-art" }, [
+            h("img", { src: leader.art, alt: leader.name, draggable: "false" }),
+            h("div", { class: "banner-fade" }),
+          ]),
+          h("div", { class: "banner-copy" }, [
+            h("span", { class: "banner-faction" }, [leader.factionName]),
+            h("h2", {}, [leader.name]),
+            h("strong", { class: "banner-deck" }, [`預設牌組：${leader.deckTitle}`]),
+            h("p", {}, [leader.blurb]),
+          ]),
+          isSel ? h("span", { class: "selected-seal" }, ["已選領袖"]) : null,
+        ]);
+      })),
+
+      h("footer", { class: "lobby-footer" }, [
+        h("div", { class: "rule-strip" }, [
+          h("span", {}, [svgIcon("sword", "rs-ico"), "拖曳卡牌入場・純力量血量對撞"]),
+          h("span", {}, [svgIcon("skill", "rs-ico"), "每張隨從附帶一次性入場特技"]),
+          h("span", {}, [svgIcon("shield", "rs-ico"), "守護盾衛優先承傷"]),
+        ]),
+        h("button", { type: "button", class: "cta-seal", "data-action": "start-duel" }, [
+          svgIcon("laurel", "cta-ico"),
+          h("span", {}, [`以「${activeLeader.name}」進入神殿開戰`]),
+        ]),
+      ]),
+    ]),
+  ]);
+}
+
+// --- Screen 2: 16:9 Landscape Carved Tabletop Duel ---
+
+function renderMulliganOverlay() {
+  const count = state.mulliganMarks.length;
+  return h("div", { class: "mulligan-curtain" }, [
+    h("div", { class: "mulligan-plaque" }, [
+      h("span", { class: "brand-kicker" }, ["OPENING HAND · 開局換牌"]),
+      h("h2", {}, ["檢視你的神殿起手"]),
+      h("p", {}, ["點選想替換的高費隨從，確認後立即開戰（拖曳手牌至對戰區上場）。"]),
+      h("div", { class: "mulligan-cards" }, state.player.hand.map((entry, idx) => {
+        const card = DUEL_CARDS[entry.cardId];
+        return renderHandCard(card, {
+          index: idx,
+          playable: true,
+          selected: false,
+          mulliganSwap: state.mulliganMarks.includes(idx),
+        });
+      })),
+      h("button", { type: "button", class: "cta-seal", "data-action": "confirm-mulligan" }, [
+        svgIcon("sword", "cta-ico"),
+        h("span", {}, [count ? `更換 ${count} 張並開戰` : "保留起手並開戰"]),
+      ]),
+    ]),
+  ]);
+}
+
+function renderWinnerShowcase() {
+  const winKey = state.winner === "enemy" ? "enemy" : "player";
+  const winSide = state[winKey];
+  const isPlayerWin = state.winner === "player";
+  const isDraw = state.winner === "draw";
+  const mvp = getMatchMvp(state);
+  const myStats = state.player.stats;
+
+  return h("div", { class: `victory-curtain is-${isPlayerWin ? "win" : isDraw ? "draw" : "loss"}` }, [
+    h("canvas", { class: "victory-canvas" }),
+    h("div", { class: "victory-stage" }, [
+      // Left: Winning Leader Grand Ascendance
+      h("div", { class: "victory-hero-col" }, [
+        h("div", { class: "victory-portrait-wrap", style: `--accent:${winSide.accent}` }, [
+          h("img", { src: winSide.art, alt: winSide.name, draggable: "false" }),
+          h("div", { class: "victory-portrait-rim" }),
+        ]),
+        h("div", { class: "victory-banner" }, [
+          h("div", { class: "victory-crest-row" }, [
+            svgIcon("laurel", "vc-ico"),
+            h("span", { class: "victory-kicker" }, [isPlayerWin ? "VICTORY" : isDraw ? "DRAW" : "DEFEAT"]),
+            svgIcon("laurel", "vc-ico"),
+          ]),
+          h("h2", {}, [isPlayerWin ? `${state.player.name}・神域制霸` : isDraw ? "雙神同隕・平手" : `${state.enemy.name}・冥府稱雄`]),
+          h("p", {}, [isPlayerWin ? "敵方神殿已然碎裂，你的戰術改寫了神話！" : "重整陣勢，再次向神殿發起挑戰！"]),
+        ]),
+      ]),
+
+      // Right: Interactive 3D Foil MVP Card + Match Stats + Controls
+      h("div", { class: "victory-mvp-col" }, [
+        h("div", { class: "mvp-header" }, [
+          svgIcon("skill", "mvp-ico"),
+          h("span", {}, ["本場功臣 · MVP"]),
+        ]),
+        h("div", { class: "mvp-foil-wrap" }, [
+          h("div", { class: "mvp-foil-card", "data-foil-card": "true" }, [
+            h("div", { class: "mvp-foil-glare" }),
+            h("div", { class: "mvp-art" }, [
+              h("img", { src: mvp.card.art, alt: mvp.card.name, draggable: "false" }),
+            ]),
+            h("div", { class: "mvp-meta" }, [
+              h("strong", {}, [mvp.card.name]),
+              h("span", { class: "mvp-reason" }, [mvp.reason]),
+              h("div", { class: "mvp-stats-mini" }, [
+                h("span", {}, [svgIcon("sword", "ms-ico"), String(mvp.card.atk ?? 0)]),
+                h("span", {}, [svgIcon("heart", "ms-ico"), String(mvp.card.hp ?? 0)]),
+              ]),
+            ]),
+          ]),
+        ]),
+        h("div", { class: "match-stats-bar" }, [
+          h("div", { class: "stat-cell" }, [h("strong", {}, [String(state.turn)]), h("span", {}, ["經歷回合"])]),
+          h("div", { class: "stat-cell" }, [h("strong", {}, [String(myStats.damageDealt)]), h("span", {}, ["造成總傷"])]),
+          h("div", { class: "stat-cell" }, [h("strong", {}, [String(myStats.skillsTriggered)]), h("span", {}, ["入場特技"])]),
+        ]),
+        h("div", { class: "victory-actions" }, [
+          h("button", { type: "button", class: "cta-seal", "data-action": "rematch" }, [
+            svgIcon("sword", "cta-ico"),
+            h("span", {}, ["再戰一局"]),
+          ]),
+          h("button", { type: "button", class: "stone-btn", "data-action": "back-lobby" }, [
+            svgIcon("exit", "btn-ico"),
+            h("span", {}, ["更換領袖"]),
+          ]),
+        ]),
+      ]),
+    ]),
+  ]);
+}
+
+function renderPortraitNotice() {
+  if (portraitDismissed) return null;
+  return h("div", { class: "portrait-guard" }, [
+    h("div", { class: "portrait-box" }, [
+      svgIcon("rotate", "rotate-ico"),
+      h("h2", {}, ["請橫轉裝置開戰"]),
+      h("p", {}, ["《神裔對決》採 16:9 橫向神殿戰場設計，橫持手機可獲得最佳拖曳手感與卡牌視野。"]),
+      h("button", { type: "button", class: "stone-btn", "data-action": "dismiss-portrait" }, [
+        h("span", {}, ["仍以直向精簡模式遊玩"]),
+      ]),
+    ]),
+  ]);
+}
+
+function renderDuelTable() {
+  const { player, enemy } = state;
+  const targets = activeTargets();
+  const isMyTurn = state.active === "player" && state.phase === "play" && !state.winner;
+  const enemyHeroTarget = isTargetMatch(targets, "enemy", "hero");
+  const endTurnHighlight = isMyTurn && !hasAnyPlayableAction(state, "player");
+
+  const statusPrompt = toastText
+    || (pending?.kind === "card-target" ? `點選目標施放「${DUEL_CARDS[pending.cardId]?.skillName || DUEL_CARDS[pending.cardId]?.name}」（右鍵或點空白取消）`
+      : pending?.kind === "minion-attack" ? "點選敵方目標發動撞擊（有【守護】必須先擊破）"
+      : state.active === "enemy" ? `${enemy.name} 正在調遣冥府大軍…`
+      : "");
+
+  return h("div", { class: "tabletop-viewport" }, [
+    h("div", { class: "tabletop-frame" }, [
+      // Carved Hades Greek temple board background
+      h("div", { class: "board-surface" }),
+
+      // Left Rail: Compact Visual History
+      renderHistoryRail(),
+
+      // Center Arena Column: Enemy Top + Dual Minion Lanes + Player Console
+      h("div", { class: "arena-column" }, [
+        // Top Bar: Enemy Hand Backs + Enemy Hero Medallion + Enemy Mana + Utility Seals
+        h("header", { class: "enemy-bar" }, [
+          h("div", { class: "enemy-hand-cluster", title: `敵方手牌 ${enemy.hand.length} 張` }, [
+            h("div", { class: "card-backs" }, Array.from({ length: Math.min(6, enemy.hand.length) }, () => h("span", { class: "card-back-mini" }))),
+            h("span", { class: "enemy-stat-pill" }, [
+              svgIcon("crystal", "es-ico"),
+              `${enemy.mana}/${enemy.maxMana}`,
+            ]),
+          ]),
+          renderHeroMedallion(enemy, "enemy", enemyHeroTarget),
+          h("div", { class: "top-utility" }, [
+            h("span", { class: "turn-badge" }, [`第 ${Math.max(1, state.turn)} 回合`]),
+            h("button", { type: "button", class: "icon-seal", "data-action": "toggle-mute", title: isMuted() ? "開啟音效" : "靜音" }, [
+              svgIcon(isMuted() ? "soundOff" : "soundOn", "is-ico"),
+            ]),
+            h("button", { type: "button", class: "icon-seal", "data-action": "back-lobby", title: "更換領袖" }, [
+              svgIcon("exit", "is-ico"),
+            ]),
+          ]),
+        ]),
+
+        // Middle Dual Battlefield Lanes
+        h("main", { class: "arena-stage" }, [
+          // Enemy Minion Row
+          h("section", { class: "minion-lane is-enemy-lane" }, enemy.board.length
+            ? enemy.board.map((m) => renderMinionToken(m, "enemy", targets))
+            : [h("span", { class: "lane-watermark" }, [`${enemy.name} 陣線`])]),
+
+          // Center Status Callout (sits cleanly on the bronze dividing line only when needed)
+          h("div", { class: `battle-callout${statusPrompt ? " is-visible" : ""}` }, [statusPrompt || ""]),
+
+          // Player Minion Row (Active Drag Drop Zone)
+          h("section", { class: "minion-lane is-player-lane", "data-drop-lane": "player" }, player.board.length
+            ? player.board.map((m) => renderMinionToken(m, "player", targets))
+            : [h("span", { class: "lane-watermark" }, ["拖曳下方卡牌至此處上場"])]),
+        ]),
+
+        // Bottom Console: Player Hero Medallion + Fanned Hand + Mana Crystal Tray
+        h("footer", { class: "player-console" }, [
+          renderHeroMedallion(player, "player", false),
+
+          h("div", { class: "hand-tray" }, player.hand.map((entry, idx) => {
+            const card = DUEL_CARDS[entry.cardId];
+            if (!card) return null;
+            const canPlay = isMyTurn && player.mana >= card.cost && (card.type !== "minion" || player.board.length < MAX_BOARD);
+            const selected = pending?.kind === "card-target" && pending.index === idx;
+            return renderHandCard(card, {
+              index: idx,
+              playable: canPlay,
+              selected,
+              mulliganSwap: false,
+            });
+          })),
+
+          renderManaTray(player),
+        ]),
+      ]),
+
+      // Right Rail: Enemy Deck + Physical End Turn Medallion + Player Deck
+      h("aside", { class: "right-rail" }, [
+        renderDeckStack(enemy, "敵方牌庫"),
+        h("button", {
+          type: "button",
+          class: `end-turn-medallion${endTurnHighlight ? " is-ready-end" : ""}${!isMyTurn ? " is-enemy-turn" : ""}`,
+          "data-action": "end-turn",
+          disabled: !isMyTurn ? "disabled" : null,
+        }, [
+          h("span", { class: "et-main" }, [isMyTurn ? "結束回合" : "敵方回合"]),
+          h("span", { class: "et-sub" }, [isMyTurn ? (endTurnHighlight ? "已無可動" : "END TURN") : "WAIT"]),
+        ]),
+        renderDeckStack(player, "我方牌庫"),
+      ]),
+    ]),
+
+    state.phase === "mulligan" ? renderMulliganOverlay() : null,
+    state.winner && victoryOverlayVisible ? renderWinnerShowcase() : null,
+    renderPortraitNotice(),
+  ]);
+}
+
+function render() {
+  ensurePersistentShell();
+  if (stopVictoryCanvas) {
+    stopVictoryCanvas();
+    stopVictoryCanvas = null;
+  }
+  stageHost.innerHTML = "";
+  stageHost.appendChild(screen === "lobby" ? renderLobby() : renderDuelTable());
+
+  // Wire victory Canvas & MVP 3D foil tilt if Victory Showcase is visible
+  if (screen === "duel" && state?.winner && victoryOverlayVisible) {
+    const canvas = stageHost.querySelector(".victory-canvas");
+    const winSide = state[state.winner === "enemy" ? "enemy" : "player"];
+    if (canvas) {
+      stopVictoryCanvas = startVictoryCanvas(canvas, winSide.theme, state.winner === "player");
     }
-    return;
+    const foil = stageHost.querySelector('[data-foil-card="true"]');
+    if (foil) attachFoilTilt(foil);
   }
-  if (trigger.disabled) return;
-  const action = trigger.dataset.action;
+}
 
-  if (action === "pick-leader") {
-    pickedLeaderId = trigger.dataset.leader;
-    playSfx("card");
-    paint();
+// --- Live Curved SVG Targeting Arrow ---
+
+function drawAimArrow(x0, y0, x1, y1, color = "#e5b84b") {
+  if (!aimSvg) return;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 16) {
+    aimSvg.innerHTML = "";
     return;
   }
-  if (action === "start-duel") {
-    clearAiTimer();
+  // Dramatic upward arc like Hearthstone targeting arrow
+  const mx = (x0 + x1) / 2;
+  const my = Math.min(y0, y1) - Math.min(90, dist * 0.24);
+  const angle = Math.atan2(y1 - my, x1 - mx) * (180 / Math.PI);
+
+  aimSvg.innerHTML = `
+    <path d="M ${x0} ${y0} Q ${mx} ${my} ${x1} ${y1}" fill="none" stroke="#09080c" stroke-width="13" stroke-linecap="round" opacity="0.82"/>
+    <path d="M ${x0} ${y0} Q ${mx} ${my} ${x1} ${y1}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-dasharray="14 9"/>
+    <g transform="translate(${x1}, ${y1}) rotate(${angle})">
+      <polygon points="14,0 -12,-11 -6,0 -12,11" fill="${color}" stroke="#09080c" stroke-width="2.5" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(${x1}, ${y1})">
+      <circle r="22" fill="none" stroke="${color}" stroke-width="2.5" stroke-dasharray="7 5" opacity="0.9"/>
+      <circle r="5" fill="${color}" stroke="#09080c" stroke-width="1.5"/>
+    </g>
+  `;
+}
+
+function clearDragVisuals() {
+  drag = null;
+  if (dragLayer) dragLayer.innerHTML = "";
+  if (aimSvg) aimSvg.innerHTML = "";
+  stageHost?.querySelectorAll(".is-dragging-source").forEach((el) => el.classList.remove("is-dragging-source"));
+  const lane = stageHost?.querySelector('[data-drop-lane="player"]');
+  if (lane) {
+    lane.classList.remove("is-drop-active");
+    lane.querySelector(".drop-slot-marker")?.remove();
+  }
+}
+
+function computeInsertIndex(laneEl, clientX) {
+  const tokens = Array.from(laneEl.querySelectorAll(".minion-token"));
+  if (!tokens.length) return 0;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const r = tokens[i].getBoundingClientRect();
+    if (clientX < r.left + r.width / 2) return i;
+  }
+  return tokens.length;
+}
+
+function findTargetUnderPointer(clientX, clientY, validList) {
+  const els = document.elementsFromPoint(clientX, clientY);
+  for (const el of els) {
+    const targetEl = el.closest?.("[data-target-side]");
+    if (!targetEl) continue;
+    const side = targetEl.getAttribute("data-target-side");
+    const type = targetEl.getAttribute("data-target-type");
+    const uid = targetEl.getAttribute("data-target-uid") || null;
+    if (isTargetMatch(validList, side, type, uid)) {
+      return { side, type, uid };
+    }
+  }
+  return null;
+}
+
+function isOverBattlefield(clientX, clientY) {
+  const arena = stageHost?.querySelector(".arena-stage");
+  if (!arena) return false;
+  const r = arena.getBoundingClientRect();
+  return clientX >= r.left - 24 && clientX <= r.right + 24 && clientY >= r.top - 24 && clientY <= r.bottom + 36;
+}
+
+// --- Pointer Events: True Hearthstone Drag-and-Drop + Click Fallback ---
+
+root.addEventListener("pointerdown", (ev) => {
+  if (ev.button === 2) {
     pending = null;
-    notice = "";
-    mulliganSwaps = new Set();
-    state = createDuel({
-      playerHeroId: pickedLeaderId,
-      enemyHeroId: defaultOpponentFor(pickedLeaderId),
-    });
-    playSfx("victory");
-    paint();
+    clearDragVisuals();
+    render();
     return;
   }
-  if (action === "back-lobby") {
-    clearAiTimer();
-    state = null;
-    pending = null;
-    notice = "";
-    paint();
-    return;
-  }
-  if (action === "toggle-mute") {
-    toggleMute();
-    paint();
-    return;
-  }
-  if (action === "toggle-mulligan") {
-    const idx = Number(trigger.dataset.index);
-    if (mulliganSwaps.has(idx)) mulliganSwaps.delete(idx);
-    else mulliganSwaps.add(idx);
-    playSfx("card");
-    paint();
-    return;
-  }
-  if (action === "confirm-mulligan") {
-    finishMulligan(state, [...mulliganSwaps]);
-    mulliganSwaps.clear();
-    playSfx("shield");
-    paint();
-    return;
-  }
+  if (screen !== "duel" || !state || state.phase !== "play" || state.active !== "player" || state.winner) return;
 
-  if (!state || state.phase !== "play" || state.active !== "player" || state.winner) return;
-
-  if (action === "select-card") {
-    const idx = Number(trigger.dataset.index);
-    const entry = state.player.hand[idx];
-    const card = entry ? DUEL_CARDS[entry.cardId] : null;
-    if (!card) return;
-    if (pending?.kind === "card" && pending.index === idx) {
+  // 1. Start dragging a playable Hand Card
+  const cardEl = ev.target.closest(".ink-card.is-playable");
+  if (cardEl && !cardEl.closest(".mulligan-curtain")) {
+    const index = Number(cardEl.getAttribute("data-hand-index"));
+    const cardId = cardEl.getAttribute("data-card-id");
+    if (!Number.isNaN(index) && cardId) {
       pending = null;
-      notice = "";
-      paint();
+      drag = {
+        kind: "card",
+        index,
+        cardId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        lastX: ev.clientX,
+        moved: false,
+        sourceEl: cardEl,
+        ghostEl: null,
+        insertIndex: state.player.board.length,
+      };
       return;
     }
-    const rule = cardNeedsTarget(state, "player", card.id);
-    if (rule) {
-      pending = { kind: "card", index: idx, cardId: card.id, rule };
-      notice = "";
-      playSfx("card");
-      paint();
+  }
+
+  // 2. Start dragging a ready Friendly Minion to attack
+  const minionEl = ev.target.closest('.minion-token.is-ready[data-side="player"]');
+  if (minionEl && !pending) {
+    const uid = minionEl.getAttribute("data-minion-uid");
+    const r = minionEl.getBoundingClientRect();
+    drag = {
+      kind: "attack",
+      uid,
+      originX: r.left + r.width / 2,
+      originY: r.top + r.height / 2,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      moved: false,
+      sourceEl: minionEl,
+    };
+  }
+});
+
+window.addEventListener("pointermove", (ev) => {
+  // Live aiming arrow when in click-based pending target mode
+  if (pending && !drag && screen === "duel" && state?.phase === "play") {
+    let ox = window.innerWidth * 0.5;
+    let oy = window.innerHeight * 0.68;
+    if (pending.kind === "minion-attack") {
+      const pt = getElementCenter(`[data-minion-uid="${pending.uid}"]`);
+      if (pt) { ox = pt.x; oy = pt.y; }
+    } else if (pending.kind === "card-target") {
+      const pt = getElementCenter(`[data-hand-index="${pending.index}"]`);
+      if (pt) { ox = pt.x; oy = pt.y; }
+    }
+    drawAimArrow(ox, oy, ev.clientX, ev.clientY, pending.kind === "minion-attack" ? "#ff525e" : "#f0c858");
+    return;
+  }
+
+  if (!drag) return;
+  const dist = Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY);
+  if (!drag.moved && dist < 8) return;
+
+  if (!drag.moved) {
+    drag.moved = true;
+    playSfx("card");
+    if (drag.kind === "card") {
+      drag.sourceEl?.classList.add("is-dragging-source");
+      const def = DUEL_CARDS[drag.cardId];
+      drag.ghostEl = renderHandCard(def, { index: drag.index, playable: true, selected: true, mulliganSwap: false, isGhost: true });
+      dragLayer.innerHTML = "";
+      dragLayer.appendChild(drag.ghostEl);
+      // Highlight valid targets if targeted card
+      const valid = activeTargets();
+      stageHost?.querySelectorAll("[data-target-side]").forEach((el) => {
+        const match = isTargetMatch(valid, el.getAttribute("data-target-side"), el.getAttribute("data-target-type"), el.getAttribute("data-target-uid") || null);
+        el.classList.toggle("is-targetable", match);
+      });
+    } else if (drag.kind === "attack") {
+      drag.sourceEl?.classList.add("is-selected");
+      const valid = validAttackTargets(state, "player");
+      stageHost?.querySelectorAll("[data-target-side]").forEach((el) => {
+        const match = isTargetMatch(valid, el.getAttribute("data-target-side"), el.getAttribute("data-target-type"), el.getAttribute("data-target-uid") || null);
+        el.classList.toggle("is-targetable", match);
+      });
+    }
+  }
+
+  if (drag.kind === "card" && drag.ghostEl) {
+    const vx = ev.clientX - drag.lastX;
+    drag.lastX = ev.clientX;
+    const tilt = Math.max(-18, Math.min(18, vx * 0.75));
+    drag.ghostEl.style.left = `${ev.clientX}px`;
+    drag.ghostEl.style.top = `${ev.clientY}px`;
+    drag.ghostEl.style.transform = `translate(-50%, -55%) rotate(${tilt.toFixed(1)}deg) scale(1.08)`;
+
+    const lane = stageHost?.querySelector('[data-drop-lane="player"]');
+    const overBoard = isOverBattlefield(ev.clientX, ev.clientY);
+    if (lane) {
+      lane.classList.toggle("is-drop-active", overBoard);
+      if (overBoard) {
+        drag.insertIndex = computeInsertIndex(lane, ev.clientX);
+      }
+    }
+    const need = cardNeedsTarget(state, "player", drag.cardId);
+    if (need && overBoard) {
+      const laneR = lane?.getBoundingClientRect();
+      const oy = laneR ? laneR.top + laneR.height / 2 : window.innerHeight * 0.6;
+      drawAimArrow(ev.clientX, oy, ev.clientX, ev.clientY - 24, "#f0c858");
     } else {
-      const res = playDuelCard(state, "player", idx);
+      aimSvg.innerHTML = "";
+    }
+  } else if (drag.kind === "attack") {
+    drawAimArrow(drag.originX, drag.originY, ev.clientX, ev.clientY, "#ff4d5a");
+  }
+});
+
+window.addEventListener("pointerup", (ev) => {
+  if (!drag) return;
+  const session = drag;
+  if (!session.moved) {
+    // Let normal click handler manage quick taps/clicks
+    drag = null;
+    return;
+  }
+
+  ev.preventDefault();
+  if (session.kind === "card") {
+    const def = DUEL_CARDS[session.cardId];
+    const need = cardNeedsTarget(state, "player", session.cardId);
+    const valid = need ? validTargetList(state, "player", need) : [];
+    const directTarget = need ? findTargetUnderPointer(ev.clientX, ev.clientY, valid) : null;
+    const overBoard = isOverBattlefield(ev.clientX, ev.clientY);
+
+    clearDragVisuals();
+
+    if (need && directTarget) {
+      const res = playCard(state, "player", session.index, directTarget, session.insertIndex);
       if (res.ok) {
-        playSfx(card.type === "spell" ? "heavy" : "card");
-        pending = null;
-        notice = "";
-        if (state.winner) playSfx("victory");
-      } else {
-        notice = res.reason;
+        render();
+        flushEngineEvents();
       }
-      paint();
-    }
-    return;
-  }
-
-  if (action === "hero-power") {
-    const p = state.player;
-    if (pending?.kind === "power") {
-      pending = null;
-      notice = "";
-      paint();
-      return;
-    }
-    if (p.leaderId === "athena" && p.board.length === 0) {
-      const res = useDuelHeroPower(state, "player");
-      if (res.ok) playSfx("shield");
-      else notice = res.reason;
-      paint();
-      return;
-    }
-    pending = { kind: "power" };
-    notice = "";
-    playSfx("card");
-    paint();
-    return;
-  }
-
-  if (action === "arm-evolve") {
-    pending = pending?.kind === "evolve" ? null : { kind: "evolve" };
-    notice = "";
-    playSfx("card");
-    paint();
-    return;
-  }
-
-  if (action === "click-minion") {
-    const side = trigger.dataset.side;
-    const uid = trigger.dataset.uid;
-    if (pending?.kind === "evolve" && side === "player") {
-      const res = evolveMinion(state, "player", uid);
+    } else if (need && overBoard) {
+      // Dropped targeted unit onto board -> enter snappy target-selection arrow mode
+      pending = { kind: "card-target", index: session.index, cardId: session.cardId, insertIndex: session.insertIndex };
+      showToast(`請點選「${def.skillName || def.name}」的發光目標`);
+      render();
+    } else if (!need && overBoard) {
+      const res = playCard(state, "player", session.index, null, session.insertIndex);
       if (res.ok) {
-        playSfx("break");
-        pending = null;
-        notice = "";
+        render();
+        flushEngineEvents();
       } else {
-        notice = res.reason;
+        showToast("目前無法放置此牌");
+        render();
       }
-      paint();
-      return;
+    } else {
+      render();
     }
-    if (pending) {
-      const targets = activeValidTargets();
-      if (isTargetHighlighted(targets, side, "minion", uid)) {
-        executeTarget({ side, type: "minion", uid });
-        return;
-      }
-      pending = null;
-    }
-    if (side === "player") {
-      const m = state.player.board.find((item) => item.uid === uid);
-      if (m && !m.summoningSick && !m.attacked && m.atk > 0) {
-        pending = { kind: "minion", uid };
-        notice = "";
-        playSfx("card");
-      } else if (m?.summoningSick) {
-        notice = "剛上場的隨從需要下回合才能攻擊（或使用【神化】獲得突襲）。";
-      }
-      paint();
-    }
-    return;
-  }
+  } else if (session.kind === "attack") {
+    const valid = validAttackTargets(state, "player");
+    const target = findTargetUnderPointer(ev.clientX, ev.clientY, valid);
+    clearDragVisuals();
 
-  if (action === "click-hero") {
-    const side = trigger.dataset.side;
-    if (pending) {
-      const targets = activeValidTargets();
-      if (isTargetHighlighted(targets, side, "hero")) {
-        executeTarget({ side, type: "hero" });
-        return;
+    if (target) {
+      const res = attackWithMinion(state, "player", session.uid, target);
+      if (res.ok) {
+        render();
+        flushEngineEvents();
+      } else {
+        showToast("敵方有【守護】隨從，必須優先擊破！");
+        render();
       }
-      pending = null;
-    }
-    if (side === "player" && state.player.weapon && !state.player.heroAttacked) {
-      pending = { kind: "hero-attack" };
-      notice = "";
-      playSfx("card");
-    }
-    paint();
-    return;
-  }
-
-  if (action === "end-turn") {
-    pending = null;
-    notice = "";
-    const res = endDuelTurn(state);
-    if (res.ok) {
-      playSfx("card");
-      paint();
-      scheduleAiTurn();
+    } else {
+      render();
     }
   }
 });
 
-paint();
+// --- Click Interactions & Accessibility Fallback ---
+
+root.addEventListener("click", (ev) => {
+  const actionEl = ev.target.closest("[data-action]");
+  const action = actionEl?.getAttribute("data-action");
+
+  if (action === "toggle-mute") {
+    toggleMute();
+    render();
+    return;
+  }
+  if (action === "dismiss-portrait") {
+    portraitDismissed = true;
+    render();
+    return;
+  }
+  if (action === "pick-leader") {
+    selectedLeader = actionEl.getAttribute("data-leader");
+    playSfx("card");
+    render();
+    return;
+  }
+  if (action === "start-duel") {
+    startNewDuel(selectedLeader);
+    return;
+  }
+  if (action === "back-lobby") {
+    clearTimers();
+    pending = null;
+    clearDragVisuals();
+    screen = "lobby";
+    render();
+    return;
+  }
+  if (action === "rematch") {
+    startNewDuel(selectedLeader);
+    return;
+  }
+
+  if (screen !== "duel" || !state) return;
+
+  if (action === "toggle-mulligan") {
+    toggleMulliganMark(state, Number(actionEl.getAttribute("data-hand-index")));
+    playSfx("card");
+    render();
+    return;
+  }
+  if (action === "confirm-mulligan") {
+    confirmMulligan(state);
+    playSfx("slam");
+    render();
+    flushEngineEvents();
+    return;
+  }
+
+  if (state.phase !== "play" || state.active !== "player" || state.winner) return;
+
+  if (action === "end-turn") {
+    pending = null;
+    clearDragVisuals();
+    endTurn(state);
+    playSfx("card");
+    render();
+    flushEngineEvents();
+    scheduleAiTurn();
+    return;
+  }
+
+  // Click a valid target while pending card-target or minion-attack
+  const targetEl = ev.target.closest("[data-target-side]");
+  if (pending && targetEl) {
+    const target = {
+      side: targetEl.getAttribute("data-target-side"),
+      type: targetEl.getAttribute("data-target-type"),
+      uid: targetEl.getAttribute("data-target-uid") || null,
+    };
+    const valid = activeTargets();
+    if (isTargetMatch(valid, target.side, target.type, target.uid)) {
+      if (pending.kind === "card-target") {
+        const res = playCard(state, "player", pending.index, target, pending.insertIndex ?? null);
+        pending = null;
+        aimSvg.innerHTML = "";
+        if (res.ok) {
+          render();
+          flushEngineEvents();
+        }
+        return;
+      }
+      if (pending.kind === "minion-attack") {
+        const res = attackWithMinion(state, "player", pending.uid, target);
+        pending = null;
+        aimSvg.innerHTML = "";
+        if (res.ok) {
+          render();
+          flushEngineEvents();
+        }
+        return;
+      }
+    }
+  }
+
+  // Click fallback on playable Hand Card
+  if (action === "hand-card") {
+    const idx = Number(actionEl.getAttribute("data-hand-index"));
+    const cardId = actionEl.getAttribute("data-card-id");
+    const def = DUEL_CARDS[cardId];
+    if (!def) return;
+    if (state.player.mana < def.cost) {
+      showToast(`神力不足（需要 ${def.cost} 顆水晶）`);
+      return;
+    }
+    if (def.type === "minion" && state.player.board.length >= MAX_BOARD) {
+      showToast("我方戰場已滿（最多 5 隻隨從）");
+      return;
+    }
+    const need = cardNeedsTarget(state, "player", cardId);
+    if (need) {
+      pending = { kind: "card-target", index: idx, cardId, insertIndex: state.player.board.length };
+      playSfx("card");
+      render();
+      return;
+    }
+    pending = null;
+    const res = playCard(state, "player", idx);
+    if (res.ok) {
+      render();
+      flushEngineEvents();
+    }
+    return;
+  }
+
+  // Click fallback on ready Friendly Minion
+  const myMinion = ev.target.closest('.minion-token[data-side="player"]');
+  if (myMinion && !pending) {
+    const uid = myMinion.getAttribute("data-minion-uid");
+    const m = state.player.board.find((x) => x.uid === uid);
+    if (!m) return;
+    if (m.summoningSick) { showToast("剛上場的隨從須待下回合才能攻擊"); return; }
+    if (m.attacked) { showToast("此隨從本回合已攻擊過"); return; }
+    pending = { kind: "minion-attack", uid };
+    playSfx("card");
+    render();
+    return;
+  }
+
+  // Clicking empty area cancels pending selection
+  if (pending) {
+    pending = null;
+    aimSvg.innerHTML = "";
+    render();
+  }
+});
+
+window.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && (pending || drag)) {
+    pending = null;
+    clearDragVisuals();
+    render();
+  }
+});
+
+window.addEventListener("contextmenu", (ev) => {
+  if (pending || drag) {
+    ev.preventDefault();
+    pending = null;
+    clearDragVisuals();
+    render();
+  }
+});
+
+render();
