@@ -4,9 +4,10 @@
  */
 let ctx = null;
 let muted = false;
+let masterVolume = 0.85;
 
 function audioCtx() {
-  if (muted || typeof window === "undefined") return null;
+  if (muted || masterVolume <= 0 || typeof window === "undefined") return null;
   const Ctor = window.AudioContext || window.webkitAudioContext;
   if (!Ctor) return null;
   if (!ctx) ctx = new Ctor();
@@ -18,14 +19,30 @@ export function isMuted() {
   return muted;
 }
 
+export function setMuted(val) {
+  muted = Boolean(val);
+  return muted;
+}
+
 export function toggleMute() {
   muted = !muted;
   return muted;
 }
 
+export function getVolume() {
+  return masterVolume;
+}
+
+export function setVolume(val) {
+  const n = Number(val);
+  masterVolume = Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.85;
+  return masterVolume;
+}
+
 function tone(freq, duration, { type = "triangle", gain = 0.14, slide = null, delay = 0 } = {}) {
   const c = audioCtx();
   if (!c) return;
+  const peak = Math.max(0.0002, gain * masterVolume);
   const now = c.currentTime + delay;
   const osc = c.createOscillator();
   const vol = c.createGain();
@@ -33,7 +50,7 @@ function tone(freq, duration, { type = "triangle", gain = 0.14, slide = null, de
   osc.frequency.setValueAtTime(freq, now);
   if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slide), now + duration);
   vol.gain.setValueAtTime(0.0001, now);
-  vol.gain.linearRampToValueAtTime(gain, now + 0.015);
+  vol.gain.linearRampToValueAtTime(peak, now + 0.015);
   vol.gain.exponentialRampToValueAtTime(0.0001, now + duration);
   osc.connect(vol);
   vol.connect(c.destination);

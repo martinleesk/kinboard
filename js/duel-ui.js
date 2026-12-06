@@ -26,7 +26,7 @@ import {
   validTargetList,
 } from "./duel-engine.js";
 import { stepDuelAi } from "./duel-ai.js";
-import { isMuted, playSfx, toggleMute } from "./arena-audio.js";
+import { isMuted, playSfx, setMuted, setVolume, toggleMute } from "./arena-audio.js";
 import { svgIcon } from "./duel-icons.js";
 import {
   attachFoilTilt,
@@ -36,13 +36,50 @@ import {
   startVictoryCanvas,
   triggerShake,
 } from "./duel-fx.js";
+import {
+  PRESET_DECKS,
+  addCardToCustomDeck,
+  addFriendByUid,
+  clonePresetToCustom,
+  createCustomDeck,
+  createDefaultMeta,
+  deleteCustomDeck,
+  exportDeckCode,
+  getDeckById,
+  importDeckCode,
+  loadMeta,
+  recordDuelResult,
+  removeCardFromCustomDeck,
+  removeFriendByUid,
+  saveMeta,
+  validateDeck,
+} from "./duel-meta.js";
+import { renderMetaHub } from "./duel-hub.js";
 
 const root = document.getElementById("duel-app");
 const LONG_PRESS_MS = 300;
 const DRAG_THRESHOLD_PX = 8;
 
-let screen = "lobby"; // "lobby" | "duel"
-let selectedLeader = "athena";
+let meta = loadMeta();
+setMuted(meta.settings.muted);
+setVolume((meta.settings.sfxVolume ?? 85) / 100);
+
+let screen = "home"; // "home" | "decks" | "codex" | "profile" | "friends" | "settings" | "duel"
+let activePlayerDeckId = meta.selectedDeckId;
+let activeEnemyPresetId = meta.selectedEnemyPresetId;
+let activePlayerDeckName = getDeckById(meta, meta.selectedDeckId).name;
+let hubUi = {
+  quoteIndex: 0,
+  editingDeckId: meta.selectedDeckId,
+  deckFaction: "all",
+  deckCost: "all",
+  codexFilter: "all",
+  showImportBox: false,
+  confirmReset: false,
+};
+let metaBannerMsg = "";
+let metaBannerTimer = null;
+
 let state = null;
 let pending = null; // { kind: "card-target", index, cardId, insertIndex } | { kind: "minion-attack", uid }
 let drag = null;    // active pointer drag session
@@ -50,7 +87,7 @@ let aiTimer = null;
 let victoryTimer = null;
 let stopVictoryCanvas = null;
 let victoryOverlayVisible = false;
-let portraitDismissed = false;
+let portraitDismissed = !meta.settings.portraitPrompt;
 let toastText = "";
 let toastTimer = null;
 
@@ -66,6 +103,22 @@ let fxLayer = null;
 let dragLayer = null;
 let aimSvg = null;
 let inspectLayer = null;
+
+function showMetaToast(msg, ms = 2400) {
+  metaBannerMsg = msg;
+  if (metaBannerTimer) clearTimeout(metaBannerTimer);
+  render();
+  metaBannerTimer = setTimeout(() => {
+    metaBannerMsg = "";
+    if (screen !== "duel") render();
+  }, ms);
+}
+
+function copyTextSafe(text) {
+  if (navigator?.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).catch(() => {});
+  }
+}
 
 function clearTimers() {
   if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
@@ -251,12 +304,26 @@ function renderInspector() {
 
 // --- Duel Flow Management ---
 
-function startNewDuel(leaderId) {
+function startNewDuel(playerDeckId = null, enemyDeckId = null) {
   clearTimers();
   closeInspector();
-  selectedLeader = leaderId;
-  const enemyLeader = leaderId === "hades" ? "athena" : "hades";
-  state = createDuelState({ playerLeader: leaderId, enemyLeader, seed: Date.now() });
+  const pDeck = getDeckById(meta, playerDeckId || meta.selectedDeckId);
+  const eDeck = getDeckById(meta, enemyDeckId || meta.selectedEnemyPresetId);
+  const pCheck = validateDeck(pDeck.cards);
+  if (!pCheck.valid) {
+    showMetaToast(`「${pDeck.name}」尚未滿 20 張，請先補齊卡牌`);
+    return;
+  }
+  activePlayerDeckId = pDeck.id;
+  activeEnemyPresetId = eDeck.id;
+  activePlayerDeckName = pDeck.name;
+  state = createDuelState({
+    playerLeader: pDeck.leaderId,
+    enemyLeader: eDeck.leaderId,
+    playerDeck: pDeck.cards,
+    enemyDeck: eDeck.cards,
+    seed: Date.now(),
+  });
   pending = null;
   drag = null;
   victoryOverlayVisible = false;
@@ -360,15 +427,23 @@ function triggerVictorySequence(winner) {
   pending = null;
   clearDragVisuals();
 
+  // Persist match stats & MVP into Player Profile
+  recordDuelResult(meta, state, activePlayerDeckName);
+  saveMeta(meta);
+
   // Phase 1: Lethal Shatter & Heavy Shake on the board
   playSfx("shatter");
-  triggerShake(stageHost, "heavy");
+  if (meta.settings.fxEnabled) {
+    triggerShake(stageHost, "heavy");
+  }
   const defeatedSide = winner === "player" ? "enemy" : "player";
   const heroEl = stageHost?.querySelector(`[data-hero-side="${defeatedSide}"]`);
   if (heroEl) {
     heroEl.classList.add("is-shattered");
-    const r = heroEl.getBoundingClientRect();
-    spawnShatterShards(fxLayer, r.left + r.width / 2, r.top + r.height / 2, state[defeatedSide].accent);
+    if (meta.settings.fxEnabled) {
+      const r = heroEl.getBoundingClientRect();
+      spawnShatterShards(fxLayer, r.left + r.width / 2, r.top + r.height / 2, state[defeatedSide].accent);
+    }
   }
 
   // Phase 2 & 3: Reveal full-screen Canvas celebration + MVP 3D Foil Card
@@ -376,12 +451,13 @@ function triggerVictorySequence(winner) {
     victoryOverlayVisible = true;
     playSfx(winner === "player" ? "fanfare" : "boss-hit");
     render();
-  }, 880);
+  }, meta.settings.fxEnabled ? 880 : 320);
 }
 
 function scheduleAiTurn() {
   if (!state || state.winner || state.active !== "enemy") return;
   if (aiTimer) clearTimeout(aiTimer);
+  const delay = meta.settings.battleSpeed === "fast" ? 340 : 720;
   aiTimer = setTimeout(() => {
     aiTimer = null;
     if (!state || state.winner || state.active !== "enemy") return;
@@ -391,7 +467,7 @@ function scheduleAiTurn() {
     if (!state.winner && state.active === "enemy" && !res.done) {
       scheduleAiTurn();
     }
-  }, 720);
+  }, delay);
 }
 
 // --- Full-Bleed Textless Luxury Cards & Board Tokens ---
@@ -824,12 +900,22 @@ function render() {
     stopVictoryCanvas = null;
   }
   stageHost.innerHTML = "";
-  stageHost.appendChild(screen === "lobby" ? renderLobby() : renderDuelTable());
+  if (screen === "duel" && state) {
+    stageHost.appendChild(renderDuelTable());
+  } else {
+    stageHost.appendChild(renderMetaHub({
+      meta,
+      screen,
+      hubUi,
+      isMuted: isMuted(),
+      bannerMsg: metaBannerMsg,
+    }));
+  }
 
   if (screen === "duel" && state?.winner && victoryOverlayVisible) {
     const canvas = stageHost.querySelector(".victory-canvas");
     const winSide = state[state.winner === "enemy" ? "enemy" : "player"];
-    if (canvas) {
+    if (canvas && meta.settings.fxEnabled) {
       stopVictoryCanvas = startVictoryCanvas(canvas, winSide.theme, state.winner === "player");
     }
     const foil = stageHost.querySelector('[data-foil-card="true"]');
@@ -920,21 +1006,20 @@ root.addEventListener("pointerdown", (ev) => {
     return;
   }
 
-  if (screen !== "duel" || !state) return;
-
-  // Arm Long-Press (300ms) on ANY inspectable card, board minion, history tile, or Mulligan card
+  // Arm Long-Press (300ms) on ANY inspectable card across Duel, Deck Builder, Codex & Profile
   const inspectInfo = resolveInspectTarget(ev.target);
   if (inspectInfo) {
     cancelLongPress();
     longPressStart = { x: ev.clientX, y: ev.clientY };
     longPressTimer = setTimeout(() => {
       longPressTimer = null;
-      // Cancel any pending drag so releasing finger won't accidentally play or attack
       clearDragVisuals();
       suppressNextClick = true;
       openInspector(inspectInfo, "hold");
     }, LONG_PRESS_MS);
   }
+
+  if (screen !== "duel" || !state) return;
 
   if (state.phase !== "play" || state.active !== "player" || state.winner) return;
 
@@ -1151,7 +1236,8 @@ root.addEventListener("click", (ev) => {
     return;
   }
   if (action === "toggle-mute") {
-    toggleMute();
+    meta.settings.muted = toggleMute();
+    saveMeta(meta);
     render();
     return;
   }
@@ -1160,14 +1246,18 @@ root.addEventListener("click", (ev) => {
     render();
     return;
   }
-  if (action === "pick-leader") {
-    selectedLeader = actionEl.getAttribute("data-leader");
+  if (action === "nav-screen") {
+    const next = actionEl.getAttribute("data-screen") || "home";
+    clearTimers();
+    closeInspector();
+    pending = null;
+    clearDragVisuals();
+    hubUi.confirmReset = false;
+    hubUi.showImportBox = false;
+    if (next === "decks") hubUi.editingDeckId = meta.selectedDeckId;
+    screen = next;
     playSfx("card");
     render();
-    return;
-  }
-  if (action === "start-duel") {
-    startNewDuel(selectedLeader);
     return;
   }
   if (action === "back-lobby") {
@@ -1175,12 +1265,291 @@ root.addEventListener("click", (ev) => {
     closeInspector();
     pending = null;
     clearDragVisuals();
-    screen = "lobby";
+    screen = "home";
     render();
     return;
   }
+  if (action === "copy-uid") {
+    copyTextSafe(meta.profile.uid);
+    playSfx("card");
+    showMetaToast(`已複製玩家 UID：${meta.profile.uid}`);
+    return;
+  }
+  if (action === "cycle-quote") {
+    hubUi.quoteIndex += 1;
+    playSfx("card");
+    render();
+    return;
+  }
+  if (action === "set-showcase") {
+    meta.profile.showcaseLeader = actionEl.getAttribute("data-leader") || "athena";
+    hubUi.quoteIndex = 0;
+    saveMeta(meta);
+    playSfx("card");
+    render();
+    return;
+  }
+  if (action === "cycle-enemy-preset") {
+    const idx = PRESET_DECKS.findIndex((p) => p.id === meta.selectedEnemyPresetId);
+    const next = PRESET_DECKS[(idx + 1) % PRESET_DECKS.length];
+    meta.selectedEnemyPresetId = next.id;
+    saveMeta(meta);
+    playSfx("card");
+    render();
+    return;
+  }
+  if (action === "launch-duel") {
+    startNewDuel(meta.selectedDeckId, meta.selectedEnemyPresetId);
+    return;
+  }
   if (action === "rematch") {
-    startNewDuel(selectedLeader);
+    startNewDuel(activePlayerDeckId, activeEnemyPresetId);
+    return;
+  }
+
+  // --- Deck Builder Actions ---
+  if (action === "deck-filter-faction") {
+    hubUi.deckFaction = actionEl.getAttribute("data-faction") || "all";
+    render();
+    return;
+  }
+  if (action === "deck-filter-cost") {
+    hubUi.deckCost = actionEl.getAttribute("data-cost") || "all";
+    render();
+    return;
+  }
+  if (action === "select-edit-deck") {
+    hubUi.editingDeckId = actionEl.getAttribute("data-deck-id");
+    hubUi.showImportBox = false;
+    playSfx("card");
+    render();
+    return;
+  }
+  if (action === "new-custom-deck") {
+    const num = meta.customDecks.length + 1;
+    const created = createCustomDeck(meta, { name: `自訂牌組 ${num}`, leaderId: "athena", cards: [] });
+    hubUi.editingDeckId = created.id;
+    saveMeta(meta);
+    playSfx("card");
+    showMetaToast(`已建立空白自訂牌組「${created.name}」`);
+    return;
+  }
+  if (action === "clone-preset-deck") {
+    const srcId = actionEl.getAttribute("data-deck-id");
+    const cloned = clonePresetToCustom(meta, srcId);
+    hubUi.editingDeckId = cloned.id;
+    meta.selectedDeckId = cloned.id;
+    saveMeta(meta);
+    playSfx("skill");
+    showMetaToast(`已複製為自訂牌組「${cloned.name}」，可自由替換卡牌！`);
+    return;
+  }
+  if (action === "delete-custom-deck") {
+    const delId = actionEl.getAttribute("data-deck-id");
+    if (deleteCustomDeck(meta, delId)) {
+      hubUi.editingDeckId = meta.selectedDeckId;
+      saveMeta(meta);
+      playSfx("break");
+      showMetaToast("已刪除自訂牌組");
+    }
+    return;
+  }
+  if (action === "set-deck-leader") {
+    const deck = getDeckById(meta, hubUi.editingDeckId);
+    if (deck && !deck.preset) {
+      deck.leaderId = actionEl.getAttribute("data-leader") || "athena";
+      saveMeta(meta);
+      playSfx("card");
+      render();
+    }
+    return;
+  }
+  if (action === "deck-add-card") {
+    const deck = getDeckById(meta, hubUi.editingDeckId);
+    const cardId = actionEl.getAttribute("data-card-id");
+    if (deck.preset) {
+      showMetaToast("預設牌組為唯讀，請先點右側「複製為自訂」再調整！");
+      return;
+    }
+    const res = addCardToCustomDeck(deck, cardId);
+    if (res.ok) {
+      saveMeta(meta);
+      playSfx("card");
+      render();
+    } else if (res.reason === "max-copies") {
+      showMetaToast("同名卡牌最多放入 2 張");
+    } else if (res.reason === "deck-full") {
+      showMetaToast("牌組已達 20 張上限，請先從右側清單點擊移除卡牌");
+    }
+    return;
+  }
+  if (action === "deck-remove-card") {
+    const deck = getDeckById(meta, hubUi.editingDeckId);
+    const cardId = actionEl.getAttribute("data-card-id");
+    if (deck && !deck.preset && removeCardFromCustomDeck(deck, cardId).ok) {
+      saveMeta(meta);
+      playSfx("card");
+      render();
+    }
+    return;
+  }
+  if (action === "export-deck-code") {
+    const deck = getDeckById(meta, actionEl.getAttribute("data-deck-id"));
+    const code = exportDeckCode(deck);
+    copyTextSafe(code);
+    playSfx("skill");
+    showMetaToast(`已複製「${deck.name}」牌組代碼（${code.slice(0, 18)}…）`);
+    return;
+  }
+  if (action === "toggle-import-box") {
+    hubUi.showImportBox = !hubUi.showImportBox;
+    render();
+    return;
+  }
+  if (action === "submit-import-code") {
+    const input = root.querySelector('[data-input="import-code"]');
+    const res = importDeckCode(input?.value || "");
+    if (!res.ok) {
+      showMetaToast("牌組代碼格式無效或不足 20 張");
+      return;
+    }
+    const created = createCustomDeck(meta, res.deck);
+    hubUi.editingDeckId = created.id;
+    hubUi.showImportBox = false;
+    meta.selectedDeckId = created.id;
+    saveMeta(meta);
+    playSfx("skill");
+    showMetaToast(`已成功匯入「${created.name}」！`);
+    return;
+  }
+  if (action === "equip-and-duel") {
+    const deckId = actionEl.getAttribute("data-deck-id");
+    const deck = getDeckById(meta, deckId);
+    if (!validateDeck(deck.cards).valid) {
+      showMetaToast("牌組須滿 20 張才能出戰");
+      return;
+    }
+    meta.selectedDeckId = deck.id;
+    saveMeta(meta);
+    startNewDuel(deck.id, meta.selectedEnemyPresetId);
+    return;
+  }
+
+  // --- Codex Actions ---
+  if (action === "codex-filter") {
+    hubUi.codexFilter = actionEl.getAttribute("data-filter") || "all";
+    render();
+    return;
+  }
+  if (action === "open-codex-inspect") {
+    const info = getCardInspectInfo(actionEl.getAttribute("data-card-id"));
+    if (info) openInspector(info, "pinned");
+    return;
+  }
+
+  // --- Player Profile Actions ---
+  if (action === "save-nickname") {
+    const input = root.querySelector('[data-input="player-nickname"]');
+    const nextName = String(input?.value || "").trim().slice(0, 14);
+    if (!nextName) {
+      showMetaToast("暱稱不可為空白");
+      return;
+    }
+    meta.profile.nickname = nextName;
+    saveMeta(meta);
+    playSfx("card");
+    showMetaToast(`玩家暱稱已更新為「${nextName}」`);
+    return;
+  }
+  if (action === "set-avatar-leader") {
+    meta.profile.avatarLeader = actionEl.getAttribute("data-leader") || "athena";
+    saveMeta(meta);
+    playSfx("card");
+    render();
+    return;
+  }
+  if (action === "set-player-title") {
+    meta.profile.title = actionEl.getAttribute("data-title") || meta.profile.title;
+    saveMeta(meta);
+    playSfx("card");
+    render();
+    return;
+  }
+
+  // --- Friends Hall Actions ---
+  if (action === "add-friend") {
+    const uidEl = root.querySelector('[data-input="friend-uid"]');
+    const nameEl = root.querySelector('[data-input="friend-name"]');
+    const res = addFriendByUid(meta, uidEl?.value || "", nameEl?.value || "");
+    if (!res.ok) {
+      const msgs = {
+        "invalid-uid": "請輸入有效的玩家 UID（至少 4 碼）",
+        "self-uid": "無法將自己的 UID 加為好友",
+        duplicate: "此 UID 已在你的好友清單中",
+      };
+      showMetaToast(msgs[res.reason] || "無法新增好友");
+      return;
+    }
+    saveMeta(meta);
+    playSfx("skill");
+    showMetaToast(`已新增好友「${res.friend.nickname}」`);
+    return;
+  }
+  if (action === "remove-friend") {
+    const uid = actionEl.getAttribute("data-uid");
+    if (removeFriendByUid(meta, uid)) {
+      saveMeta(meta);
+      playSfx("card");
+      showMetaToast("已移除好友");
+    }
+    return;
+  }
+  if (action === "spar-friend") {
+    const enemyDeckId = actionEl.getAttribute("data-deck-id") || "preset-hades";
+    startNewDuel(meta.selectedDeckId, enemyDeckId);
+    return;
+  }
+
+  // --- System Settings Actions ---
+  if (action === "setting-mute") {
+    const val = actionEl.getAttribute("data-val") === "true";
+    meta.settings.muted = setMuted(val);
+    saveMeta(meta);
+    render();
+    return;
+  }
+  if (action === "test-sfx") {
+    playSfx("skill");
+    return;
+  }
+  if (action === "setting-speed") {
+    meta.settings.battleSpeed = actionEl.getAttribute("data-val") === "fast" ? "fast" : "normal";
+    saveMeta(meta);
+    playSfx("card");
+    render();
+    return;
+  }
+  if (action === "setting-fx") {
+    meta.settings.fxEnabled = actionEl.getAttribute("data-val") !== "false";
+    saveMeta(meta);
+    playSfx("card");
+    render();
+    return;
+  }
+  if (action === "reset-all-meta") {
+    if (!hubUi.confirmReset) {
+      hubUi.confirmReset = true;
+      render();
+      return;
+    }
+    meta = createDefaultMeta();
+    saveMeta(meta);
+    setMuted(meta.settings.muted);
+    setVolume(meta.settings.sfxVolume / 100);
+    hubUi.editingDeckId = meta.selectedDeckId;
+    hubUi.confirmReset = false;
+    playSfx("break");
+    showMetaToast("已清空並重置所有本機存檔");
     return;
   }
 
@@ -1299,9 +1668,29 @@ root.addEventListener("click", (ev) => {
   }
 });
 
-// Right-Click: Inspect any card/minion/history tile, OR cancel pending target
+// Live Inputs (Deck Name & Volume Slider)
+root.addEventListener("input", (ev) => {
+  const kind = ev.target?.getAttribute?.("data-input");
+  if (kind === "deck-name") {
+    const deck = getDeckById(meta, hubUi.editingDeckId);
+    if (deck && !deck.preset) {
+      deck.name = String(ev.target.value || "").slice(0, 18) || "自訂牌組";
+      saveMeta(meta);
+      const pill = root.querySelector(`[data-action="select-edit-deck"][data-deck-id="${deck.id}"] span`);
+      if (pill) pill.textContent = deck.name;
+    }
+  } else if (kind === "sfx-volume") {
+    const val = Math.max(0, Math.min(100, Number(ev.target.value) || 0));
+    meta.settings.sfxVolume = val;
+    setVolume(val / 100);
+    saveMeta(meta);
+    const lbl = root.querySelector(".vol-val");
+    if (lbl) lbl.textContent = `${val}%`;
+  }
+});
+
+// Right-Click: Inspect any card/minion/history tile across ALL screens, OR cancel pending target
 window.addEventListener("contextmenu", (ev) => {
-  if (screen !== "duel") return;
   const info = resolveInspectTarget(ev.target);
   if (info) {
     ev.preventDefault();

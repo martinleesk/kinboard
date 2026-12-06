@@ -1,6 +1,6 @@
 /**
  * Kinboard Duel — Handcrafted Crisp SVG Icon Emblems (Zero Emojis).
- * Styled to match bold Hades graphic-novel black ink + metallic bronze/gold linework.
+ * Covers combat crests + full Step 2 Meta-Game Shell navigation icons.
  */
 
 export function svgIcon(name, className = "ico") {
@@ -16,6 +16,16 @@ export function svgIcon(name, className = "ico") {
     soundOff: `<path d="M4 9.5H8L13 5V19L8 14.5H4V9.5Z" fill="currentColor"/><path d="M16 9L21 15M21 9L16 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
     rotate: `<rect x="7" y="3" width="10" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M18 15.5A7 7 0 0 1 6.5 19.2M6 8.5A7 7 0 0 1 17.5 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><polyline points="15.5,3 18,5 15.5,7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
     exit: `<path d="M14 5H6V19H14M10 12H20M16.5 8.5L20 12L16.5 15.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`,
+    home: `<path d="M3.5 11L12 4L20.5 11M6 9.5V19.5H18V9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+    book: `<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6C14.5 4.5 17.5 4.5 20 5.5V18.5C17.5 17.5 14.5 17.5 12 19C9.5 17.5 6.5 17.5 4 18.5V5.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><line x1="12" y1="6" x2="12" y2="19" stroke="currentColor" stroke-width="1.5"/>`,
+    user: `<circle cx="12" cy="8.2" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.8 19.6C5.6 15.8 8.4 14 12 14C15.6 14 18.4 15.8 19.2 19.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
+    friends: `<circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 19C4.2 15.8 6.4 14.2 9 14.2C11.6 14.2 13.8 15.8 14.5 19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15.8 14.5C18 14.7 19.8 16.2 20.5 19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+    settings: `<circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5V6M12 18V20.5M3.5 12H6M18 12H20.5M6 6L7.8 7.8M16.2 16.2L18 18M18 6L16.2 7.8M7.8 16.2L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
+    copy: `<rect x="8.5" y="8.5" width="11" height="11" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 15.5H4.5V4.5H15.5V5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`,
+    plus: `<path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
+    trash: `<path d="M5 7H19M9 7V4.5H15V7M7.5 7L8.3 19.5H15.7L16.5 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`,
+    check: `<polyline points="4.5,12.5 9.8,17.5 19.5,6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`,
+    code: `<polyline points="8,7 3.5,12 8,17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16,7 20.5,12 16,17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="13.5" y1="5.5" x2="10.5" y2="18.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
   };
 
   const span = document.createElement("span");
