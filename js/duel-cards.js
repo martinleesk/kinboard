@@ -408,3 +408,49 @@ export const DUEL_CARDS = {
     onPlay: { target: "none" },
   },
 };
+
+const FACTION_LABELS = {
+  olympus: "天界奧林匹斯",
+  underworld: "冥界幽府",
+  neutral: "神域中立",
+};
+
+/**
+ * Pure metadata builder for the Long-Press / Right-Click Card Inspector.
+ * Supports both catalog cards (hand / history / mulligan) and live board minions.
+ */
+export function getCardInspectInfo(cardId, liveMinion = null) {
+  const def = DUEL_CARDS[cardId];
+  if (!def) return null;
+  const isCoin = def.type === "coin";
+  const keywords = [];
+  if (liveMinion ? liveMinion.taunt : def.taunt) {
+    keywords.push({
+      id: "taunt",
+      label: "守護",
+      desc: "敵方隨從必須優先攻擊此單位，無法越過直擊領袖或其他隨從。",
+    });
+  }
+  return {
+    id: def.id,
+    name: def.name,
+    type: def.type,
+    faction: def.faction,
+    factionLabel: FACTION_LABELS[def.faction] || "神域",
+    rarityLabel: def.legendary ? "傳說神將" : def.token ? "召喚分身" : isCoin ? "神諭秘寶" : "神話隨從",
+    legendary: Boolean(def.legendary),
+    art: def.art,
+    cost: def.cost,
+    atk: isCoin ? null : (liveMinion ? liveMinion.atk : def.atk),
+    baseAtk: isCoin ? null : def.atk,
+    hp: isCoin ? null : (liveMinion ? liveMinion.hp : def.hp),
+    maxHp: isCoin ? null : (liveMinion ? liveMinion.maxHp : def.hp),
+    baseHp: isCoin ? null : def.hp,
+    skillName: def.skillName || (isCoin ? "神諭加速" : ""),
+    skillText: def.skillText || "",
+    hasSkill: Boolean(def.skillName || def.skillText),
+    keywords,
+    isLive: Boolean(liveMinion),
+  };
+}
+

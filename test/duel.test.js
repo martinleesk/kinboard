@@ -147,3 +147,23 @@ test("AI executes full turn cleanly and lethal blow records MVP card & victory e
   const evts = drainEvents(s);
   assert.ok(evts.some((e) => e.kind === "victory" && e.winner === "player"));
 });
+
+test("card inspector metadata exposes full On-Play skill, Taunt keyword, and live board stat changes", async () => {
+  const { getCardInspectInfo } = await import("../js/duel-cards.js");
+  const catalog = getCardInspectInfo("heracles-champion");
+  assert.equal(catalog.name, "獅皮戰士赫拉克勒斯");
+  assert.equal(catalog.skillName, "巨棒碎擊");
+  assert.match(catalog.skillText, /3 點傷害/);
+  assert.equal(catalog.keywords.length, 1);
+  assert.equal(catalog.keywords[0].label, "守護");
+  assert.equal(catalog.isLive, false);
+
+  const live = getCardInspectInfo("kronos-titan", { atk: 1, hp: 4, maxHp: 7, taunt: true });
+  assert.equal(live.isLive, true);
+  assert.equal(live.atk, 1);
+  assert.equal(live.baseAtk, 7);
+  assert.equal(live.hp, 4);
+  assert.equal(live.maxHp, 7);
+  assert.equal(live.legendary, true);
+});
+
