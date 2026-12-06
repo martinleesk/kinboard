@@ -2201,7 +2201,7 @@ body {
 }
 .codex-leaders-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 .codex-leader-card {
@@ -2308,7 +2308,7 @@ body {
 .rm-main small { display: block; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
 .rm-mvp-thumb { width: 42px; height: 42px; object-fit: cover; object-position: center 14%; border: 1px solid var(--gold); cursor: pointer; }
 
-/* --- 5. FRIENDS HALL PROTOTYPE --- */
+/* --- 5. FRIENDS HALL & REAL-TIME 1v1 ONLINE ROOMS --- */
 .proto-badge {
   padding: 4px 12px;
   border: 1px solid rgba(103, 214, 255, 0.42);
@@ -2316,11 +2316,44 @@ body {
   color: #a6e3ff;
   font-size: 0.74rem;
 }
+.proto-badge.is-online {
+  border-color: rgba(78, 214, 155, 0.65);
+  background: rgba(14, 48, 36, 0.82);
+  color: #9bf5ce;
+}
+.online-room-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(47, 198, 209, 0.48);
+  background: linear-gradient(90deg, rgba(12, 30, 44, 0.9), rgba(14, 19, 32, 0.88));
+}
+.ors-left strong {
+  display: block;
+  font-family: "Noto Serif TC", serif;
+  font-size: 0.96rem;
+  color: var(--gold-bright);
+}
+.ors-left span {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: #b7d8e8;
+}
+.ors-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .friends-top-strip {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 14px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 .my-uid-card,
 .add-friend-card {
@@ -2371,6 +2404,25 @@ body {
 .vol-row { display: flex; align-items: center; gap: 12px; }
 .lux-slider { flex: 1; accent-color: var(--gold); cursor: pointer; }
 .vol-val { min-width: 44px; text-align: right; color: var(--gold-bright); font-size: 0.88rem; }
+.lux-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgba(232, 207, 160, 0.32);
+  background: rgba(8, 12, 22, 0.9);
+  color: var(--pearl);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+  resize: vertical;
+  min-height: 64px;
+}
+.lux-textarea:focus {
+  outline: none;
+  border-color: var(--gold-bright);
+}
+.turn-badge.is-online-room {
+  border-color: rgba(78, 214, 155, 0.65);
+  color: #9bf5ce;
+}
 
 /* --- Meta-Shell Responsive (Mobile Landscape 844x390 & Narrow Portrait) --- */
 @media (max-height: 520px), (max-width: 980px) {
@@ -2397,6 +2449,7 @@ body {
   .codex-leaders-row { grid-template-columns: 1fr; }
   .profile-grid { grid-template-columns: 280px 1fr; gap: 12px; }
   .career-stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .online-room-strip { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
   .friends-top-strip { grid-template-columns: 1fr; }
   .settings-grid { grid-template-columns: 1fr; }
 }

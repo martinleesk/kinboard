@@ -260,6 +260,7 @@ function renderDeckBuilderView(meta, hubUi) {
           { id: "all", label: "全部神域" },
           { id: "olympus", label: "奧林匹斯" },
           { id: "underworld", label: "冥界幽府" },
+          { id: "ocean", label: "深海神域" },
         ].map((f) => h("button", {
           type: "button",
           class: `chip-btn${hubUi.deckFaction === f.id ? " is-active" : ""}`,
@@ -472,8 +473,9 @@ function renderCodexView(hubUi) {
       h("div", { class: "filter-group" }, [
         { id: "all", label: "全部收錄" },
         { id: "leaders", label: `神域領袖 (${DUEL_LEADER_LIST.length})` },
-        { id: "olympus", label: "天界奧林匹斯 (10)" },
+        { id: "olympus", label: "奧林匹斯 (10)" },
         { id: "underworld", label: "冥界幽府 (10)" },
+        { id: "ocean", label: "深海神域 (5)" },
       ].map((tab) => h("button", {
         type: "button",
         class: `chip-btn${filter === tab.id ? " is-active" : ""}`,
@@ -625,16 +627,61 @@ function renderProfileView(meta) {
   ]);
 }
 
-// --- 5. FRIENDS HALL PROTOTYPE (UID Copy, Add Friend, Mock Spar Duel) ---
+// --- 5. FRIENDS HALL & REAL-TIME 1v1 ONLINE ROOMS (Firebase Free Tier) ---
 
-function renderFriendsView(meta) {
+function renderFriendsView(meta, onlineStatus, hubUi) {
+  const isOnline = Boolean(onlineStatus?.connected);
   return h("div", { class: "friends-view" }, [
     h("div", { class: "view-head" }, [
       h("div", {}, [
-        h("span", { class: "brand-kicker" }, ["SOCIAL HALL · 好友大廳（本機原型）"]),
-        h("h2", {}, ["神域戰友與模擬切磋"]),
+        h("span", { class: "brand-kicker" }, ["SOCIAL & PVP HALL · 好友與即時 1v1 對戰"]),
+        h("h2", {}, ["神域戰友與線上開房"]),
       ]),
-      h("span", { class: "proto-badge" }, ["純靜態前端原型 · 未來接入 Firebase 即支援跨裝置即時連線"]),
+      h("span", { class: `proto-badge${isOnline ? " is-online" : ""}` }, [
+        isOnline
+          ? `Firebase 雲端已連線（${onlineStatus.projectId}）`
+          : "單機模式 · 於「系統設定」貼入 Firebase Web Config 即啟用跨裝置連線",
+      ]),
+    ]),
+
+    // Live 1v1 Online Room Strip
+    h("div", { class: "online-room-strip" }, [
+      h("div", { class: "ors-left" }, [
+        h("strong", {}, ["即時 1v1 好友開房"]),
+        h("span", {}, [
+          hubUi.waitingRoomCode
+            ? `房間已建立！請把房號 ${hubUi.waitingRoomCode} 傳給好友加入…`
+            : isOnline
+              ? "建立 6 碼神殿房號或輸入好友房號，立即展開真人同步對戰。"
+              : "連線 Firebase 後可生成房號與跨裝置好友即時 1v1 同步對決。",
+        ]),
+      ]),
+      h("div", { class: "ors-controls" }, [
+        hubUi.waitingRoomCode
+          ? h("button", { type: "button", class: "lux-btn is-xs", "data-action": "copy-room-code" }, [
+            svgIcon("copy", "btn-ico"),
+            h("span", {}, [`複製房號 ${hubUi.waitingRoomCode}`]),
+          ])
+          : h("button", {
+            type: "button",
+            class: "cta-seal is-compact",
+            "data-action": "create-online-room",
+          }, [
+            svgIcon("sword", "cta-ico"),
+            h("span", {}, [isOnline ? "建立 1v1 房間" : "前往設定連線"]),
+          ]),
+        h("input", {
+          type: "text",
+          class: "lux-input is-short",
+          placeholder: "輸入房號（如 OLY-482）",
+          "data-input": "join-room-code",
+        }),
+        h("button", {
+          type: "button",
+          class: "lux-btn is-xs",
+          "data-action": "join-online-room",
+        }, ["加入房間"]),
+      ]),
     ]),
 
     h("div", { class: "friends-top-strip" }, [
@@ -701,15 +748,16 @@ function renderFriendsView(meta) {
   ]);
 }
 
-// --- 6. SYSTEM SETTINGS (Audio, Speed, FX, Portrait Guide, Reset) ---
+// --- 6. SYSTEM SETTINGS (Audio, Speed, FX, Firebase Cloud Config, Reset) ---
 
-function renderSettingsView(meta, hubUi) {
+function renderSettingsView(meta, hubUi, onlineStatus) {
   const { settings } = meta;
+  const isOnline = Boolean(onlineStatus?.connected);
   return h("div", { class: "settings-view" }, [
     h("div", { class: "view-head" }, [
       h("div", {}, [
         h("span", { class: "brand-kicker" }, ["SYSTEM CONFIG · 系統設定"]),
-        h("h2", {}, ["音效、節奏與本機存檔"]),
+        h("h2", {}, ["音效、節奏、雲端連線與存檔"]),
       ]),
     ]),
 
@@ -793,6 +841,36 @@ function renderSettingsView(meta, hubUi) {
 
       h("div", { class: "setting-card" }, [
         h("div", { class: "sc-meta" }, [
+          h("strong", {}, ["Firebase 免費層雲端連線（真人好友＆1v1 開房）"]),
+          h("span", {}, [
+            isOnline
+              ? `已連線至專案：${onlineStatus.projectId}（匿名帳號已驗證）`
+              : "貼上 Firebase Web App JSON（含 apiKey、projectId、appId）即可跨裝置同步好友與即時開房對戰。",
+          ]),
+        ]),
+        h("div", { class: "sc-control is-col" }, [
+          h("textarea", {
+            class: "lux-textarea",
+            rows: "3",
+            placeholder: '{"apiKey":"AIza...","projectId":"kinboard-duel","appId":"1:123:web:abc"}',
+            "data-input": "firebase-config-json",
+          }),
+          h("div", { class: "filter-group" }, [
+            h("button", { type: "button", class: "lux-btn is-xs", "data-action": "save-firebase-config" }, [
+              svgIcon("check", "btn-ico"),
+              h("span", {}, ["儲存並連線 Firebase"]),
+            ]),
+            onlineStatus?.configured ? h("button", {
+              type: "button",
+              class: "lux-btn is-xs",
+              "data-action": "clear-firebase-config",
+            }, ["切回單機模式"]) : null,
+          ]),
+        ]),
+      ]),
+
+      h("div", { class: "setting-card" }, [
+        h("div", { class: "sc-meta" }, [
           h("strong", {}, ["本機存檔管理"]),
           h("span", {}, ["重置所有自訂牌組、暱稱、戰績與好友資料"]),
         ]),
@@ -809,14 +887,14 @@ function renderSettingsView(meta, hubUi) {
   ]);
 }
 
-export function renderMetaHub({ meta, screen, hubUi, isMuted, bannerMsg }) {
+export function renderMetaHub({ meta, screen, hubUi, isMuted, bannerMsg, onlineStatus }) {
   let content = null;
   if (screen === "home") content = renderHomeView(meta, hubUi);
   else if (screen === "decks") content = renderDeckBuilderView(meta, hubUi);
   else if (screen === "codex") content = renderCodexView(hubUi);
   else if (screen === "profile") content = renderProfileView(meta);
-  else if (screen === "friends") content = renderFriendsView(meta);
-  else if (screen === "settings") content = renderSettingsView(meta, hubUi);
+  else if (screen === "friends") content = renderFriendsView(meta, onlineStatus, hubUi);
+  else if (screen === "settings") content = renderSettingsView(meta, hubUi, onlineStatus);
   else content = renderHomeView(meta, hubUi);
 
   return h("div", { class: "meta-shell" }, [

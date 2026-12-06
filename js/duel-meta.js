@@ -20,7 +20,7 @@ export const PLAYER_TITLES = [
   "奧林匹斯新星",
   "神殿戰術師",
   "冥河征服者",
-  "黃金聯軍統帥",
+  "深海怒潮統帥",
   "眾神之友",
 ];
 
@@ -39,6 +39,11 @@ export const LEADER_QUOTES = {
     "雷霆從不等候遲疑之人——搶下節奏，一擊貫穿！",
     "天界之怒可不會手下留情，讓他們見識真正的神威。",
     "調整好牌組曲線，讓每一回合都充滿壓迫力。",
+  ],
+  poseidon: [
+    "萬潮歸一——當海浪湧起時，無人能守住脆弱的防線！",
+    "一隻幼潮或許渺小，但整片深海將吞沒神殿。",
+    "三叉戟已指向戰場，準備好迎接怒潮連攜了嗎？",
   ],
 };
 
@@ -80,6 +85,15 @@ export const PRESET_DECKS = [
     tag: "削弱清場",
     blurb: "結合美杜莎降攻石化、地獄犬掃場與克洛諾斯全體重創，後期統治力極強。",
     cards: [...DUEL_LEADERS.hades.deck],
+  },
+  {
+    id: "preset-poseidon",
+    name: "深海怒潮",
+    leaderId: "poseidon",
+    preset: true,
+    tag: "鋪場連攜",
+    blurb: "特里同與克拉肯瞬間鋪滿深海幼潮與海蛇，搭配怒潮三叉戟衛與斯庫拉連攜壓境。",
+    cards: [...DUEL_LEADERS.poseidon.deck],
   },
   {
     id: "preset-hybrid",

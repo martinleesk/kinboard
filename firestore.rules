@@ -1,0 +1,316 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Kinboard Duel (Firebase Anonymous Auth)
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Purpose: Non-PII public game profile for 1v1 duels & friend cards.
+// Fields:
+//   - nickname: string (required, 1..20 chars) - Player display name
+//   - kbUid: string (required, 4..20 chars) - Human-readable code (e.g. KB-8492-ATH)
+//   - title: string (required, 1..24 chars) - Equipped player title
+//   - avatarLeader: string (required, enum: athena|zeus|hades|poseidon) - Leader avatar
+//   - presetDeckId: string (required, 1..40 chars) - Equipped deck ID
+//   - updatedAt: timestamp | int >= 0 (optional) - Last sync time
+//
+// Subcollection: users/{uid}/friends
+// Document ID: {friendUid} (1..128 chars)
+// Purpose: Owner-only private friend roster.
+// Fields:
+//   - kbUid: string (required, 4..20 chars) - Friend's human-readable code
+//   - nickname: string (required, 1..20 chars) - Friend's display name
+//   - avatarLeader: string (required, enum: athena|zeus|hades|poseidon) - Friend's leader
+//   - presetDeckId: string (required, 1..40 chars) - Friend's deck ID
+//   - title: string (optional, 1..24 chars) - Friend's title
+//   - uid: string (optional, 1..128 chars) - Friend's Firebase Auth UID
+//   - addedAt: timestamp | int >= 0 (optional) - Timestamp when added
+//
+// Collection: uidIndex
+// Document ID: {kbUid} (4..20 chars, matches data.kbUid)
+// Purpose: Exact-lookup directory mapping kbUid -> non-PII profile (no collection listing).
+// Fields:
+//   - uid: string (required, immutable, 1..128 chars, == request.auth.uid) - Owner Auth UID
+//   - kbUid: string (required, immutable, 4..20 chars, == document ID) - Player code
+//   - nickname: string (required, 1..20 chars) - Player display name
+//   - title: string (required, 1..24 chars) - Equipped player title
+//   - avatarLeader: string (required, enum: athena|zeus|hades|poseidon) - Leader avatar
+//   - presetDeckId: string (required, 1..40 chars) - Equipped deck ID
+//   - updatedAt: timestamp | int >= 0 (optional) - Last sync time
+//
+// Collection: rooms
+// Document ID: {roomCode} (3..24 chars, matches data.roomCode)
+// Purpose: Real-time 1v1 PvP duel room state (no collection listing).
+// Fields:
+//   - roomCode: string (required, immutable, 3..24 chars, == document ID) - Room join code
+//   - hostUid: string (required, immutable, 1..128 chars) - Host Auth UID
+//   - guestUid: null | string (required; null on create, immutable once joined, != hostUid)
+//   - hostName: string (required, immutable, 1..20 chars) - Host display name
+//   - guestName: null | string (optional/null while waiting; required 1..20 chars once joined, immutable in play)
+//   - hostLeader: string (required, immutable, enum: athena|zeus|hades|poseidon)
+//   - guestLeader: null | string (optional/null/'' while waiting; required valid leader once joined, immutable in play)
+//   - status: string (required, enum: waiting|playing|finished; transitions: waiting->playing, playing->playing|finished, waiting->finished by host)
+//   - turnSeq: int (required, 0 on create, monotonic non-decreasing 0..100000)
+//   - activeSide: null | string (optional, enum: host|guest|player|enemy)
+//   - gameStateJson: string (required, 0..50000 chars) - Serialized duel state snapshot
+//   - updatedAt: timestamp | int >= 0 (optional) - Last state sync time
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidLeader(val) {
+      return val is string && val in ['athena', 'zeus', 'hades', 'poseidon'];
+    }
+
+    function isValidActiveSide(val) {
+      return val == null || (val is string && val in ['host', 'guest', 'player', 'enemy']);
+    }
+
+    function isValidOptionalTimestampOrInt(data, field) {
+      return !(field in data) ||
+             data[field] is timestamp ||
+             (data[field] is int && data[field] >= 0);
+    }
+
+    // ===============================================================
+    // Domain Validators (enforced on BOTH create and update)
+    // ===============================================================
+
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields([
+               'nickname', 'kbUid', 'title', 'avatarLeader', 'presetDeckId', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'nickname', 'kbUid', 'title', 'avatarLeader', 'presetDeckId'
+             ]) &&
+             isStringInRange(data.nickname, 1, 20) &&
+             isStringInRange(data.kbUid, 4, 20) &&
+             isStringInRange(data.title, 1, 24) &&
+             isValidLeader(data.avatarLeader) &&
+             isStringInRange(data.presetDeckId, 1, 40) &&
+             isValidOptionalTimestampOrInt(data, 'updatedAt');
+    }
+
+    function isValidFriend(data, friendUid) {
+      return isStringInRange(friendUid, 1, 128) &&
+             hasOnlyAllowedFields([
+               'kbUid', 'nickname', 'avatarLeader', 'presetDeckId', 'addedAt', 'title', 'uid'
+             ]) &&
+             hasRequiredFields([
+               'kbUid', 'nickname', 'avatarLeader', 'presetDeckId'
+             ]) &&
+             isStringInRange(data.kbUid, 4, 20) &&
+             isStringInRange(data.nickname, 1, 20) &&
+             isValidLeader(data.avatarLeader) &&
+             isStringInRange(data.presetDeckId, 1, 40) &&
+             (!('title' in data) || isStringInRange(data.title, 1, 24)) &&
+             (!('uid' in data) || isStringInRange(data.uid, 1, 128)) &&
+             isValidOptionalTimestampOrInt(data, 'addedAt');
+    }
+
+    function isValidUidIndex(data, kbUid) {
+      return hasOnlyAllowedFields([
+               'uid', 'kbUid', 'nickname', 'title', 'avatarLeader', 'presetDeckId', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'uid', 'kbUid', 'nickname', 'title', 'avatarLeader', 'presetDeckId'
+             ]) &&
+             isStringInRange(data.uid, 1, 128) &&
+             isStringInRange(data.kbUid, 4, 20) &&
+             data.kbUid == kbUid &&
+             isStringInRange(data.nickname, 1, 20) &&
+             isStringInRange(data.title, 1, 24) &&
+             isValidLeader(data.avatarLeader) &&
+             isStringInRange(data.presetDeckId, 1, 40) &&
+             isValidOptionalTimestampOrInt(data, 'updatedAt');
+    }
+
+    function isValidRoomGuestFields(data) {
+      return (
+        data.guestUid == null &&
+        (!('guestName' in data) || data.guestName == null || (data.guestName is string && data.guestName.size() <= 20)) &&
+        (!('guestLeader' in data) || data.guestLeader == null || data.guestLeader == '' || isValidLeader(data.guestLeader))
+      ) || (
+        isStringInRange(data.guestUid, 1, 128) &&
+        data.guestUid != data.hostUid &&
+        'guestName' in data &&
+        isStringInRange(data.guestName, 1, 20) &&
+        'guestLeader' in data &&
+        isValidLeader(data.guestLeader)
+      );
+    }
+
+    function isValidRoom(data, roomCode) {
+      return hasOnlyAllowedFields([
+               'roomCode', 'hostUid', 'guestUid',
+               'hostName', 'guestName',
+               'hostLeader', 'guestLeader',
+               'status', 'turnSeq', 'activeSide',
+               'gameStateJson', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'roomCode', 'hostUid', 'guestUid',
+               'hostName', 'hostLeader',
+               'status', 'turnSeq', 'gameStateJson'
+             ]) &&
+             isStringInRange(data.roomCode, 3, 24) &&
+             data.roomCode == roomCode &&
+             isStringInRange(data.hostUid, 1, 128) &&
+             isStringInRange(data.hostName, 1, 20) &&
+             isValidLeader(data.hostLeader) &&
+             isValidRoomGuestFields(data) &&
+             data.status is string &&
+             data.status in ['waiting', 'playing', 'finished'] &&
+             data.turnSeq is int &&
+             data.turnSeq >= 0 && data.turnSeq <= 100000 &&
+             (!('activeSide' in data) || isValidActiveSide(data.activeSide)) &&
+             data.gameStateJson is string &&
+             data.gameStateJson.size() <= 50000 &&
+             isValidOptionalTimestampOrInt(data, 'updatedAt');
+    }
+
+    function isJoiningWaitingRoom() {
+      return resource.data.status == 'waiting' &&
+             resource.data.guestUid == null &&
+             resource.data.hostUid != request.auth.uid &&
+             request.resource.data.guestUid == request.auth.uid &&
+             request.resource.data.hostUid == resource.data.hostUid &&
+             request.resource.data.roomCode == resource.data.roomCode &&
+             request.resource.data.status == 'playing' &&
+             request.resource.data.turnSeq >= resource.data.turnSeq &&
+             areImmutableFieldsUnchanged(['hostUid', 'roomCode', 'hostName', 'hostLeader']);
+    }
+
+    function isActiveParticipantRoomUpdate() {
+      return (request.auth.uid == resource.data.hostUid || request.auth.uid == resource.data.guestUid) &&
+             request.resource.data.hostUid == resource.data.hostUid &&
+             request.resource.data.guestUid == resource.data.guestUid &&
+             request.resource.data.roomCode == resource.data.roomCode &&
+             request.resource.data.turnSeq >= resource.data.turnSeq &&
+             (
+               (resource.data.status == 'playing' &&
+                request.resource.data.status in ['playing', 'finished'] &&
+                areImmutableFieldsUnchanged([
+                  'hostUid', 'guestUid', 'roomCode',
+                  'hostName', 'guestName', 'hostLeader', 'guestLeader'
+                ])) ||
+               (resource.data.status == 'waiting' &&
+                request.auth.uid == resource.data.hostUid &&
+                request.resource.data.status == 'finished' &&
+                areImmutableFieldsUnchanged([
+                  'hostUid', 'guestUid', 'roomCode', 'hostName', 'hostLeader'
+                ]))
+             );
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public non-PII player profiles (exact-ID get only; no collection dump)
+    match /users/{uid} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isOwner(uid) && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(uid) && isValidUserProfile(request.resource.data);
+      allow delete: if isOwner(uid);
+
+      // Private per-user friend list
+      match /friends/{friendUid} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidFriend(request.resource.data, friendUid);
+        allow update: if isOwner(uid) && isValidFriend(request.resource.data, friendUid);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Exact-match player code directory (no collection listing/scanning)
+    match /uidIndex/{kbUid} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+                       uidUnchanged() &&
+                       request.resource.data.uid == request.auth.uid &&
+                       isValidUidIndex(request.resource.data, kbUid);
+      allow update: if isDocOwner() &&
+                       uidNotModified() &&
+                       request.resource.data.uid == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['uid', 'kbUid']) &&
+                       isValidUidIndex(request.resource.data, kbUid);
+      allow delete: if isDocOwner();
+    }
+
+    // Real-time 1v1 PvP duel rooms (no collection listing/scanning)
+    match /rooms/{roomCode} {
+      allow get: if isAuthenticated() && (
+        resource == null ||
+        resource.data.status == 'waiting' ||
+        resource.data.hostUid == request.auth.uid ||
+        resource.data.guestUid == request.auth.uid
+      );
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+                       request.resource.data.hostUid == request.auth.uid &&
+                       request.resource.data.guestUid == null &&
+                       request.resource.data.status == 'waiting' &&
+                       request.resource.data.turnSeq == 0 &&
+                       isValidRoom(request.resource.data, roomCode);
+      allow update: if isAuthenticated() &&
+                       isValidRoom(request.resource.data, roomCode) &&
+                       (isJoiningWaitingRoom() || isActiveParticipantRoomUpdate());
+      allow delete: if isAuthenticated() && resource.data.hostUid == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Default Deny-All Fallback
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

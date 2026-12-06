@@ -71,6 +71,7 @@ export function startVictoryCanvas(canvas, theme = "olympus-gold", isVictory = t
     "olympus-gold": ["#ffe89a", "#e5b84b", "#fff5cf", "#d67b2c"],
     "olympus-storm": ["#8ae6ff", "#49b8ff", "#ffe680", "#ffffff"],
     "underworld-crimson": ["#ff5a6c", "#e5b84b", "#b82942", "#ff9e5e"],
+    "ocean-teal": ["#7cf7ec", "#2bc4c0", "#b8f2ff", "#e5b84b"],
     defeat: ["#8c313c", "#4d3844", "#a85c5c", "#2d2430"],
   };
   const colors = palettes[isVictory ? theme : "defeat"] || palettes["olympus-gold"];
