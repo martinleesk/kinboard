@@ -55,6 +55,21 @@ import {
   validateDeck,
 } from "./duel-meta.js";
 import { renderMetaHub } from "./duel-hub.js";
+import { clearFirebaseConfig, loadFirebaseConfig, saveFirebaseConfig } from "./firebase-config.js";
+import {
+  closeOnlineRoom,
+  connectFirebaseOnline,
+  createOnlineRoom,
+  deserializeDuelState,
+  getOnlineStatus,
+  joinOnlineRoom,
+  lookupCloudFriend,
+  pushOnlineRoomState,
+  saveCloudFriend,
+  subscribeOnlineRoom,
+  swapDuelPerspective,
+  unsubscribeOnlineRoom,
+} from "./duel-online.js";
 
 const root = document.getElementById("duel-app");
 const LONG_PRESS_MS = 300;
@@ -76,11 +91,13 @@ let hubUi = {
   codexFilter: "all",
   showImportBox: false,
   confirmReset: false,
+  waitingRoomCode: "",
 };
 let metaBannerMsg = "";
 let metaBannerTimer = null;
 
 let state = null;
+let onlineRoom = null; // { code, role: "host" | "guest", turnSeq }
 let pending = null; // { kind: "card-target", index, cardId, insertIndex } | { kind: "minion-attack", uid }
 let drag = null;    // active pointer drag session
 let aiTimer = null;
@@ -302,9 +319,62 @@ function renderInspector() {
   inspectLayer.appendChild(modal);
 }
 
+// --- Online PvP Room Sync Helpers ---
+
+function leaveOnlineRoomIfAny() {
+  if (hubUi.waitingRoomCode && onlineRoom?.role === "host") {
+    closeOnlineRoom(hubUi.waitingRoomCode);
+  } else {
+    unsubscribeOnlineRoom();
+  }
+  hubUi.waitingRoomCode = "";
+  onlineRoom = null;
+}
+
+function syncOnlineStateAfterAction() {
+  if (!onlineRoom || !state) return;
+  onlineRoom.turnSeq = (onlineRoom.turnSeq || 0) + 1;
+  const canonical = onlineRoom.role === "guest" ? swapDuelPerspective(state) : state;
+  pushOnlineRoomState(onlineRoom.code, canonical, onlineRoom.turnSeq);
+}
+
+function handleRemoteRoomSnapshot(room) {
+  if (!onlineRoom || !room) return;
+  if (room.status === "waiting") return;
+  if (room.turnSeq <= (onlineRoom.turnSeq || 0) && screen === "duel" && state) return;
+
+  try {
+    const canonical = deserializeDuelState(room.gameStateJson);
+    const localState = onlineRoom.role === "guest" ? swapDuelPerspective(canonical) : canonical;
+    const wasWaiting = Boolean(hubUi.waitingRoomCode);
+    onlineRoom.turnSeq = room.turnSeq;
+    hubUi.waitingRoomCode = "";
+    state = localState;
+    pending = null;
+    clearDragVisuals();
+    if (screen !== "duel") {
+      screen = "duel";
+      victoryOverlayVisible = false;
+      playSfx("skill");
+    } else {
+      playSfx("card");
+    }
+    if (wasWaiting && room.guestName) {
+      toastText = `對手「${room.guestName}」已加入神殿開戰！`;
+    }
+    render();
+    if (state.winner && !victoryOverlayVisible) {
+      triggerVictorySequence(state.winner);
+    }
+  } catch {
+    // Ignore malformed transient snapshot
+  }
+}
+
 // --- Duel Flow Management ---
 
 function startNewDuel(playerDeckId = null, enemyDeckId = null) {
+  leaveOnlineRoomIfAny();
   clearTimers();
   closeInspector();
   const pDeck = getDeckById(meta, playerDeckId || meta.selectedDeckId);
@@ -455,12 +525,13 @@ function triggerVictorySequence(winner) {
 }
 
 function scheduleAiTurn() {
+  if (onlineRoom) return;
   if (!state || state.winner || state.active !== "enemy") return;
   if (aiTimer) clearTimeout(aiTimer);
   const delay = meta.settings.battleSpeed === "fast" ? 340 : 720;
   aiTimer = setTimeout(() => {
     aiTimer = null;
-    if (!state || state.winner || state.active !== "enemy") return;
+    if (onlineRoom || !state || state.winner || state.active !== "enemy") return;
     const res = stepDuelAi(state, "enemy");
     render();
     flushEngineEvents();
@@ -807,7 +878,7 @@ function renderDuelTable() {
   const statusPrompt = toastText
     || (pending?.kind === "card-target" ? `點選目標施放「${DUEL_CARDS[pending.cardId]?.skillName || DUEL_CARDS[pending.cardId]?.name}」（點空白取消）`
       : pending?.kind === "minion-attack" ? "點選敵方目標發動撞擊（有【守護】必須先擊破）"
-      : state.active === "enemy" ? `${enemy.name} 正在調遣冥府大軍…`
+      : state.active === "enemy" ? (onlineRoom ? `等待對手「${enemy.name}」行動（線上即時同步）…` : `${enemy.name} 正在調遣大軍…`)
       : "");
 
   return h("div", { class: "tabletop-viewport" }, [
@@ -829,11 +900,12 @@ function renderDuelTable() {
           ]),
           renderHeroMedallion(enemy, "enemy", enemyHeroTarget),
           h("div", { class: "top-utility" }, [
+            onlineRoom ? h("span", { class: "turn-badge is-online-room", title: "Firebase 即時 1v1 房間" }, [`ROOM ${onlineRoom.code}`]) : null,
             h("span", { class: "turn-badge" }, [`TURN ${Math.max(1, state.turn)}`]),
             h("button", { type: "button", class: "icon-seal", "data-action": "toggle-mute", title: isMuted() ? "開啟音效" : "靜音" }, [
               svgIcon(isMuted() ? "soundOff" : "soundOn", "is-ico"),
             ]),
-            h("button", { type: "button", class: "icon-seal", "data-action": "back-lobby", title: "更換領袖" }, [
+            h("button", { type: "button", class: "icon-seal", "data-action": "back-lobby", title: "返回主頁" }, [
               svgIcon("exit", "is-ico"),
             ]),
           ]),
@@ -909,6 +981,7 @@ function render() {
       hubUi,
       isMuted: isMuted(),
       bannerMsg: metaBannerMsg,
+      onlineStatus: getOnlineStatus(),
     }));
   }
 
@@ -1176,6 +1249,7 @@ function handlePointerEnd(ev) {
       if (res.ok) {
         render();
         flushEngineEvents();
+        syncOnlineStateAfterAction();
       }
     } else if (need && overBoard) {
       pending = { kind: "card-target", index: session.index, cardId: session.cardId, insertIndex: session.insertIndex };
@@ -1186,6 +1260,7 @@ function handlePointerEnd(ev) {
       if (res.ok) {
         render();
         flushEngineEvents();
+        syncOnlineStateAfterAction();
       } else {
         showToast("目前無法放置此牌");
         render();
@@ -1203,6 +1278,7 @@ function handlePointerEnd(ev) {
       if (res.ok) {
         render();
         flushEngineEvents();
+        syncOnlineStateAfterAction();
       } else {
         showToast("敵方有【守護】隨從，必須優先擊破！");
         render();
@@ -1248,6 +1324,7 @@ root.addEventListener("click", (ev) => {
   }
   if (action === "nav-screen") {
     const next = actionEl.getAttribute("data-screen") || "home";
+    if (screen === "duel") leaveOnlineRoomIfAny();
     clearTimers();
     closeInspector();
     pending = null;
@@ -1261,6 +1338,7 @@ root.addEventListener("click", (ev) => {
     return;
   }
   if (action === "back-lobby") {
+    leaveOnlineRoomIfAny();
     clearTimers();
     closeInspector();
     pending = null;
@@ -1457,6 +1535,9 @@ root.addEventListener("click", (ev) => {
     }
     meta.profile.nickname = nextName;
     saveMeta(meta);
+    if (getOnlineStatus().connected) {
+      connectFirebaseOnline(meta.profile, meta.selectedDeckId);
+    }
     playSfx("card");
     showMetaToast(`玩家暱稱已更新為「${nextName}」`);
     return;
@@ -1464,6 +1545,9 @@ root.addEventListener("click", (ev) => {
   if (action === "set-avatar-leader") {
     meta.profile.avatarLeader = actionEl.getAttribute("data-leader") || "athena";
     saveMeta(meta);
+    if (getOnlineStatus().connected) {
+      connectFirebaseOnline(meta.profile, meta.selectedDeckId);
+    }
     playSfx("card");
     render();
     return;
@@ -1471,28 +1555,147 @@ root.addEventListener("click", (ev) => {
   if (action === "set-player-title") {
     meta.profile.title = actionEl.getAttribute("data-title") || meta.profile.title;
     saveMeta(meta);
+    if (getOnlineStatus().connected) {
+      connectFirebaseOnline(meta.profile, meta.selectedDeckId);
+    }
     playSfx("card");
     render();
     return;
   }
 
-  // --- Friends Hall Actions ---
+  // --- Friends Hall & Live 1v1 Online Room Actions ---
+  if (action === "create-online-room") {
+    const status = getOnlineStatus();
+    if (!status.connected) {
+      screen = "settings";
+      playSfx("card");
+      showMetaToast("請先貼入 Firebase Web Config 並連線，即可開啟即時 1v1 房間");
+      return;
+    }
+    const pDeck = getDeckById(meta, meta.selectedDeckId);
+    if (!validateDeck(pDeck.cards).valid) {
+      showMetaToast(`「${pDeck.name}」尚未滿 20 張，無法開房`);
+      return;
+    }
+    const seedState = createDuelState({
+      playerLeader: pDeck.leaderId,
+      enemyLeader: "hades",
+      playerDeck: pDeck.cards,
+      seed: Date.now(),
+    });
+    createOnlineRoom(meta.profile, pDeck, seedState).then((res) => {
+      if (!res.ok) {
+        showMetaToast(`開房失敗：${res.message || res.reason}`);
+        return;
+      }
+      onlineRoom = { code: res.roomCode, role: "host", turnSeq: 0 };
+      hubUi.waitingRoomCode = res.roomCode;
+      activePlayerDeckId = pDeck.id;
+      activePlayerDeckName = pDeck.name;
+      copyTextSafe(res.roomCode);
+      subscribeOnlineRoom(res.roomCode, handleRemoteRoomSnapshot);
+      playSfx("skill");
+      showMetaToast(`1v1 房間 ${res.roomCode} 已建立並複製，等待好友加入…`, 3400);
+    });
+    return;
+  }
+  if (action === "copy-room-code") {
+    if (hubUi.waitingRoomCode) {
+      copyTextSafe(hubUi.waitingRoomCode);
+      playSfx("card");
+      showMetaToast(`已複製房間代碼：${hubUi.waitingRoomCode}`);
+    }
+    return;
+  }
+  if (action === "join-online-room") {
+    const status = getOnlineStatus();
+    if (!status.connected) {
+      screen = "settings";
+      playSfx("card");
+      showMetaToast("請先在「系統設定」連線 Firebase 再加入線上房間");
+      return;
+    }
+    const codeEl = root.querySelector('[data-input="join-room-code"]');
+    const rawCode = codeEl?.value || "";
+    const guestDeck = getDeckById(meta, meta.selectedDeckId);
+    if (!validateDeck(guestDeck.cards).valid) {
+      showMetaToast(`「${guestDeck.name}」尚未滿 20 張，無法加入對戰`);
+      return;
+    }
+    joinOnlineRoom(rawCode, meta.profile, guestDeck, ({ hostLeader, hostDeckCards, guestLeader, guestDeckCards }) => {
+      const s = createDuelState({
+        playerLeader: hostLeader,
+        enemyLeader: guestLeader,
+        playerDeck: hostDeckCards,
+        enemyDeck: guestDeckCards,
+        seed: Date.now(),
+      });
+      confirmMulligan(s);
+      return s;
+    }).then((res) => {
+      if (!res.ok) {
+        const errMap = {
+          "invalid-code": "請輸入正確的 6 碼房間號（如 OLY-482）",
+          "room-not-found": "找不到該房號，請確認是否輸入正確",
+          "room-full": "此房間已在對戰中或已結束",
+          "self-room": "無法加入自己建立的房間（請用另一部裝置或無痕視窗測試）",
+        };
+        showMetaToast(errMap[res.reason] || `加入房間失敗：${res.message || res.reason}`);
+        return;
+      }
+      onlineRoom = { code: res.roomCode, role: "guest", turnSeq: 1 };
+      hubUi.waitingRoomCode = "";
+      activePlayerDeckId = guestDeck.id;
+      activePlayerDeckName = guestDeck.name;
+      state = swapDuelPerspective(res.state);
+      pending = null;
+      drag = null;
+      victoryOverlayVisible = false;
+      toastText = `已加入房間 ${res.roomCode}！`;
+      screen = "duel";
+      subscribeOnlineRoom(res.roomCode, handleRemoteRoomSnapshot);
+      playSfx("skill");
+      render();
+    });
+    return;
+  }
   if (action === "add-friend") {
     const uidEl = root.querySelector('[data-input="friend-uid"]');
     const nameEl = root.querySelector('[data-input="friend-name"]');
-    const res = addFriendByUid(meta, uidEl?.value || "", nameEl?.value || "");
-    if (!res.ok) {
-      const msgs = {
-        "invalid-uid": "請輸入有效的玩家 UID（至少 4 碼）",
-        "self-uid": "無法將自己的 UID 加為好友",
-        duplicate: "此 UID 已在你的好友清單中",
-      };
-      showMetaToast(msgs[res.reason] || "無法新增好友");
-      return;
+    const rawUid = uidEl?.value || "";
+    const rawName = nameEl?.value || "";
+
+    const finalizeAdd = (cloudUser = null) => {
+      const res = addFriendByUid(meta, rawUid, rawName || cloudUser?.nickname || "");
+      if (!res.ok) {
+        const msgs = {
+          "invalid-uid": "請輸入有效的玩家 UID（至少 4 碼）",
+          "self-uid": "無法將自己的 UID 加為好友",
+          duplicate: "此 UID 已在你的好友清單中",
+        };
+        showMetaToast(msgs[res.reason] || "無法新增好友");
+        return;
+      }
+      if (cloudUser) {
+        res.friend.nickname = rawName.trim() || cloudUser.nickname || res.friend.nickname;
+        res.friend.avatarLeader = cloudUser.avatarLeader || res.friend.avatarLeader;
+        res.friend.presetDeckId = cloudUser.presetDeckId || res.friend.presetDeckId;
+        res.friend.title = cloudUser.title || "Firebase 雲端戰友";
+        res.friend.status = "雲端已驗證";
+      }
+      saveMeta(meta);
+      if (getOnlineStatus().connected) {
+        saveCloudFriend(res.friend);
+      }
+      playSfx("skill");
+      showMetaToast(cloudUser ? `已從雲端找到並新增好友「${res.friend.nickname}」！` : `已新增好友「${res.friend.nickname}」`);
+    };
+
+    if (getOnlineStatus().connected) {
+      lookupCloudFriend(rawUid).then((look) => finalizeAdd(look.ok ? look.user : null));
+    } else {
+      finalizeAdd(null);
     }
-    saveMeta(meta);
-    playSfx("skill");
-    showMetaToast(`已新增好友「${res.friend.nickname}」`);
     return;
   }
   if (action === "remove-friend") {
@@ -1511,6 +1714,31 @@ root.addEventListener("click", (ev) => {
   }
 
   // --- System Settings Actions ---
+  if (action === "save-firebase-config") {
+    const ta = root.querySelector('[data-input="firebase-config-json"]');
+    const saved = saveFirebaseConfig(ta?.value || "");
+    if (!saved.ok) {
+      showMetaToast("JSON 格式無效：請貼上完整的 Firebase Web App 設定（需含 apiKey、projectId、appId）", 3200);
+      return;
+    }
+    showMetaToast("正在連線 Firebase 免費層…", 1800);
+    connectFirebaseOnline(meta.profile, meta.selectedDeckId).then((res) => {
+      if (res.ok) {
+        playSfx("skill");
+        showMetaToast(`Firebase 連線成功！（專案：${res.projectId}）`, 3200);
+      } else {
+        showMetaToast(`連線失敗：${res.message || res.reason}（請確認已啟用 Anonymous Auth 與 Firestore）`, 3800);
+      }
+    });
+    return;
+  }
+  if (action === "clear-firebase-config") {
+    leaveOnlineRoomIfAny();
+    clearFirebaseConfig();
+    playSfx("card");
+    showMetaToast("已清除 Firebase 設定並切回單機模式");
+    return;
+  }
   if (action === "setting-mute") {
     const val = actionEl.getAttribute("data-val") === "true";
     meta.settings.muted = setMuted(val);
@@ -1566,6 +1794,7 @@ root.addEventListener("click", (ev) => {
     playSfx("slam");
     render();
     flushEngineEvents();
+    syncOnlineStateAfterAction();
     return;
   }
 
@@ -1579,7 +1808,11 @@ root.addEventListener("click", (ev) => {
     playSfx("card");
     render();
     flushEngineEvents();
-    scheduleAiTurn();
+    if (onlineRoom) {
+      syncOnlineStateAfterAction();
+    } else {
+      scheduleAiTurn();
+    }
     return;
   }
 
@@ -1600,6 +1833,7 @@ root.addEventListener("click", (ev) => {
         if (res.ok) {
           render();
           flushEngineEvents();
+          syncOnlineStateAfterAction();
         }
         return;
       }
@@ -1610,6 +1844,7 @@ root.addEventListener("click", (ev) => {
         if (res.ok) {
           render();
           flushEngineEvents();
+          syncOnlineStateAfterAction();
         }
         return;
       }
@@ -1642,6 +1877,7 @@ root.addEventListener("click", (ev) => {
     if (res.ok) {
       render();
       flushEngineEvents();
+      syncOnlineStateAfterAction();
     }
     return;
   }
@@ -1727,3 +1963,10 @@ window.addEventListener("keydown", (ev) => {
 });
 
 render();
+
+// Silently connect to Firebase Free Tier if the user has previously configured a project
+if (loadFirebaseConfig()) {
+  connectFirebaseOnline(meta.profile, meta.selectedDeckId).then((res) => {
+    if (res.ok && screen !== "duel") render();
+  });
+}

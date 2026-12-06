@@ -86,13 +86,19 @@ function pickCardToPlay(state, sideKey) {
     if (def.cost > side.mana) return;
     const target = chooseSkillTarget(state, sideKey, def);
 
-    // Value high-cost curve plays, Taunt when low HP, AoE when opponent has wide board
+    // Value high-cost curve plays, Taunt when low HP, AoE when opponent has wide board, and Deep-Sea synergies
     let score = def.cost * 10 + def.atk * 2 + def.hp * 1.5;
     if (def.taunt && side.hp <= 16) score += 8;
     if (def.onPlay?.aoeEnemyMinions && opp.board.length >= 2) score += opp.board.length * 6;
     if (def.onPlay?.aoeEnemyAll && opp.board.length >= 1) score += opp.board.length * 7;
     if (def.onPlay?.healHero && side.hp <= 22) score += def.onPlay.healHero * 2;
     if (def.onPlay?.damageEnemyHero && opp.hp <= def.onPlay.damageEnemyHero) score += 80;
+    if (def.onPlay?.summonTokenCount?.count && side.board.length + 1 < MAX_BOARD) {
+      score += Math.min(def.onPlay.summonTokenCount.count, MAX_BOARD - side.board.length - 1) * 6;
+    }
+    if (Array.isArray(def.onPlay?.ifAllyBuffSelf) && side.board.length >= 1) {
+      score += ((def.onPlay.ifAllyBuffSelf[0] || 0) + (def.onPlay.ifAllyBuffSelf[1] || 0)) * 3;
+    }
 
     if (!best || score > best.score) best = { index, target, score };
   });

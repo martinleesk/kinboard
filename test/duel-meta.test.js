@@ -20,8 +20,9 @@ import {
 } from "../js/duel-meta.js";
 import { confirmMulligan, createDuelState, playCard } from "../js/duel-engine.js";
 
-test("all 4 preset decks are valid 20-card decks with proper mana curves", () => {
-  assert.equal(PRESET_DECKS.length, 4);
+test("all 5 preset decks (including Poseidon Deep-Sea) are valid 20-card decks with proper mana curves", () => {
+  assert.equal(PRESET_DECKS.length, 5);
+  assert.ok(PRESET_DECKS.some((d) => d.id === "preset-poseidon" && d.leaderId === "poseidon"));
   for (const deck of PRESET_DECKS) {
     const check = validateDeck(deck.cards);
     assert.equal(check.valid, true, `Preset ${deck.id} must be valid`);

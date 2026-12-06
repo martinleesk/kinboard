@@ -167,3 +167,77 @@ test("card inspector metadata exposes full On-Play skill, Taunt keyword, and liv
   assert.equal(live.legendary, true);
 });
 
+test("Poseidon Deep-Sea units resolve ifAllyBuffSelf and summonTokenCount cleanly", () => {
+  const s = createDuelState({ playerLeader: "poseidon", enemyLeader: "hades", seed: 505 });
+  confirmMulligan(s, []);
+  s.player.mana = 10;
+  s.player.hand = [
+    { uid: "h1", cardId: "triton-scout" },
+    { uid: "h2", cardId: "poseidon-myrmidon" },
+    { uid: "h3", cardId: "kraken-leviathan" },
+  ];
+
+  // Triton Scout (1/2) summons 1/1 Tide Sprite -> 2 units on board
+  assert.equal(playCard(s, "player", 0).ok, true);
+  assert.equal(s.player.board.length, 2);
+  assert.equal(s.player.board[1].cardId, "tide-sprite-token");
+
+  // Poseidon Myrmidon (3/3) triggers ifAllyBuffSelf (+2/+1 -> 5/4) since allies exist
+  assert.equal(playCard(s, "player", 0).ok, true);
+  const myrm = s.player.board.find((m) => m.cardId === "poseidon-myrmidon");
+  assert.equal(myrm.atk, 5);
+  assert.equal(myrm.hp, 4);
+
+  // Kraken Leviathan (6/7) summons up to 2 Sea Serpents capped by MAX_BOARD (5) -> fills 3 -> 5
+  assert.equal(playCard(s, "player", 0).ok, true);
+  assert.equal(s.player.board.length, 5);
+  assert.equal(s.player.board.filter((m) => m.cardId === "sea-serpent-token").length, 1);
+});
+
+test("online PvP serialization, perspective swap, room code, and Firebase config validation work offline", async () => {
+  const {
+    deserializeDuelState,
+    generateRoomCode,
+    normalizeRoomCode,
+    serializeDuelState,
+    swapDuelPerspective,
+  } = await import("../js/duel-online.js");
+  const { isValidFirebaseConfig, loadFirebaseConfig, saveFirebaseConfig, clearFirebaseConfig } = await import("../js/firebase-config.js");
+
+  const code = generateRoomCode(482);
+  assert.match(code, /^[A-Z]{3}-\d{3}$/);
+  assert.equal(normalizeRoomCode("  oly-482! "), "OLY-482");
+
+  const s = createDuelState({ playerLeader: "poseidon", enemyLeader: "zeus", seed: 606 });
+  confirmMulligan(s, []);
+  const json = serializeDuelState(s);
+  const restored = deserializeDuelState(json);
+  assert.equal(restored.player.leaderId, "poseidon");
+  assert.equal(restored.enemy.leaderId, "zeus");
+  assert.equal(typeof restored.rng, "function");
+
+  const guestView = swapDuelPerspective(restored);
+  assert.equal(guestView.player.leaderId, "zeus");
+  assert.equal(guestView.enemy.leaderId, "poseidon");
+  assert.equal(guestView.active, "enemy");
+
+  // Firebase config validator & storage round-trip
+  assert.equal(isValidFirebaseConfig({ apiKey: "short" }), false);
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, v),
+    removeItem: (k) => mem.delete(k),
+  };
+  const goodJson = JSON.stringify({
+    apiKey: "AIzaSyExampleKey123456",
+    projectId: "kinboard-duel",
+    appId: "1:123456:web:abcdef",
+  });
+  assert.equal(saveFirebaseConfig(goodJson, fakeStorage).ok, true);
+  assert.equal(loadFirebaseConfig(fakeStorage).projectId, "kinboard-duel");
+  clearFirebaseConfig(fakeStorage);
+  assert.equal(loadFirebaseConfig(fakeStorage), null);
+});
+
+

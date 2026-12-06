@@ -438,6 +438,33 @@ function resolveOnPlaySkill(state, sideKey, def, summonedMinion, target) {
     recordCardImpact(self, def.id, 3);
     triggered = true;
   }
+  if (fx.summonTokenCount && self.board.length < MAX_BOARD) {
+    const { id: tokId, count = 1 } = fx.summonTokenCount;
+    for (let k = 0; k < count && self.board.length < MAX_BOARD; k += 1) {
+      const tok = makeMinionInstance(tokId);
+      self.board.push(tok);
+      pushEvent(state, { kind: "summon", side: sideKey, uid: tok.uid, cardId: tok.cardId });
+      recordCardImpact(self, def.id, 2);
+      triggered = true;
+    }
+  }
+  if (fx.ifAllyBuffSelf && summonedMinion) {
+    const hasOtherAlly = self.board.some((m) => m.uid !== summonedMinion.uid);
+    if (hasOtherAlly) {
+      summonedMinion.atk += fx.ifAllyBuffSelf[0];
+      summonedMinion.hp += fx.ifAllyBuffSelf[1];
+      summonedMinion.maxHp += fx.ifAllyBuffSelf[1];
+      pushEvent(state, {
+        kind: "buff",
+        side: sideKey,
+        uid: summonedMinion.uid,
+        atk: fx.ifAllyBuffSelf[0],
+        hp: fx.ifAllyBuffSelf[1],
+      });
+      recordCardImpact(self, def.id, fx.ifAllyBuffSelf[0] + fx.ifAllyBuffSelf[1]);
+      triggered = true;
+    }
+  }
 
   // Targeted skills
   if (target && fx.damage) {
