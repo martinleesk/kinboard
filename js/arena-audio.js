@@ -68,5 +68,21 @@ export function playSfx(kind) {
     [523, 659, 784, 1046].forEach((f, i) => {
       tone(f, 0.26, { type: "triangle", gain: 0.12, delay: i * 0.1 });
     });
+  } else if (kind === "slam") {
+    tone(128, 0.18, { type: "triangle", gain: 0.2, slide: 46 });
+    tone(220, 0.09, { type: "sawtooth", gain: 0.07, slide: 80, delay: 0.01 });
+  } else if (kind === "skill") {
+    tone(520, 0.12, { type: "sine", gain: 0.11, slide: 840 });
+    tone(780, 0.18, { type: "triangle", gain: 0.1, slide: 1120, delay: 0.06 });
+  } else if (kind === "shatter") {
+    tone(95, 0.45, { type: "sawtooth", gain: 0.22, slide: 32 });
+    [940, 720, 1280, 610, 1050].forEach((f, i) => {
+      tone(f, 0.14, { type: "square", gain: 0.06, slide: f * 0.45, delay: 0.03 + i * 0.045 });
+    });
+  } else if (kind === "fanfare") {
+    [392, 523, 659, 784, 1046].forEach((f, i) => {
+      tone(f, 0.42, { type: "triangle", gain: 0.14, delay: i * 0.11 });
+      tone(f * 0.5, 0.42, { type: "sine", gain: 0.09, delay: i * 0.11 });
+    });
   }
 }

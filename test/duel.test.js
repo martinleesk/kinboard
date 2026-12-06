@@ -1,105 +1,149 @@
-import assert from "node:assert/strict";
 import test from "node:test";
-import { playFullAiTurn } from "../js/duel-ai.js";
+import assert from "node:assert/strict";
+
+import { DUEL_CARDS } from "../js/duel-cards.js";
 import {
-  EVOLVE_UNLOCK_TURN,
-  attackWithHero,
   attackWithMinion,
-  canEvolve,
-  createDuel,
-  endDuelTurn,
-  evolveMinion,
-  finishMulligan,
-  playDuelCard,
-  spawnMinion,
-  useDuelHeroPower,
+  cardNeedsTarget,
+  confirmMulligan,
+  createDuelState,
+  drainEvents,
+  endTurn,
+  getMatchMvp,
+  playCard,
+  toggleMulliganMark,
+  validAttackTargets,
 } from "../js/duel-engine.js";
+import { playFullAiTurn } from "../js/duel-ai.js";
 
-test("duel starts with mulligan, 30 HP, Coin for P2, and ramps mana 1->2 across turns", () => {
-  const state = createDuel({ playerHeroId: "athena", enemyHeroId: "hades", rng: () => 0.25 });
-  assert.equal(state.phase, "mulligan");
-  assert.equal(state.player.hp, 30);
-  assert.equal(state.enemy.hp, 30);
-  assert.equal(state.player.hand.length, 3);
-  assert.equal(state.enemy.hand.some((c) => c.cardId === "oracle-coin"), true);
+test("duel starts in mulligan with 30 HP, Coin for P2, and ramps mana across turns", () => {
+  const s = createDuelState({ playerLeader: "athena", enemyLeader: "hades", seed: 101 });
+  assert.equal(s.phase, "mulligan");
+  assert.equal(s.player.hp, 30);
+  assert.equal(s.enemy.hp, 30);
+  assert.equal(s.player.hand.length, 3);
+  assert.ok(s.enemy.hand.some((c) => c.cardId === "oracle-coin"));
 
-  assert.equal(finishMulligan(state, [0]).ok, true);
-  assert.equal(state.phase, "play");
-  assert.equal(state.player.maxMana, 1);
-  assert.equal(state.player.mana, 1);
-  assert.equal(state.player.hand.length, 4); // 3 opening + 1 turn draw
+  toggleMulliganMark(s, 0);
+  assert.deepEqual(s.mulliganMarks, [0]);
+  confirmMulligan(s);
 
-  assert.equal(endDuelTurn(state).ok, true);
-  assert.equal(state.active, "enemy");
-  assert.equal(state.enemy.maxMana, 1);
+  assert.equal(s.phase, "play");
+  assert.equal(s.turn, 1);
+  assert.equal(s.player.mana, 1);
+  assert.equal(s.player.maxMana, 1);
+  assert.equal(s.player.hand.length, 4);
 
-  assert.equal(endDuelTurn(state).ok, true);
-  assert.equal(state.active, "player");
-  assert.equal(state.turn, 2);
-  assert.equal(state.player.maxMana, 2);
-  assert.equal(state.player.mana, 2);
+  endTurn(s);
+  assert.equal(s.active, "enemy");
+  assert.equal(s.enemy.mana, 1);
+
+  endTurn(s);
+  assert.equal(s.active, "player");
+  assert.equal(s.turn, 2);
+  assert.equal(s.player.mana, 2);
+  assert.equal(s.player.maxMana, 2);
 });
 
-test("Taunt enforces blocking, Divine Shield absorbs first hit, and Rush cannot hit hero on summon turn", () => {
-  const state = createDuel({ playerHeroId: "athena", enemyHeroId: "hades", skipMulligan: true, rng: () => 0.2 });
-  state.player.mana = 10;
-  state.player.hand = [{ uid: "c1", cardId: "pegasus-scout" }]; // 2/2 Rush
-  assert.equal(playDuelCard(state, "player", 0).ok, true);
-  const pegasus = state.player.board[0];
-  assert.equal(pegasus.rushOnly, true);
+test("board combat is pure Attack vs Health, respects Taunt, and supports drag insertIndex", () => {
+  const s = createDuelState({ playerLeader: "athena", enemyLeader: "hades", seed: 202 });
+  confirmMulligan(s, []);
+  s.player.mana = 10;
+  s.player.hand = [
+    { uid: "h1", cardId: "olympus-squire" },
+    { uid: "h2", cardId: "pegasus-scout" },
+  ];
 
-  // Rush minion cannot hit enemy hero on the turn it is summoned.
-  assert.equal(attackWithMinion(state, "player", pegasus.uid, { side: "enemy", type: "hero" }).ok, false);
+  // Summon squire, then insert pegasus at slot 0 (left of squire)
+  assert.equal(playCard(s, "player", 0).ok, true);
+  assert.equal(playCard(s, "player", 0, null, 0).ok, true);
+  assert.equal(s.player.board[0].cardId, "pegasus-scout");
+  assert.equal(s.player.board[1].cardId, "olympus-squire");
 
-  // Enemy fields a non-taunt minion AND a Taunt + Divine Shield guardian.
-  const wisp = spawnMinion(state, "enemy", "styx-wisp"); // 2/1 Deathrattle
-  const guard = spawnMinion(state, "enemy", "hoplite-guard"); // 2/4 Taunt + Divine Shield
-  assert.equal(attackWithMinion(state, "player", pegasus.uid, { side: "enemy", type: "minion", uid: wisp.uid }).ok, false);
+  // Wake player minions & place an enemy Taunt (cerberus-pup 3/4) + non-taunt (styx-wisp 2/2)
+  s.player.board.forEach((m) => { m.summoningSick = false; });
+  s.enemy.board = [
+    { uid: "e-taunt", cardId: "cerberus-pup", name: "地獄三頭犬幼獸", art: DUEL_CARDS["cerberus-pup"].art, faction: "underworld", cost: 3, atk: 3, baseAtk: 3, hp: 4, maxHp: 4, taunt: true, summoningSick: false, attacked: false },
+    { uid: "e-other", cardId: "styx-wisp", name: "冥河鐮魂", art: DUEL_CARDS["styx-wisp"].art, faction: "underworld", cost: 1, atk: 2, baseAtk: 2, hp: 2, maxHp: 2, taunt: false, summoningSick: false, attacked: false },
+  ];
 
-  // Attacking the Taunt + Divine Shield pops shield without damaging guard's HP, while pegasus takes 2 and dies.
-  const hit = attackWithMinion(state, "player", pegasus.uid, { side: "enemy", type: "minion", uid: guard.uid });
-  assert.equal(hit.ok, true);
-  assert.equal(guard.divineShield, false);
-  assert.equal(guard.hp, 4);
-  assert.equal(state.player.board.length, 0);
+  // Taunt blocks attacking hero or non-taunt minion
+  const valid = validAttackTargets(s, "player");
+  assert.equal(valid.length, 1);
+  assert.equal(valid[0].uid, "e-taunt");
+  assert.equal(attackWithMinion(s, "player", s.player.board[0].uid, { side: "enemy", type: "hero" }).ok, false);
+
+  // Clash 3/2 Pegasus into 3/4 Cerberus -> Pegasus dies (2 - 3 <= 0), Cerberus survives at 1 HP (4 - 3 = 1)
+  const clash = attackWithMinion(s, "player", s.player.board[0].uid, { side: "enemy", type: "minion", uid: "e-taunt" });
+  assert.equal(clash.ok, true);
+  assert.equal(s.player.board.length, 1);
+  const cerb = s.enemy.board.find((m) => m.uid === "e-taunt");
+  assert.equal(cerb.hp, 1);
+
+  // Finish Cerberus with 1/3 Squire -> Cerberus dies, hero becomes attackable
+  assert.equal(attackWithMinion(s, "player", s.player.board[0].uid, { side: "enemy", type: "minion", uid: "e-taunt" }).ok, true);
+  assert.equal(s.enemy.board.length, 1);
+  assert.ok(validAttackTargets(s, "player").some((t) => t.type === "hero"));
 });
 
-test("Turn 4 unlocks Evolve (+2/+2 & Rush), weapon attacks consume durability, and Hero Powers trigger", () => {
-  const state = createDuel({ playerHeroId: "athena", enemyHeroId: "hades", skipMulligan: true, rng: () => 0.2 });
-  const squire = spawnMinion(state, "player", "olympus-squire"); // 1/2 summoningSick
-  assert.equal(canEvolve(state, "player", squire.uid), false);
+test("one-time On-Play skills resolve cleanly (targeted damage, weaken, AoE, heal, empty-board fallback)", () => {
+  const s = createDuelState({ playerLeader: "athena", enemyLeader: "hades", seed: 303 });
+  confirmMulligan(s, []);
+  s.player.mana = 10;
+  s.player.hp = 24;
 
-  state.turn = EVOLVE_UNLOCK_TURN;
-  assert.equal(canEvolve(state, "player", squire.uid), true);
-  const evo = evolveMinion(state, "player", squire.uid);
-  assert.equal(evo.ok, true);
-  assert.equal(squire.atk, 3);
-  assert.equal(squire.hp, 4);
-  assert.equal(squire.summoningSick, false);
-  assert.equal(squire.rushOnly, true);
-  assert.equal(state.player.evolvePoints, 1);
+  // Targeted enemy-minion unit (heracles-champion) needs NO target when enemy board is empty
+  assert.equal(cardNeedsTarget(s, "player", "heracles-champion"), null);
+  s.player.hand = [{ uid: "h1", cardId: "heracles-champion" }];
+  assert.equal(playCard(s, "player", 0).ok, true);
+  assert.equal(s.player.board.length, 1);
 
-  // Athena Hero Power buffs squire +1/+1 & Divine Shield.
-  state.player.mana = 6;
-  assert.equal(useDuelHeroPower(state, "player", { side: "player", type: "minion", uid: squire.uid }).ok, true);
-  assert.equal(squire.atk, 4);
-  assert.equal(squire.divineShield, true);
+  // Now put an enemy 7/7 Kronos on board and play Medusa Stalker (sets atk -> 1)
+  s.enemy.board = [
+    { uid: "e-kronos", cardId: "kronos-titan", name: "泰坦王克洛諾斯", art: DUEL_CARDS["kronos-titan"].art, faction: "underworld", cost: 6, atk: 7, baseAtk: 7, hp: 7, maxHp: 7, taunt: true, summoningSick: false, attacked: false },
+  ];
+  s.player.mana = 10;
+  s.player.hand = [
+    { uid: "h2", cardId: "medusa-stalker" },
+    { uid: "h3", cardId: "apollo-archer" },
+    { uid: "h4", cardId: "aegis-vanguard" },
+  ];
 
-  // Equip Olympus Spear 2/2 and strike enemy hero directly.
-  state.player.hand = [{ uid: "w1", cardId: "olympus-spear" }];
-  assert.equal(playDuelCard(state, "player", 0).ok, true);
-  assert.equal(attackWithHero(state, "player", { side: "enemy", type: "hero" }).ok, true);
-  assert.equal(state.enemy.hp, 28);
-  assert.equal(state.player.weapon.durability, 1);
+  assert.equal(cardNeedsTarget(s, "player", "medusa-stalker"), "enemy-minion");
+  assert.equal(playCard(s, "player", 0, { side: "enemy", type: "minion", uid: "e-kronos" }).ok, true);
+  assert.equal(s.enemy.board[0].atk, 1);
+
+  // Apollo Archer deals 2 damage to Kronos (7 -> 5)
+  assert.equal(playCard(s, "player", 0, { side: "enemy", type: "minion", uid: "e-kronos" }).ok, true);
+  assert.equal(s.enemy.board[0].hp, 5);
+
+  // Aegis Vanguard heals player hero by 2 (24 -> 26)
+  assert.equal(playCard(s, "player", 0).ok, true);
+  assert.equal(s.player.hp, 26);
+  assert.ok(s.player.stats.skillsTriggered >= 3);
 });
 
-test("smart AI opponent plays a full turn cleanly and hands control back to player", () => {
-  const state = createDuel({ playerHeroId: "athena", enemyHeroId: "hades", skipMulligan: true, rng: () => 0.3 });
-  assert.equal(endDuelTurn(state).ok, true);
-  assert.equal(state.active, "enemy");
+test("AI executes full turn cleanly and lethal blow records MVP card & victory event", () => {
+  const s = createDuelState({ playerLeader: "zeus", enemyLeader: "hades", seed: 404 });
+  confirmMulligan(s, []);
+  endTurn(s);
 
-  const steps = playFullAiTurn(state, "enemy");
-  assert.ok(steps.length >= 1);
-  assert.equal(state.active, "player");
-  assert.equal(state.turn, 2);
+  const steps = playFullAiTurn(s, "enemy");
+  assert.ok(steps >= 1);
+  assert.equal(s.active, "player");
+  assert.equal(s.turn, 2);
+
+  // Trigger a lethal On-Play skill (Achilles Legend deals 3 to enemy hero)
+  drainEvents(s);
+  s.enemy.hp = 3;
+  s.player.mana = 6;
+  s.player.hand = [{ uid: "h-fin", cardId: "achilles-legend" }];
+  assert.equal(playCard(s, "player", 0).ok, true);
+  assert.equal(s.winner, "player");
+  assert.equal(s.lethalCardId, "achilles-legend");
+
+  const mvp = getMatchMvp(s);
+  assert.equal(mvp.card.id, "achilles-legend");
+  const evts = drainEvents(s);
+  assert.ok(evts.some((e) => e.kind === "victory" && e.winner === "player"));
 });
