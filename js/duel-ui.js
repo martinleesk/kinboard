@@ -1,14 +1,14 @@
 /**
- * Kinboard Duel — Hades Hand-Inked 16:9 Landscape Tabletop UI (Phase A).
+ * Kinboard Duel — JP/KR Flagship Minimalist Luxury 16:9 Tabletop UI.
  * Features:
- * - Zero emojis: 100% handcrafted SVG crests & sculpted marble/bronze frames.
- * - True Hearthstone Pointer-Events Drag-and-Drop (card-to-board with slot insertion + curved SVG attack arrow).
- * - Click fallback + Escape cancellation for accessibility.
- * - Tactile combat juice (floating damage/heal numbers, slam rings, camera shake, shatter).
+ * - Full-bleed textless character cards (85%+ pure illustration, crisp Cost / Attack / HP crests).
+ * - Long-Press (300ms) & Right-Click HD Card Inspector across Hand, Both Boards, History Rail & Mulligan.
+ * - Zero-conflict Pointer-Events Drag-and-Drop (drag >= 8px cancels long-press immediately).
+ * - Zero emojis: 100% handcrafted SVG crests & chamfered obsidian-gold frames.
  * - 3-Phase Cinematic Winner Showcase (shatter -> 60fps Canvas celebration -> interactive 3D Foil MVP card).
  */
 
-import { DUEL_CARDS, DUEL_LEADERS, DUEL_LEADER_LIST } from "./duel-cards.js";
+import { DUEL_CARDS, DUEL_LEADERS, DUEL_LEADER_LIST, getCardInspectInfo } from "./duel-cards.js";
 import {
   MAX_BOARD,
   MAX_MANA,
@@ -38,6 +38,8 @@ import {
 } from "./duel-fx.js";
 
 const root = document.getElementById("duel-app");
+const LONG_PRESS_MS = 300;
+const DRAG_THRESHOLD_PX = 8;
 
 let screen = "lobby"; // "lobby" | "duel"
 let selectedLeader = "athena";
@@ -52,16 +54,32 @@ let portraitDismissed = false;
 let toastText = "";
 let toastTimer = null;
 
-// Persistent overlay layers (survive board re-renders for 60fps drag & floating FX)
+// Long-Press / Right-Click Inspector State
+let longPressTimer = null;
+let longPressStart = null;
+let inspectSession = null; // { mode: "hold" | "pinned", info }
+let suppressNextClick = false;
+
+// Persistent overlay layers (survive board re-renders for 60fps drag, inspector & floating FX)
 let stageHost = null;
 let fxLayer = null;
 let dragLayer = null;
 let aimSvg = null;
+let inspectLayer = null;
 
 function clearTimers() {
   if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
   if (victoryTimer) { clearTimeout(victoryTimer); victoryTimer = null; }
   if (stopVictoryCanvas) { stopVictoryCanvas(); stopVictoryCanvas = null; }
+  cancelLongPress();
+}
+
+function cancelLongPress() {
+  if (longPressTimer) {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+  }
+  longPressStart = null;
 }
 
 function showToast(msg, duration = 2200) {
@@ -85,7 +103,6 @@ function h(tag, attrs = {}, children = []) {
     if (v == null || v === false) continue;
     if (k === "class") el.className = v;
     else if (k === "style") el.setAttribute("style", v);
-    else if (k.startsWith("data-")) el.setAttribute(k, String(v));
     else el.setAttribute(k, String(v));
   }
   for (const child of children) {
@@ -104,11 +121,139 @@ function ensurePersistentShell() {
   aimSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   aimSvg.setAttribute("class", "aim-svg");
   aimSvg.setAttribute("aria-hidden", "true");
-  root.append(stageHost, fxLayer, dragLayer, aimSvg);
+  inspectLayer = h("div", { class: "inspect-layer", "aria-live": "polite" });
+  root.append(stageHost, fxLayer, dragLayer, aimSvg, inspectLayer);
 }
+
+// --- Long-Press / Right-Click Luxury Card Inspector ---
+
+function resolveInspectTarget(el) {
+  const host = el?.closest?.("[data-inspect-card]");
+  if (!host) return null;
+  const cardId = host.getAttribute("data-inspect-card");
+  if (!cardId) return null;
+  const sideKey = host.getAttribute("data-inspect-side");
+  const uid = host.getAttribute("data-inspect-uid");
+  let liveMinion = null;
+  if (state && sideKey && uid && state[sideKey]) {
+    liveMinion = state[sideKey].board.find((m) => m.uid === uid) || null;
+  }
+  return getCardInspectInfo(cardId, liveMinion);
+}
+
+function openInspector(info, mode = "hold") {
+  if (!info || !inspectLayer) return;
+  inspectSession = { mode, info };
+  playSfx("card");
+  renderInspector();
+}
+
+function closeInspector() {
+  if (!inspectSession) return;
+  inspectSession = null;
+  if (inspectLayer) {
+    inspectLayer.innerHTML = "";
+    inspectLayer.classList.remove("is-open", "is-pinned");
+  }
+}
+
+function renderInspector() {
+  if (!inspectLayer) return;
+  if (!inspectSession) {
+    inspectLayer.innerHTML = "";
+    inspectLayer.classList.remove("is-open", "is-pinned");
+    return;
+  }
+  const { info, mode } = inspectSession;
+  inspectLayer.innerHTML = "";
+  inspectLayer.classList.add("is-open");
+  inspectLayer.classList.toggle("is-pinned", mode === "pinned");
+
+  const atkMod = info.isLive && info.atk !== info.baseAtk
+    ? (info.atk < info.baseAtk ? " is-nerfed" : " is-buffed")
+    : "";
+  const hpMod = info.isLive && info.hp !== info.baseHp
+    ? (info.hp < info.maxHp ? " is-hurt" : " is-buffed")
+    : "";
+
+  const modal = h("div", {
+    class: `inspect-card-panel is-${info.faction}${info.legendary ? " is-legendary" : ""}`,
+    role: "dialog",
+    "aria-label": `${info.name} 技能詳情`,
+  }, [
+    h("div", { class: "inspect-art-col" }, [
+      h("div", { class: "inspect-art-frame" }, [
+        h("img", { src: info.art, alt: info.name, draggable: "false" }),
+        h("div", { class: "inspect-art-sheen" }),
+        h("span", { class: "inspect-faction-chip" }, [info.factionLabel]),
+        h("span", { class: "inspect-rarity-chip" }, [info.rarityLabel]),
+      ]),
+    ]),
+    h("div", { class: "inspect-detail-col" }, [
+      h("div", { class: "inspect-title-row" }, [
+        h("div", {}, [
+          h("span", { class: "inspect-kicker" }, ["CARD DOSSIER · 技能檢視"]),
+          h("h3", {}, [info.name]),
+        ]),
+        mode === "pinned" ? h("button", {
+          type: "button",
+          class: "inspect-close-btn",
+          "data-action": "close-inspect",
+          "aria-label": "關閉檢視",
+        }, ["×"]) : null,
+      ]),
+
+      h("div", { class: "inspect-stats-strip" }, [
+        h("div", { class: "istat is-cost" }, [
+          svgIcon("crystal", "ist-ico"),
+          h("div", {}, [h("strong", {}, [String(info.cost)]), h("span", {}, ["神力費用"])]),
+        ]),
+        info.atk != null ? h("div", { class: `istat is-atk${atkMod}` }, [
+          svgIcon("sword", "ist-ico"),
+          h("div", {}, [
+            h("strong", {}, [info.isLive && info.atk !== info.baseAtk ? `${info.atk} (${info.baseAtk})` : String(info.atk)]),
+            h("span", {}, ["力量"]),
+          ]),
+        ]) : null,
+        info.hp != null ? h("div", { class: `istat is-hp${hpMod}` }, [
+          svgIcon("heart", "ist-ico"),
+          h("div", {}, [
+            h("strong", {}, [info.isLive && info.hp !== info.maxHp ? `${info.hp}/${info.maxHp}` : String(info.hp)]),
+            h("span", {}, ["血量"]),
+          ]),
+        ]) : null,
+      ]),
+
+      info.hasSkill ? h("div", { class: "inspect-skill-block" }, [
+        h("div", { class: "inspect-skill-head" }, [
+          svgIcon("skill", "isk-ico"),
+          h("span", {}, [info.skillName ? `一次性入場特技 · ${info.skillName}` : "卡牌效果"]),
+        ]),
+        h("p", {}, [info.skillText]),
+      ]) : null,
+
+      ...info.keywords.map((kw) => h("div", { class: "inspect-kw-block" }, [
+        h("div", { class: "inspect-kw-head" }, [
+          svgIcon("shield", "ikw-ico"),
+          h("strong", {}, [`【${kw.label}】`]),
+        ]),
+        h("p", {}, [kw.desc]),
+      ])),
+
+      h("div", { class: "inspect-foot" }, [
+        mode === "hold" ? "放開手指即關閉檢視 · 拖曳卡牌即可直接上場" : "點擊任意空白處或按 ESC 關閉",
+      ]),
+    ]),
+  ]);
+
+  inspectLayer.appendChild(modal);
+}
+
+// --- Duel Flow Management ---
 
 function startNewDuel(leaderId) {
   clearTimers();
+  closeInspector();
   selectedLeader = leaderId;
   const enemyLeader = leaderId === "hades" ? "athena" : "hades";
   state = createDuelState({ playerLeader: leaderId, enemyLeader, seed: Date.now() });
@@ -211,6 +356,7 @@ function flushEngineEvents() {
 
 function triggerVictorySequence(winner) {
   clearTimers();
+  closeInspector();
   pending = null;
   clearDragVisuals();
 
@@ -225,7 +371,7 @@ function triggerVictorySequence(winner) {
     spawnShatterShards(fxLayer, r.left + r.width / 2, r.top + r.height / 2, state[defeatedSide].accent);
   }
 
-  // Phase 2 & 3: Reveal full-screen Canvas celebration + MVP 3D Foil Card after shatter lands
+  // Phase 2 & 3: Reveal full-screen Canvas celebration + MVP 3D Foil Card
   victoryTimer = setTimeout(() => {
     victoryOverlayVisible = true;
     playSfx(winner === "player" ? "fanfare" : "boss-hit");
@@ -248,51 +394,52 @@ function scheduleAiTurn() {
   }, 720);
 }
 
-// --- Handcrafted Card & Board Sub-components ---
+// --- Full-Bleed Textless Luxury Cards & Board Tokens ---
 
 function renderHandCard(card, { index, playable, selected, mulliganSwap, isGhost = false }) {
   const isCoin = card.type === "coin";
   return h("div", {
-    class: `ink-card${playable ? " is-playable" : ""}${selected ? " is-selected" : ""}${mulliganSwap ? " is-swap" : ""}${card.taunt ? " is-taunt-card" : ""}${card.legendary ? " is-legendary" : ""}${isGhost ? " is-drag-ghost" : ""}`,
+    class: `lux-card${playable ? " is-playable" : ""}${selected ? " is-selected" : ""}${mulliganSwap ? " is-swap" : ""}${card.taunt ? " is-taunt-card" : ""}${card.legendary ? " is-legendary" : ""}${isGhost ? " is-drag-ghost" : ""}`,
     "data-hand-index": index,
     "data-card-id": card.id,
+    "data-inspect-card": isGhost ? null : card.id,
     "data-action": state?.phase === "mulligan" ? "toggle-mulligan" : "hand-card",
     role: isGhost ? null : "button",
     tabindex: isGhost ? null : (playable || state?.phase === "mulligan" ? "0" : "-1"),
   }, [
-    // Cost Gem (Top-Left)
-    h("div", { class: "card-cost-badge" }, [
-      svgIcon("crystal", "cost-ico"),
+    // 100% Full-Bleed Character Art
+    h("div", { class: "lux-card-art" }, [
+      h("img", { src: card.art, alt: card.name, draggable: "false" }),
+      h("div", { class: "lux-card-scrim" }),
+      h("div", { class: "lux-card-inner-frame" }),
+    ]),
+
+    // Top-Left Faceted Mana Cost Diamond
+    h("div", { class: "lux-cost-gem" }, [
       h("span", {}, [String(card.cost)]),
     ]),
-    // Taunt Corner Emblem if Taunt
-    card.taunt ? h("div", { class: "card-taunt-tag", title: "守護：敵方必須優先攻擊此隨從" }, [
-      svgIcon("shield", "tag-ico"),
-      h("span", {}, ["守護"]),
-    ]) : null,
-    // Hades Ink Art Frame
-    h("div", { class: "card-art-frame" }, [
-      h("img", { src: card.art, alt: card.name, draggable: "false" }),
-      h("div", { class: "card-art-vignette" }),
+
+    // Top-Right Compact Badges (Taunt Shield & Subtle On-Play Skill Spark)
+    h("div", { class: "lux-top-badges" }, [
+      card.taunt ? h("span", { class: "lux-badge is-taunt", title: "守護" }, [svgIcon("shield", "lb-ico")]) : null,
+      card.skillName ? h("span", { class: "lux-badge is-skill", title: `長按檢視入場技：${card.skillName}` }, [svgIcon("skill", "lb-ico")]) : null,
     ]),
-    // Engraved Name Plaque
-    h("div", { class: "card-name-plate" }, [card.name]),
-    // One-Time On-Play Skill Box
-    h("div", { class: "card-skill-box" }, [
-      card.skillName ? h("span", { class: "skill-tag" }, [svgIcon("skill", "sk-ico"), card.skillName]) : null,
-      h("p", {}, [card.skillText]),
+
+    // Bottom Clean Overlay: Card Name + Pure Attack/Health Diamonds (NO cramped text box!)
+    h("div", { class: "lux-card-footer" }, [
+      h("div", { class: "lux-card-name" }, [card.name]),
+      !isCoin ? h("div", { class: "lux-stat-pair" }, [
+        h("div", { class: "lux-crest is-atk" }, [
+          svgIcon("sword", "lc-ico"),
+          h("span", {}, [String(card.atk)]),
+        ]),
+        h("div", { class: "lux-crest is-hp" }, [
+          svgIcon("heart", "lc-ico"),
+          h("span", {}, [String(card.hp)]),
+        ]),
+      ]) : h("div", { class: "lux-coin-tag" }, ["+1 神力"]),
     ]),
-    // Bold Attack & Health Crests (Pure Minion Stats)
-    !isCoin ? h("div", { class: "card-stat-row" }, [
-      h("div", { class: "crest is-atk", title: "力量（攻擊力）" }, [
-        svgIcon("sword", "crest-ico"),
-        h("span", {}, [String(card.atk)]),
-      ]),
-      h("div", { class: "crest is-hp", title: "血量（生命值）" }, [
-        svgIcon("heart", "crest-ico"),
-        h("span", {}, [String(card.hp)]),
-      ]),
-    ]) : h("div", { class: "card-coin-banner" }, ["一次性神力加成"]),
+
     mulliganSwap ? h("div", { class: "swap-seal" }, ["更換此牌"]) : null,
   ]);
 }
@@ -304,22 +451,25 @@ function renderMinionToken(minion, sideKey, targets) {
   const targetable = isTargetMatch(targets, sideKey, "minion", minion.uid);
 
   return h("div", {
-    class: `minion-token${minion.taunt ? " has-taunt" : ""}${readyToAttack && !pending ? " is-ready" : ""}${selected ? " is-selected" : ""}${targetable ? " is-targetable" : ""}${minion.summoningSick ? " is-sick" : ""}${minion.legendary ? " is-legendary" : ""}`,
+    class: `lux-token${minion.taunt ? " has-taunt" : ""}${readyToAttack && !pending ? " is-ready" : ""}${selected ? " is-selected" : ""}${targetable ? " is-targetable" : ""}${minion.summoningSick ? " is-sick" : ""}${minion.legendary ? " is-legendary" : ""}`,
     "data-minion-uid": minion.uid,
     "data-side": sideKey,
     "data-target-side": sideKey,
     "data-target-type": "minion",
     "data-target-uid": minion.uid,
+    "data-inspect-card": minion.cardId,
+    "data-inspect-side": sideKey,
+    "data-inspect-uid": minion.uid,
     role: "button",
     tabindex: readyToAttack || targetable ? "0" : "-1",
-    title: `${minion.name}（力量 ${minion.atk} / 血量 ${minion.hp}）${minion.taunt ? " · 【守護】" : ""}${minion.skillText ? ` · ${minion.skillText}` : ""}`,
   }, [
-    minion.taunt ? h("div", { class: "taunt-shield-rim" }, [
+    minion.taunt ? h("div", { class: "taunt-crown" }, [
       svgIcon("shield", "taunt-rim-ico"),
     ]) : null,
     h("div", { class: "token-art-wrap" }, [
       h("img", { src: minion.art, alt: minion.name, draggable: "false" }),
-      h("div", { class: "token-ink-shade" }),
+      h("div", { class: "token-lux-shade" }),
+      h("div", { class: "token-inner-rim" }),
       h("div", { class: "token-name" }, [minion.name]),
     ]),
     h("div", { class: `token-stat is-atk${minion.atk < minion.baseAtk ? " is-nerfed" : minion.atk > minion.baseAtk ? " is-buffed" : ""}` }, [
@@ -374,9 +524,8 @@ function renderManaTray(side) {
 
 function renderDeckStack(side, label) {
   const count = side.deck.length;
-  const layers = Math.min(5, Math.ceil(count / 4));
   return h("div", { class: "deck-stack", title: `${label}剩餘 ${count} 張` }, [
-    h("div", { class: "deck-pile", style: `--layers:${layers}` }, [
+    h("div", { class: "deck-pile" }, [
       svgIcon("deck", "deck-ico"),
       h("span", { class: "deck-count" }, [String(count)]),
     ]),
@@ -392,7 +541,8 @@ function renderHistoryRail() {
       const def = DUEL_CARDS[item.cardId];
       return h("div", {
         class: `history-tile is-${item.side}`,
-        title: `第 ${item.turn} 回合・${def?.name || ""}：${item.summary}`,
+        "data-inspect-card": item.cardId,
+        title: `第 ${item.turn} 回合・${def?.name || ""}：${item.summary}（長按／右鍵檢視）`,
       }, [
         def ? h("img", { src: def.art, alt: def.name, draggable: "false" }) : null,
       ]);
@@ -400,7 +550,7 @@ function renderHistoryRail() {
   ]);
 }
 
-// --- Screen 1: Hades Ink Leader Selection Lobby ---
+// --- Screen 1: JP/KR Minimalist Luxury Leader Lobby ---
 
 function renderLobby() {
   const activeLeader = DUEL_LEADERS[selectedLeader];
@@ -410,15 +560,15 @@ function renderLobby() {
     h("div", { class: "lobby-frame" }, [
       h("header", { class: "lobby-header" }, [
         h("div", { class: "brand-block" }, [
-          h("span", { class: "brand-kicker" }, ["KINBOARD DUEL · 16:9 TABLETOP"]),
+          h("span", { class: "brand-kicker" }, ["KINBOARD DUEL · MYTHIC TACTICAL CCG"]),
           h("h1", {}, ["神裔對決"]),
         ]),
         h("div", { class: "lobby-tools" }, [
-          h("button", { type: "button", class: "stone-btn", "data-action": "toggle-mute" }, [
+          h("button", { type: "button", class: "lux-btn", "data-action": "toggle-mute" }, [
             svgIcon(isMuted() ? "soundOff" : "soundOn", "btn-ico"),
             h("span", {}, [isMuted() ? "靜音" : "音效"]),
           ]),
-          h("a", { class: "stone-btn", href: "./index.html" }, [
+          h("a", { class: "lux-btn", href: "./index.html" }, [
             svgIcon("exit", "btn-ico"),
             h("span", {}, ["返回棋盤"]),
           ]),
@@ -441,17 +591,17 @@ function renderLobby() {
           h("div", { class: "banner-copy" }, [
             h("span", { class: "banner-faction" }, [leader.factionName]),
             h("h2", {}, [leader.name]),
-            h("strong", { class: "banner-deck" }, [`預設牌組：${leader.deckTitle}`]),
+            h("strong", { class: "banner-deck" }, [`預設牌組 · ${leader.deckTitle}`]),
             h("p", {}, [leader.blurb]),
           ]),
-          isSel ? h("span", { class: "selected-seal" }, ["已選領袖"]) : null,
+          isSel ? h("span", { class: "selected-seal" }, ["SELECTED"]) : null,
         ]);
       })),
 
       h("footer", { class: "lobby-footer" }, [
         h("div", { class: "rule-strip" }, [
-          h("span", {}, [svgIcon("sword", "rs-ico"), "拖曳卡牌入場・純力量血量對撞"]),
-          h("span", {}, [svgIcon("skill", "rs-ico"), "每張隨從附帶一次性入場特技"]),
+          h("span", {}, [svgIcon("sword", "rs-ico"), "拖曳滿版卡牌上場・純攻血對撞"]),
+          h("span", {}, [svgIcon("skill", "rs-ico"), "長按或右鍵檢視一次性入場特技"]),
           h("span", {}, [svgIcon("shield", "rs-ico"), "守護盾衛優先承傷"]),
         ]),
         h("button", { type: "button", class: "cta-seal", "data-action": "start-duel" }, [
@@ -463,15 +613,15 @@ function renderLobby() {
   ]);
 }
 
-// --- Screen 2: 16:9 Landscape Carved Tabletop Duel ---
+// --- Screen 2: 16:9 Landscape Luxury Tabletop Duel ---
 
 function renderMulliganOverlay() {
   const count = state.mulliganMarks.length;
   return h("div", { class: "mulligan-curtain" }, [
     h("div", { class: "mulligan-plaque" }, [
       h("span", { class: "brand-kicker" }, ["OPENING HAND · 開局換牌"]),
-      h("h2", {}, ["檢視你的神殿起手"]),
-      h("p", {}, ["點選想替換的高費隨從，確認後立即開戰（拖曳手牌至對戰區上場）。"]),
+      h("h2", {}, ["檢視起手陣容"]),
+      h("p", {}, ["輕點標記欲替換之卡牌；長按或右鍵可預覽該單位的【入場特技】。"]),
       h("div", { class: "mulligan-cards" }, state.player.hand.map((entry, idx) => {
         const card = DUEL_CARDS[entry.cardId];
         return renderHandCard(card, {
@@ -500,7 +650,6 @@ function renderWinnerShowcase() {
   return h("div", { class: `victory-curtain is-${isPlayerWin ? "win" : isDraw ? "draw" : "loss"}` }, [
     h("canvas", { class: "victory-canvas" }),
     h("div", { class: "victory-stage" }, [
-      // Left: Winning Leader Grand Ascendance
       h("div", { class: "victory-hero-col" }, [
         h("div", { class: "victory-portrait-wrap", style: `--accent:${winSide.accent}` }, [
           h("img", { src: winSide.art, alt: winSide.name, draggable: "false" }),
@@ -517,7 +666,6 @@ function renderWinnerShowcase() {
         ]),
       ]),
 
-      // Right: Interactive 3D Foil MVP Card + Match Stats + Controls
       h("div", { class: "victory-mvp-col" }, [
         h("div", { class: "mvp-header" }, [
           svgIcon("skill", "mvp-ico"),
@@ -549,7 +697,7 @@ function renderWinnerShowcase() {
             svgIcon("sword", "cta-ico"),
             h("span", {}, ["再戰一局"]),
           ]),
-          h("button", { type: "button", class: "stone-btn", "data-action": "back-lobby" }, [
+          h("button", { type: "button", class: "lux-btn", "data-action": "back-lobby" }, [
             svgIcon("exit", "btn-ico"),
             h("span", {}, ["更換領袖"]),
           ]),
@@ -566,7 +714,7 @@ function renderPortraitNotice() {
       svgIcon("rotate", "rotate-ico"),
       h("h2", {}, ["請橫轉裝置開戰"]),
       h("p", {}, ["《神裔對決》採 16:9 橫向神殿戰場設計，橫持手機可獲得最佳拖曳手感與卡牌視野。"]),
-      h("button", { type: "button", class: "stone-btn", "data-action": "dismiss-portrait" }, [
+      h("button", { type: "button", class: "lux-btn", "data-action": "dismiss-portrait" }, [
         h("span", {}, ["仍以直向精簡模式遊玩"]),
       ]),
     ]),
@@ -581,22 +729,20 @@ function renderDuelTable() {
   const endTurnHighlight = isMyTurn && !hasAnyPlayableAction(state, "player");
 
   const statusPrompt = toastText
-    || (pending?.kind === "card-target" ? `點選目標施放「${DUEL_CARDS[pending.cardId]?.skillName || DUEL_CARDS[pending.cardId]?.name}」（右鍵或點空白取消）`
+    || (pending?.kind === "card-target" ? `點選目標施放「${DUEL_CARDS[pending.cardId]?.skillName || DUEL_CARDS[pending.cardId]?.name}」（點空白取消）`
       : pending?.kind === "minion-attack" ? "點選敵方目標發動撞擊（有【守護】必須先擊破）"
       : state.active === "enemy" ? `${enemy.name} 正在調遣冥府大軍…`
       : "");
 
   return h("div", { class: "tabletop-viewport" }, [
     h("div", { class: "tabletop-frame" }, [
-      // Carved Hades Greek temple board background
       h("div", { class: "board-surface" }),
 
-      // Left Rail: Compact Visual History
+      // Left Rail: Compact Visual History (Long-press / Right-click inspectable)
       renderHistoryRail(),
 
-      // Center Arena Column: Enemy Top + Dual Minion Lanes + Player Console
+      // Center Arena Column
       h("div", { class: "arena-column" }, [
-        // Top Bar: Enemy Hand Backs + Enemy Hero Medallion + Enemy Mana + Utility Seals
         h("header", { class: "enemy-bar" }, [
           h("div", { class: "enemy-hand-cluster", title: `敵方手牌 ${enemy.hand.length} 張` }, [
             h("div", { class: "card-backs" }, Array.from({ length: Math.min(6, enemy.hand.length) }, () => h("span", { class: "card-back-mini" }))),
@@ -607,7 +753,7 @@ function renderDuelTable() {
           ]),
           renderHeroMedallion(enemy, "enemy", enemyHeroTarget),
           h("div", { class: "top-utility" }, [
-            h("span", { class: "turn-badge" }, [`第 ${Math.max(1, state.turn)} 回合`]),
+            h("span", { class: "turn-badge" }, [`TURN ${Math.max(1, state.turn)}`]),
             h("button", { type: "button", class: "icon-seal", "data-action": "toggle-mute", title: isMuted() ? "開啟音效" : "靜音" }, [
               svgIcon(isMuted() ? "soundOff" : "soundOn", "is-ico"),
             ]),
@@ -617,23 +763,18 @@ function renderDuelTable() {
           ]),
         ]),
 
-        // Middle Dual Battlefield Lanes
         h("main", { class: "arena-stage" }, [
-          // Enemy Minion Row
           h("section", { class: "minion-lane is-enemy-lane" }, enemy.board.length
             ? enemy.board.map((m) => renderMinionToken(m, "enemy", targets))
             : [h("span", { class: "lane-watermark" }, [`${enemy.name} 陣線`])]),
 
-          // Center Status Callout (sits cleanly on the bronze dividing line only when needed)
           h("div", { class: `battle-callout${statusPrompt ? " is-visible" : ""}` }, [statusPrompt || ""]),
 
-          // Player Minion Row (Active Drag Drop Zone)
           h("section", { class: "minion-lane is-player-lane", "data-drop-lane": "player" }, player.board.length
             ? player.board.map((m) => renderMinionToken(m, "player", targets))
-            : [h("span", { class: "lane-watermark" }, ["拖曳下方卡牌至此處上場"])]),
+            : [h("span", { class: "lane-watermark" }, ["拖曳下方卡牌入場 · 長按或右鍵檢視技能"])]),
         ]),
 
-        // Bottom Console: Player Hero Medallion + Fanned Hand + Mana Crystal Tray
         h("footer", { class: "player-console" }, [
           renderHeroMedallion(player, "player", false),
 
@@ -654,7 +795,7 @@ function renderDuelTable() {
         ]),
       ]),
 
-      // Right Rail: Enemy Deck + Physical End Turn Medallion + Player Deck
+      // Right Rail: Physical Decks & Sleek Metallic End Turn Ring
       h("aside", { class: "right-rail" }, [
         renderDeckStack(enemy, "敵方牌庫"),
         h("button", {
@@ -664,7 +805,7 @@ function renderDuelTable() {
           disabled: !isMyTurn ? "disabled" : null,
         }, [
           h("span", { class: "et-main" }, [isMyTurn ? "結束回合" : "敵方回合"]),
-          h("span", { class: "et-sub" }, [isMyTurn ? (endTurnHighlight ? "已無可動" : "END TURN") : "WAIT"]),
+          h("span", { class: "et-sub" }, [isMyTurn ? (endTurnHighlight ? "READY" : "END TURN") : "WAIT"]),
         ]),
         renderDeckStack(player, "我方牌庫"),
       ]),
@@ -685,7 +826,6 @@ function render() {
   stageHost.innerHTML = "";
   stageHost.appendChild(screen === "lobby" ? renderLobby() : renderDuelTable());
 
-  // Wire victory Canvas & MVP 3D foil tilt if Victory Showcase is visible
   if (screen === "duel" && state?.winner && victoryOverlayVisible) {
     const canvas = stageHost.querySelector(".victory-canvas");
     const winSide = state[state.winner === "enemy" ? "enemy" : "player"];
@@ -699,7 +839,7 @@ function render() {
 
 // --- Live Curved SVG Targeting Arrow ---
 
-function drawAimArrow(x0, y0, x1, y1, color = "#e5b84b") {
+function drawAimArrow(x0, y0, x1, y1, color = "#e8cfa0") {
   if (!aimSvg) return;
   const dx = x1 - x0;
   const dy = y1 - y0;
@@ -708,20 +848,19 @@ function drawAimArrow(x0, y0, x1, y1, color = "#e5b84b") {
     aimSvg.innerHTML = "";
     return;
   }
-  // Dramatic upward arc like Hearthstone targeting arrow
   const mx = (x0 + x1) / 2;
   const my = Math.min(y0, y1) - Math.min(90, dist * 0.24);
   const angle = Math.atan2(y1 - my, x1 - mx) * (180 / Math.PI);
 
   aimSvg.innerHTML = `
-    <path d="M ${x0} ${y0} Q ${mx} ${my} ${x1} ${y1}" fill="none" stroke="#09080c" stroke-width="13" stroke-linecap="round" opacity="0.82"/>
-    <path d="M ${x0} ${y0} Q ${mx} ${my} ${x1} ${y1}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-dasharray="14 9"/>
+    <path d="M ${x0} ${y0} Q ${mx} ${my} ${x1} ${y1}" fill="none" stroke="rgba(7,10,18,0.85)" stroke-width="10" stroke-linecap="round"/>
+    <path d="M ${x0} ${y0} Q ${mx} ${my} ${x1} ${y1}" fill="none" stroke="${color}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="12 8"/>
     <g transform="translate(${x1}, ${y1}) rotate(${angle})">
-      <polygon points="14,0 -12,-11 -6,0 -12,11" fill="${color}" stroke="#09080c" stroke-width="2.5" stroke-linejoin="round"/>
+      <polygon points="14,0 -11,-9 -5,0 -11,9" fill="${color}" stroke="#0b0f18" stroke-width="2" stroke-linejoin="round"/>
     </g>
     <g transform="translate(${x1}, ${y1})">
-      <circle r="22" fill="none" stroke="${color}" stroke-width="2.5" stroke-dasharray="7 5" opacity="0.9"/>
-      <circle r="5" fill="${color}" stroke="#09080c" stroke-width="1.5"/>
+      <circle r="22" fill="none" stroke="${color}" stroke-width="1.8" stroke-dasharray="6 5" opacity="0.9"/>
+      <circle r="4" fill="${color}"/>
     </g>
   `;
 }
@@ -734,12 +873,11 @@ function clearDragVisuals() {
   const lane = stageHost?.querySelector('[data-drop-lane="player"]');
   if (lane) {
     lane.classList.remove("is-drop-active");
-    lane.querySelector(".drop-slot-marker")?.remove();
   }
 }
 
 function computeInsertIndex(laneEl, clientX) {
-  const tokens = Array.from(laneEl.querySelectorAll(".minion-token"));
+  const tokens = Array.from(laneEl.querySelectorAll(".lux-token"));
   if (!tokens.length) return 0;
   for (let i = 0; i < tokens.length; i += 1) {
     const r = tokens[i].getBoundingClientRect();
@@ -770,19 +908,38 @@ function isOverBattlefield(clientX, clientY) {
   return clientX >= r.left - 24 && clientX <= r.right + 24 && clientY >= r.top - 24 && clientY <= r.bottom + 36;
 }
 
-// --- Pointer Events: True Hearthstone Drag-and-Drop + Click Fallback ---
+// --- Pointer Events: Zero-Conflict Long-Press Inspector + Drag-and-Drop ---
 
 root.addEventListener("pointerdown", (ev) => {
-  if (ev.button === 2) {
-    pending = null;
-    clearDragVisuals();
-    render();
+  if (ev.button === 2) return; // Handled by contextmenu for right-click inspect / cancel
+
+  // Close pinned inspector if tapping outside it
+  if (inspectSession?.mode === "pinned" && !ev.target.closest(".inspect-card-panel")) {
+    closeInspector();
+    suppressNextClick = true;
     return;
   }
-  if (screen !== "duel" || !state || state.phase !== "play" || state.active !== "player" || state.winner) return;
+
+  if (screen !== "duel" || !state) return;
+
+  // Arm Long-Press (300ms) on ANY inspectable card, board minion, history tile, or Mulligan card
+  const inspectInfo = resolveInspectTarget(ev.target);
+  if (inspectInfo) {
+    cancelLongPress();
+    longPressStart = { x: ev.clientX, y: ev.clientY };
+    longPressTimer = setTimeout(() => {
+      longPressTimer = null;
+      // Cancel any pending drag so releasing finger won't accidentally play or attack
+      clearDragVisuals();
+      suppressNextClick = true;
+      openInspector(inspectInfo, "hold");
+    }, LONG_PRESS_MS);
+  }
+
+  if (state.phase !== "play" || state.active !== "player" || state.winner) return;
 
   // 1. Start dragging a playable Hand Card
-  const cardEl = ev.target.closest(".ink-card.is-playable");
+  const cardEl = ev.target.closest(".lux-card.is-playable");
   if (cardEl && !cardEl.closest(".mulligan-curtain")) {
     const index = Number(cardEl.getAttribute("data-hand-index"));
     const cardId = cardEl.getAttribute("data-card-id");
@@ -805,7 +962,7 @@ root.addEventListener("pointerdown", (ev) => {
   }
 
   // 2. Start dragging a ready Friendly Minion to attack
-  const minionEl = ev.target.closest('.minion-token.is-ready[data-side="player"]');
+  const minionEl = ev.target.closest('.lux-token.is-ready[data-side="player"]');
   if (minionEl && !pending) {
     const uid = minionEl.getAttribute("data-minion-uid");
     const r = minionEl.getBoundingClientRect();
@@ -823,6 +980,11 @@ root.addEventListener("pointerdown", (ev) => {
 });
 
 window.addEventListener("pointermove", (ev) => {
+  // Moving >= 8px immediately cancels long-press so drag feels 0ms-instant
+  if (longPressStart && Math.hypot(ev.clientX - longPressStart.x, ev.clientY - longPressStart.y) >= DRAG_THRESHOLD_PX) {
+    cancelLongPress();
+  }
+
   // Live aiming arrow when in click-based pending target mode
   if (pending && !drag && screen === "duel" && state?.phase === "play") {
     let ox = window.innerWidth * 0.5;
@@ -834,16 +996,18 @@ window.addEventListener("pointermove", (ev) => {
       const pt = getElementCenter(`[data-hand-index="${pending.index}"]`);
       if (pt) { ox = pt.x; oy = pt.y; }
     }
-    drawAimArrow(ox, oy, ev.clientX, ev.clientY, pending.kind === "minion-attack" ? "#ff525e" : "#f0c858");
+    drawAimArrow(ox, oy, ev.clientX, ev.clientY, pending.kind === "minion-attack" ? "#f2546b" : "#e8cfa0");
     return;
   }
 
   if (!drag) return;
   const dist = Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY);
-  if (!drag.moved && dist < 8) return;
+  if (!drag.moved && dist < DRAG_THRESHOLD_PX) return;
 
   if (!drag.moved) {
     drag.moved = true;
+    cancelLongPress();
+    closeInspector();
     playSfx("card");
     if (drag.kind === "card") {
       drag.sourceEl?.classList.add("is-dragging-source");
@@ -851,7 +1015,6 @@ window.addEventListener("pointermove", (ev) => {
       drag.ghostEl = renderHandCard(def, { index: drag.index, playable: true, selected: true, mulliganSwap: false, isGhost: true });
       dragLayer.innerHTML = "";
       dragLayer.appendChild(drag.ghostEl);
-      // Highlight valid targets if targeted card
       const valid = activeTargets();
       stageHost?.querySelectorAll("[data-target-side]").forEach((el) => {
         const match = isTargetMatch(valid, el.getAttribute("data-target-side"), el.getAttribute("data-target-type"), el.getAttribute("data-target-uid") || null);
@@ -870,7 +1033,7 @@ window.addEventListener("pointermove", (ev) => {
   if (drag.kind === "card" && drag.ghostEl) {
     const vx = ev.clientX - drag.lastX;
     drag.lastX = ev.clientX;
-    const tilt = Math.max(-18, Math.min(18, vx * 0.75));
+    const tilt = Math.max(-16, Math.min(16, vx * 0.72));
     drag.ghostEl.style.left = `${ev.clientX}px`;
     drag.ghostEl.style.top = `${ev.clientY}px`;
     drag.ghostEl.style.transform = `translate(-50%, -55%) rotate(${tilt.toFixed(1)}deg) scale(1.08)`;
@@ -887,25 +1050,33 @@ window.addEventListener("pointermove", (ev) => {
     if (need && overBoard) {
       const laneR = lane?.getBoundingClientRect();
       const oy = laneR ? laneR.top + laneR.height / 2 : window.innerHeight * 0.6;
-      drawAimArrow(ev.clientX, oy, ev.clientX, ev.clientY - 24, "#f0c858");
+      drawAimArrow(ev.clientX, oy, ev.clientX, ev.clientY - 24, "#e8cfa0");
     } else {
       aimSvg.innerHTML = "";
     }
   } else if (drag.kind === "attack") {
-    drawAimArrow(drag.originX, drag.originY, ev.clientX, ev.clientY, "#ff4d5a");
+    drawAimArrow(drag.originX, drag.originY, ev.clientX, ev.clientY, "#f2546b");
   }
 });
 
-window.addEventListener("pointerup", (ev) => {
-  if (!drag) return;
-  const session = drag;
-  if (!session.moved) {
-    // Let normal click handler manage quick taps/clicks
+function handlePointerEnd(ev) {
+  cancelLongPress();
+
+  // Release after a hold-based Long-Press closes the inspector smoothly
+  if (inspectSession?.mode === "hold") {
+    closeInspector();
     drag = null;
     return;
   }
 
-  ev.preventDefault();
+  if (!drag) return;
+  const session = drag;
+  if (!session.moved) {
+    drag = null;
+    return;
+  }
+
+  ev?.preventDefault?.();
   if (session.kind === "card") {
     const def = DUEL_CARDS[session.cardId];
     const need = cardNeedsTarget(state, "player", session.cardId);
@@ -922,7 +1093,6 @@ window.addEventListener("pointerup", (ev) => {
         flushEngineEvents();
       }
     } else if (need && overBoard) {
-      // Dropped targeted unit onto board -> enter snappy target-selection arrow mode
       pending = { kind: "card-target", index: session.index, cardId: session.cardId, insertIndex: session.insertIndex };
       showToast(`請點選「${def.skillName || def.name}」的發光目標`);
       render();
@@ -956,14 +1126,30 @@ window.addEventListener("pointerup", (ev) => {
       render();
     }
   }
+}
+
+window.addEventListener("pointerup", handlePointerEnd);
+window.addEventListener("pointercancel", () => {
+  cancelLongPress();
+  if (inspectSession?.mode === "hold") closeInspector();
+  clearDragVisuals();
 });
 
 // --- Click Interactions & Accessibility Fallback ---
 
 root.addEventListener("click", (ev) => {
+  if (suppressNextClick) {
+    suppressNextClick = false;
+    return;
+  }
+
   const actionEl = ev.target.closest("[data-action]");
   const action = actionEl?.getAttribute("data-action");
 
+  if (action === "close-inspect") {
+    closeInspector();
+    return;
+  }
   if (action === "toggle-mute") {
     toggleMute();
     render();
@@ -986,6 +1172,7 @@ root.addEventListener("click", (ev) => {
   }
   if (action === "back-lobby") {
     clearTimers();
+    closeInspector();
     pending = null;
     clearDragVisuals();
     screen = "lobby";
@@ -1017,6 +1204,7 @@ root.addEventListener("click", (ev) => {
 
   if (action === "end-turn") {
     pending = null;
+    closeInspector();
     clearDragVisuals();
     endTurn(state);
     playSfx("card");
@@ -1066,7 +1254,7 @@ root.addEventListener("click", (ev) => {
     const def = DUEL_CARDS[cardId];
     if (!def) return;
     if (state.player.mana < def.cost) {
-      showToast(`神力不足（需要 ${def.cost} 顆水晶）`);
+      showToast(`神力不足（需要 ${def.cost} 顆水晶 · 長按可檢視技能）`);
       return;
     }
     if (def.type === "minion" && state.player.board.length >= MAX_BOARD) {
@@ -1090,7 +1278,7 @@ root.addEventListener("click", (ev) => {
   }
 
   // Click fallback on ready Friendly Minion
-  const myMinion = ev.target.closest('.minion-token[data-side="player"]');
+  const myMinion = ev.target.closest('.lux-token[data-side="player"]');
   if (myMinion && !pending) {
     const uid = myMinion.getAttribute("data-minion-uid");
     const m = state.player.board.find((x) => x.uid === uid);
@@ -1111,20 +1299,41 @@ root.addEventListener("click", (ev) => {
   }
 });
 
-window.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && (pending || drag)) {
+// Right-Click: Inspect any card/minion/history tile, OR cancel pending target
+window.addEventListener("contextmenu", (ev) => {
+  if (screen !== "duel") return;
+  const info = resolveInspectTarget(ev.target);
+  if (info) {
+    ev.preventDefault();
+    cancelLongPress();
+    clearDragVisuals();
+    if (inspectSession?.mode === "pinned" && inspectSession.info.id === info.id) {
+      closeInspector();
+    } else {
+      openInspector(info, "pinned");
+    }
+    return;
+  }
+  if (pending || drag || inspectSession) {
+    ev.preventDefault();
     pending = null;
+    closeInspector();
     clearDragVisuals();
     render();
   }
 });
 
-window.addEventListener("contextmenu", (ev) => {
-  if (pending || drag) {
-    ev.preventDefault();
-    pending = null;
-    clearDragVisuals();
-    render();
+window.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    if (inspectSession) {
+      closeInspector();
+      return;
+    }
+    if (pending || drag) {
+      pending = null;
+      clearDragVisuals();
+      render();
+    }
   }
 });
 
