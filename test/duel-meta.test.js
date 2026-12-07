@@ -107,3 +107,18 @@ test("friends prototype supports adding by UID, rejecting self/duplicates, and r
   assert.equal(addFriendByUid(meta, "kb-9988-ath").ok, false);
   assert.equal(removeFriendByUid(meta, "KB-9988-ATH"), true);
 });
+
+test("turn countdown timer defaults to 45s with 15s rope warning and BGM settings persist cleanly", async () => {
+  const { TURN_TIMER_OPTIONS, getTurnTimerWarningThreshold } = await import("../js/duel-meta.js");
+  assert.ok(TURN_TIMER_OPTIONS.some((o) => o.value === 45));
+  assert.equal(getTurnTimerWarningThreshold(45), 15);
+  assert.equal(getTurnTimerWarningThreshold(30), 12);
+  assert.equal(getTurnTimerWarningThreshold(60), 15);
+  assert.equal(getTurnTimerWarningThreshold(0), 0);
+
+  const meta = createDefaultMeta(88);
+  assert.equal(meta.settings.turnTimerSeconds, 45);
+  assert.equal(meta.settings.bgmEnabled, true);
+  assert.equal(meta.settings.bgmVolume, 48);
+});
+

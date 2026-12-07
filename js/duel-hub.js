@@ -1,8 +1,7 @@
 /**
- * Kinboard Duel — JP/KR Flagship Minimalist Meta-Game Screens Renderer (Step 2).
- * Renders: Home Showcase Hub, 2-Column Deck Builder, Mythic Codex,
- * Player Profile, Friends Hall Prototype, and System Settings.
- * Keeps duel-ui.js clean and focused on the 16:9 battlefield.
+ * Kinboard Duel — Commercial Flagship Meta-Game Hub Renderer.
+ * Uses clean luxury pull-down menus (`<select class="lux-select">`) across
+ * Home Hub, Deck Builder, Mythic Codex, Player Profile, Friends Hall & Settings.
  */
 
 import { DUEL_CARDS, DUEL_LEADERS, DUEL_LEADER_LIST } from "./duel-cards.js";
@@ -13,6 +12,7 @@ import {
   MAX_COPIES,
   PLAYER_TITLES,
   PRESET_DECKS,
+  TURN_TIMER_OPTIONS,
   getAllDecks,
   getDeckById,
   validateDeck,
@@ -33,6 +33,28 @@ function h(tag, attrs = {}, children = []) {
     el.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
   }
   return el;
+}
+
+/**
+ * Unified Luxury Pull-Down Menu (`<select class="lux-select">`) with custom chamfered gold chevron.
+ */
+function renderSelect({ name, value, options, label = null, ariaLabel = "", compact = false }) {
+  const select = h("select", {
+    class: `lux-select${compact ? " is-compact" : ""}`,
+    "data-select": name,
+    "aria-label": ariaLabel || label || name,
+  }, options.map((opt) => {
+    const o = h("option", { value: String(opt.value) }, [opt.label]);
+    if (String(opt.value) === String(value)) o.selected = true;
+    return o;
+  }));
+
+  const wrap = h("div", { class: `lux-select-wrap${compact ? " is-compact" : ""}` }, [select]);
+  if (!label) return wrap;
+  return h("label", { class: "lux-select-field" }, [
+    h("span", { class: "lsf-label" }, [label]),
+    wrap,
+  ]);
 }
 
 function calcWinRate(stats) {
@@ -91,16 +113,13 @@ function renderTopBar(meta, activeScreen, isMuted) {
         type: "button",
         class: "icon-seal",
         "data-action": "toggle-mute",
-        title: isMuted ? "開啟音效" : "靜音",
+        title: isMuted ? "開啟音樂與音效" : "靜音",
       }, [svgIcon(isMuted ? "soundOff" : "soundOn", "is-ico")]),
-      h("a", { class: "icon-seal", href: "./index.html", title: "返回 3D 棋盤主站" }, [
-        svgIcon("exit", "is-ico"),
-      ]),
     ]),
   ]);
 }
 
-// --- 1. HOME SHOWCASE HUB (JP/KR Featured God + Diagonal Command Menu) ---
+// --- 1. HOME SHOWCASE HUB (Featured God + Pull-Down Matchup Selector) ---
 
 function renderHomeView(meta, hubUi) {
   const showcaseId = meta.profile.showcaseLeader || "athena";
@@ -108,6 +127,7 @@ function renderHomeView(meta, hubUi) {
   const quotes = LEADER_QUOTES[god.id] || LEADER_QUOTES.athena;
   const quote = quotes[hubUi.quoteIndex % quotes.length];
 
+  const allDecks = getAllDecks(meta);
   const myDeck = getDeckById(meta, meta.selectedDeckId);
   const myDeckCheck = validateDeck(myDeck.cards);
   const enemyDeck = getDeckById(meta, meta.selectedEnemyPresetId);
@@ -115,7 +135,7 @@ function renderHomeView(meta, hubUi) {
   const myLeader = DUEL_LEADERS[myDeck.leaderId] || DUEL_LEADERS.athena;
 
   return h("div", { class: "home-grid" }, [
-    // Left: Featured Showcase Leader
+    // Left: Featured Showcase Leader + Clean Pull-Down Switcher
     h("section", { class: "home-showcase", style: `--accent:${god.accent}` }, [
       h("button", {
         type: "button",
@@ -130,47 +150,60 @@ function renderHomeView(meta, hubUi) {
           h("p", {}, [`「${quote}」`]),
         ]),
       ]),
-      h("div", { class: "showcase-switcher" }, [
-        h("span", { class: "ss-label" }, ["看板神祇"]),
-        ...DUEL_LEADER_LIST.map((l) => h("button", {
-          type: "button",
-          class: `ss-pill${l.id === god.id ? " is-active" : ""}`,
-          "data-action": "set-showcase",
-          "data-leader": l.id,
-        }, [l.name])),
+      h("div", { class: "showcase-switcher is-dropdown" }, [
+        renderSelect({
+          name: "showcase-leader",
+          value: god.id,
+          label: "看板神祇",
+          compact: true,
+          options: DUEL_LEADER_LIST.map((l) => ({
+            value: l.id,
+            label: `${l.name}（${l.factionName}）`,
+          })),
+        }),
       ]),
     ]),
 
-    // Right: JP/KR Command Deck & Navigation Tiles
+    // Right: Command Deck & Pull-Down Matchup
     h("section", { class: "home-menu-col" }, [
       h("div", { class: "home-brand-head" }, [
-        h("span", { class: "brand-kicker" }, ["KINBOARD DUEL · 16:9 TABLETOP CCG"]),
+        h("span", { class: "brand-kicker" }, ["KINBOARD DUEL · MYTHIC TACTICAL CCG"]),
         h("h1", {}, ["神裔對決"]),
       ]),
 
-      // Primary Duel Launch Card
       h("div", { class: "home-battle-card" }, [
         h("div", { class: "hbc-matchup" }, [
-          h("div", { class: "hbc-side" }, [
+          h("div", { class: "hbc-side is-select-side" }, [
             h("img", { src: myLeader.art, alt: myDeck.name, draggable: "false" }),
-            h("div", {}, [
-              h("span", { class: "hbc-kicker" }, ["出戰牌組"]),
-              h("strong", {}, [myDeck.name]),
-              h("small", {}, [myDeck.preset ? `預設 · ${myDeck.tag}` : `自訂 · ${myDeckCheck.count}/20 張`]),
+            h("div", { class: "hbc-select-col" }, [
+              h("span", { class: "hbc-kicker" }, ["我方出戰牌組"]),
+              renderSelect({
+                name: "home-player-deck",
+                value: myDeck.id,
+                ariaLabel: "選擇我方出戰牌組",
+                compact: true,
+                options: allDecks.map((d) => ({
+                  value: d.id,
+                  label: `${d.name}${d.preset ? `（${d.tag}）` : "（自訂）"}`,
+                })),
+              }),
             ]),
           ]),
           h("span", { class: "hbc-vs" }, ["VS"]),
-          h("button", {
-            type: "button",
-            class: "hbc-side is-enemy-pick",
-            "data-action": "cycle-enemy-preset",
-            title: "點擊切換 AI 對手預設牌組",
-          }, [
+          h("div", { class: "hbc-side is-select-side" }, [
             h("img", { src: enemyLeader.art, alt: enemyDeck.name, draggable: "false" }),
-            h("div", {}, [
-              h("span", { class: "hbc-kicker" }, ["點擊切換對手"]),
-              h("strong", {}, [`${enemyLeader.name} · ${enemyDeck.name}`]),
-              h("small", {}, [enemyDeck.tag || "預設牌組"]),
+            h("div", { class: "hbc-select-col" }, [
+              h("span", { class: "hbc-kicker" }, ["AI 對手牌組"]),
+              renderSelect({
+                name: "home-enemy-deck",
+                value: enemyDeck.id,
+                ariaLabel: "選擇 AI 對手牌組",
+                compact: true,
+                options: PRESET_DECKS.map((d) => {
+                  const ld = DUEL_LEADERS[d.leaderId];
+                  return { value: d.id, label: `${ld?.name || ""} · ${d.name}` };
+                }),
+              }),
             ]),
           ]),
         ]),
@@ -181,7 +214,11 @@ function renderHomeView(meta, hubUi) {
           disabled: !myDeckCheck.valid ? "disabled" : null,
         }, [
           svgIcon("sword", "cta-ico"),
-          h("span", {}, [myDeckCheck.valid ? "進入神殿對戰" : `目前牌組不足 20 張（${myDeckCheck.count}/20）`]),
+          h("span", {}, [
+            myDeckCheck.valid
+              ? `進入神殿對戰${meta.settings.turnTimerSeconds ? `（${meta.settings.turnTimerSeconds}秒回合制）` : ""}`
+              : `目前牌組不足 20 張（${myDeckCheck.count}/20）`,
+          ]),
         ]),
       ]),
 
@@ -212,7 +249,7 @@ function renderHomeView(meta, hubUi) {
           svgIcon("friends", "tile-ico"),
           h("div", {}, [
             h("strong", {}, ["好友大廳"]),
-            h("span", {}, [`${meta.friends.length} 位戰友 · UID 模擬切磋`]),
+            h("span", {}, [`${meta.friends.length} 位戰友 · 線上 1v1 開房`]),
           ]),
         ]),
       ]),
@@ -220,15 +257,15 @@ function renderHomeView(meta, hubUi) {
       h("div", { class: "home-sub-row" }, [
         h("button", { type: "button", class: "lux-btn", "data-action": "nav-screen", "data-screen": "settings" }, [
           svgIcon("settings", "btn-ico"),
-          h("span", {}, ["系統設定"]),
+          h("span", {}, ["音樂・回合倒數・系統設定"]),
         ]),
-        h("span", { class: "home-tip" }, ["提示：對戰與圖鑑中長按或右鍵任意卡牌可檢視完整入場特技"]),
+        h("span", { class: "home-tip" }, ["長按或右鍵任意卡牌可開啟高清技能檢視"]),
       ]),
     ]),
   ]);
 }
 
-// --- 2. DECK BUILDER (4 Presets + Custom 20-Card Builder + Mana Curve + Deck Codes) ---
+// --- 2. DECK BUILDER (Pull-Down Filters + Pull-Down Deck Switcher + Mana Curve) ---
 
 function renderDeckBuilderView(meta, hubUi) {
   const allDecks = getAllDecks(meta);
@@ -246,42 +283,42 @@ function renderDeckBuilderView(meta, hubUi) {
     return true;
   }).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name, "zh-Hant"));
 
-  // Group current deck cards cleanly by cardId sorted by cost
   const uniqueInDeck = Object.entries(check.counts)
     .map(([cardId, qty]) => ({ card: DUEL_CARDS[cardId], qty }))
     .filter((x) => x.card)
     .sort((a, b) => a.card.cost - b.card.cost || a.card.name.localeCompare(b.card.name, "zh-Hant"));
 
   return h("div", { class: "builder-grid" }, [
-    // Left: Filterable Full-Bleed Card Collection
+    // Left: Pull-Down Filter Bar + Card Collection
     h("section", { class: "builder-collection" }, [
-      h("div", { class: "filter-bar" }, [
-        h("div", { class: "filter-group" }, [
-          { id: "all", label: "全部神域" },
-          { id: "olympus", label: "奧林匹斯" },
-          { id: "underworld", label: "冥界幽府" },
-          { id: "ocean", label: "深海神域" },
-        ].map((f) => h("button", {
-          type: "button",
-          class: `chip-btn${hubUi.deckFaction === f.id ? " is-active" : ""}`,
-          "data-action": "deck-filter-faction",
-          "data-faction": f.id,
-        }, [f.label]))),
-
-        h("div", { class: "filter-group" }, [
-          { id: "all", label: "全費" },
-          { id: "1", label: "1" },
-          { id: "2", label: "2" },
-          { id: "3", label: "3" },
-          { id: "4", label: "4" },
-          { id: "5", label: "5" },
-          { id: "6", label: "6+" },
-        ].map((c) => h("button", {
-          type: "button",
-          class: `chip-btn is-cost${hubUi.deckCost === c.id ? " is-active" : ""}`,
-          "data-action": "deck-filter-cost",
-          "data-cost": c.id,
-        }, [c.label]))),
+      h("div", { class: "filter-bar is-dropdown-bar" }, [
+        renderSelect({
+          name: "deck-faction",
+          value: hubUi.deckFaction,
+          label: "神域陣營",
+          compact: true,
+          options: [
+            { value: "all", label: "全部神域（25）" },
+            { value: "olympus", label: "奧林匹斯（10）" },
+            { value: "underworld", label: "冥界幽府（10）" },
+            { value: "ocean", label: "深海神域（5）" },
+          ],
+        }),
+        renderSelect({
+          name: "deck-cost",
+          value: hubUi.deckCost,
+          label: "神力費用",
+          compact: true,
+          options: [
+            { value: "all", label: "全部費用" },
+            { value: "1", label: "1 費" },
+            { value: "2", label: "2 費" },
+            { value: "3", label: "3 費" },
+            { value: "4", label: "4 費" },
+            { value: "5", label: "5 費" },
+            { value: "6", label: "6 費以上" },
+          ],
+        }),
       ]),
 
       h("div", { class: "collection-hint" }, [
@@ -317,25 +354,25 @@ function renderDeckBuilderView(meta, hubUi) {
       })),
     ]),
 
-    // Right: Active Deck Sheet + Mana Curve + Code Import/Export
+    // Right: Active Deck Sheet with Pull-Down Selector + Mana Curve + Code Import/Export
     h("aside", { class: "builder-sheet" }, [
-      h("div", { class: "deck-selector-strip" }, [
-        ...allDecks.map((d) => h("button", {
-          type: "button",
-          class: `deck-tab-pill${d.id === editingDeck.id ? " is-active" : ""}${d.id === meta.selectedDeckId ? " is-equipped" : ""}`,
-          "data-action": "select-edit-deck",
-          "data-deck-id": d.id,
-        }, [
-          h("span", {}, [d.name]),
-          d.id === meta.selectedDeckId ? svgIcon("check", "dt-ico") : null,
-        ])),
-        h("button", { type: "button", class: "deck-tab-pill is-new", "data-action": "new-custom-deck" }, [
-          svgIcon("plus", "dt-ico"),
+      h("div", { class: "deck-select-row" }, [
+        renderSelect({
+          name: "edit-deck",
+          value: editingDeck.id,
+          ariaLabel: "切換編輯中牌組",
+          compact: true,
+          options: allDecks.map((d) => ({
+            value: d.id,
+            label: `${d.id === meta.selectedDeckId ? "★ " : ""}${d.name}${d.preset ? "（預設）" : "（自訂）"}`,
+          })),
+        }),
+        h("button", { type: "button", class: "lux-btn is-xs", "data-action": "new-custom-deck" }, [
+          svgIcon("plus", "btn-ico"),
           h("span", {}, ["新建"]),
         ]),
       ]),
 
-      // Deck Identity Header & Tools
       h("div", { class: "sheet-header" }, [
         isCustom ? h("div", { class: "sheet-edit-row" }, [
           h("input", {
@@ -369,19 +406,20 @@ function renderDeckBuilderView(meta, hubUi) {
           ]),
         ]),
 
-        // Leader Picker for Custom Deck
         isCustom ? h("div", { class: "leader-mini-pick" }, [
-          h("span", {}, ["出戰領袖："]),
-          ...DUEL_LEADER_LIST.map((l) => h("button", {
-            type: "button",
-            class: `chip-btn${editingDeck.leaderId === l.id ? " is-active" : ""}`,
-            "data-action": "set-deck-leader",
-            "data-leader": l.id,
-          }, [l.name])),
+          renderSelect({
+            name: "deck-leader",
+            value: editingDeck.leaderId,
+            label: "出戰領袖",
+            compact: true,
+            options: DUEL_LEADER_LIST.map((l) => ({
+              value: l.id,
+              label: `${l.name}（${l.factionName}）`,
+            })),
+          }),
         ]) : null,
       ]),
 
-      // Live Mana Curve Chart (Costs 1 -> 6+)
       h("div", { class: "mana-curve-box" }, [
         h("div", { class: "mc-head" }, [
           h("span", {}, ["法力曲線"]),
@@ -399,7 +437,6 @@ function renderDeckBuilderView(meta, hubUi) {
         })),
       ]),
 
-      // Deck Card List
       h("div", { class: "deck-list-scroll" }, uniqueInDeck.length
         ? uniqueInDeck.map(({ card, qty }) => h("div", {
           class: `deck-row${isCustom ? " is-removable" : ""}`,
@@ -415,7 +452,6 @@ function renderDeckBuilderView(meta, hubUi) {
         ]))
         : [h("div", { class: "empty-hint" }, ["點擊左側卡牌開始構築你的 20 張牌組"])]),
 
-      // Deck Code + Equip / Launch Footer
       h("div", { class: "sheet-footer" }, [
         h("div", { class: "sheet-code-row" }, [
           h("button", { type: "button", class: "lux-btn is-xs", "data-action": "export-deck-code", "data-deck-id": editingDeck.id }, [
@@ -453,7 +489,7 @@ function renderDeckBuilderView(meta, hubUi) {
   ]);
 }
 
-// --- 3. MYTHIC CODEX (Full-Bleed Gallery + HD Skill Inspector) ---
+// --- 3. MYTHIC CODEX (Pull-Down Category Filter + HD Inspector) ---
 
 function renderCodexView(hubUi) {
   const filter = hubUi.codexFilter || "all";
@@ -470,18 +506,19 @@ function renderCodexView(hubUi) {
         h("span", { class: "brand-kicker" }, ["MYTHIC ARCHIVE · 神話圖鑑"]),
         h("h2", {}, ["眾神與隨從典藏"]),
       ]),
-      h("div", { class: "filter-group" }, [
-        { id: "all", label: "全部收錄" },
-        { id: "leaders", label: `神域領袖 (${DUEL_LEADER_LIST.length})` },
-        { id: "olympus", label: "奧林匹斯 (10)" },
-        { id: "underworld", label: "冥界幽府 (10)" },
-        { id: "ocean", label: "深海神域 (5)" },
-      ].map((tab) => h("button", {
-        type: "button",
-        class: `chip-btn${filter === tab.id ? " is-active" : ""}`,
-        "data-action": "codex-filter",
-        "data-filter": tab.id,
-      }, [tab.label]))),
+      renderSelect({
+        name: "codex-filter",
+        value: filter,
+        label: "圖鑑篩選",
+        compact: true,
+        options: [
+          { value: "all", label: `全部收錄（${DUEL_LEADER_LIST.length} 領袖＋${COLLECTIBLE_CARDS.length} 隨從）` },
+          { value: "leaders", label: `神域領袖（${DUEL_LEADER_LIST.length}）` },
+          { value: "olympus", label: "奧林匹斯陣營（10）" },
+          { value: "underworld", label: "冥界幽府陣營（10）" },
+          { value: "ocean", label: "深海神域陣營（5）" },
+        ],
+      }),
     ]),
 
     h("div", { class: "codex-scroll" }, [
@@ -521,7 +558,7 @@ function renderCodexView(hubUi) {
   ]);
 }
 
-// --- 4. PLAYER PROFILE (Identity, Titles, Career Stats & Match History) ---
+// --- 4. PLAYER PROFILE (Pull-Down Avatar & Title Selectors + Career Stats) ---
 
 function renderProfileView(meta) {
   const { profile } = meta;
@@ -529,7 +566,6 @@ function renderProfileView(meta) {
   const avatar = DUEL_LEADERS[profile.avatarLeader] || DUEL_LEADERS.athena;
 
   return h("div", { class: "profile-grid" }, [
-    // Left: Identity Editor
     h("section", { class: "profile-card" }, [
       h("div", { class: "pc-banner" }, [
         h("img", { src: avatar.art, alt: profile.nickname, draggable: "false" }),
@@ -556,25 +592,22 @@ function renderProfileView(meta) {
           ]),
         ]),
 
-        h("div", { class: "form-field" }, [
-          h("span", {}, ["代表頭像"]),
-          h("div", { class: "filter-group" }, DUEL_LEADER_LIST.map((l) => h("button", {
-            type: "button",
-            class: `chip-btn${profile.avatarLeader === l.id ? " is-active" : ""}`,
-            "data-action": "set-avatar-leader",
-            "data-leader": l.id,
-          }, [l.name]))),
-        ]),
+        renderSelect({
+          name: "avatar-leader",
+          value: profile.avatarLeader,
+          label: "代表頭像領袖",
+          options: DUEL_LEADER_LIST.map((l) => ({
+            value: l.id,
+            label: `${l.name}（${l.factionName}）`,
+          })),
+        }),
 
-        h("div", { class: "form-field" }, [
-          h("span", {}, ["神域稱號"]),
-          h("div", { class: "filter-group" }, PLAYER_TITLES.map((t) => h("button", {
-            type: "button",
-            class: `chip-btn${profile.title === t ? " is-active" : ""}`,
-            "data-action": "set-player-title",
-            "data-title": t,
-          }, [t]))),
-        ]),
+        renderSelect({
+          name: "player-title",
+          value: profile.title,
+          label: "神域稱號",
+          options: PLAYER_TITLES.map((t) => ({ value: t, label: t })),
+        }),
 
         h("div", { class: "uid-copy-box" }, [
           h("div", {}, [
@@ -589,7 +622,6 @@ function renderProfileView(meta) {
       ]),
     ]),
 
-    // Right: Career Stats + Recent Matches
     h("section", { class: "profile-stats-col" }, [
       h("div", { class: "career-stat-grid" }, [
         h("div", { class: "cstat-tile" }, [h("strong", {}, [String(stats.wins)]), h("span", {}, ["總勝場"])]),
@@ -627,7 +659,7 @@ function renderProfileView(meta) {
   ]);
 }
 
-// --- 5. FRIENDS HALL & REAL-TIME 1v1 ONLINE ROOMS (Firebase Free Tier) ---
+// --- 5. FRIENDS HALL & REAL-TIME 1v1 ONLINE ROOMS ---
 
 function renderFriendsView(meta, onlineStatus, hubUi) {
   const isOnline = Boolean(onlineStatus?.connected);
@@ -644,7 +676,6 @@ function renderFriendsView(meta, onlineStatus, hubUi) {
       ]),
     ]),
 
-    // Live 1v1 Online Room Strip
     h("div", { class: "online-room-strip" }, [
       h("div", { class: "ors-left" }, [
         h("strong", {}, ["即時 1v1 好友開房"]),
@@ -748,24 +779,58 @@ function renderFriendsView(meta, onlineStatus, hubUi) {
   ]);
 }
 
-// --- 6. SYSTEM SETTINGS (Audio, Speed, FX, Firebase Cloud Config, Reset) ---
+// --- 6. SYSTEM SETTINGS (BGM, Reworked SFX Preview, Turn Timer & Pull-Down Controls) ---
 
 function renderSettingsView(meta, hubUi, onlineStatus) {
   const { settings } = meta;
   const isOnline = Boolean(onlineStatus?.connected);
+  const bgmVol = settings.bgmVolume ?? 48;
+  const bgmOn = settings.bgmEnabled !== false;
+  const turnSecs = settings.turnTimerSeconds ?? 45;
+
   return h("div", { class: "settings-view" }, [
     h("div", { class: "view-head" }, [
       h("div", {}, [
-        h("span", { class: "brand-kicker" }, ["SYSTEM CONFIG · 系統設定"]),
-        h("h2", {}, ["音效、節奏、雲端連線與存檔"]),
+        h("span", { class: "brand-kicker" }, ["SYSTEM CONFIG · 系統與音訊設定"]),
+        h("h2", {}, ["管弦背景音樂、音效、回合倒數與雲端連線"]),
       ]),
     ]),
 
     h("div", { class: "settings-grid" }, [
       h("div", { class: "setting-card" }, [
         h("div", { class: "sc-meta" }, [
-          h("strong", {}, ["音效與音量"]),
-          h("span", {}, ["控制對戰出牌、撞擊與勝出號角合成音效"]),
+          h("strong", {}, ["管弦背景音樂（BGM · 立體混響）"]),
+          h("span", {}, ["大廳《奧林匹斯聖殿》與對戰《眾神交鋒》自動切換"]),
+        ]),
+        h("div", { class: "sc-control is-col" }, [
+          h("div", { class: "vol-row" }, [
+            h("input", {
+              type: "range",
+              min: "0",
+              max: "100",
+              value: String(bgmVol),
+              class: "lux-slider",
+              "data-input": "bgm-volume",
+            }),
+            h("strong", { class: "vol-val is-bgm-val" }, [`${bgmVol}%`]),
+          ]),
+          renderSelect({
+            name: "setting-bgm-enabled",
+            value: String(bgmOn),
+            ariaLabel: "背景音樂開關",
+            compact: true,
+            options: [
+              { value: "true", label: "開啟管弦背景音樂（推薦）" },
+              { value: "false", label: "關閉背景音樂（僅保留戰鬥音效）" },
+            ],
+          }),
+        ]),
+      ]),
+
+      h("div", { class: "setting-card" }, [
+        h("div", { class: "sc-meta" }, [
+          h("strong", {}, ["戰鬥音效（SFX · 重擊／盾擊／勝利交響）"]),
+          h("span", {}, ["調整衝鋒撞擊、利刃破空、守護盾鏘與凱旋號角音量"]),
         ]),
         h("div", { class: "sc-control is-col" }, [
           h("div", { class: "vol-row" }, [
@@ -777,65 +842,59 @@ function renderSettingsView(meta, hubUi, onlineStatus) {
               class: "lux-slider",
               "data-input": "sfx-volume",
             }),
-            h("strong", { class: "vol-val" }, [`${settings.sfxVolume}%`]),
+            h("strong", { class: "vol-val is-sfx-val" }, [`${settings.sfxVolume}%`]),
           ]),
           h("div", { class: "filter-group" }, [
+            h("button", { type: "button", class: "lux-btn is-xs", "data-action": "test-attack-sfx" }, ["試聽重擊音效"]),
+            h("button", { type: "button", class: "lux-btn is-xs", "data-action": "test-victory-sfx" }, ["試聽勝利交響"]),
             h("button", {
               type: "button",
-              class: `chip-btn${!settings.muted ? " is-active" : ""}`,
-              "data-action": "setting-mute",
-              "data-val": "false",
-            }, ["開啟音效"]),
-            h("button", {
-              type: "button",
-              class: `chip-btn${settings.muted ? " is-active" : ""}`,
-              "data-action": "setting-mute",
-              "data-val": "true",
-            }, ["靜音"]),
-            h("button", { type: "button", class: "chip-btn", "data-action": "test-sfx" }, ["試聽音效"]),
+              class: "lux-btn is-xs",
+              "data-action": "toggle-mute",
+            }, [settings.muted ? "解除全靜音" : "全部靜音"]),
           ]),
         ]),
       ]),
 
       h("div", { class: "setting-card" }, [
         h("div", { class: "sc-meta" }, [
-          h("strong", {}, ["對手 AI 出牌節奏"]),
-          h("span", {}, ["調整敵方回合每步動畫間隔速度"]),
+          h("strong", {}, ["回合倒數計時與燒繩警告"]),
+          h("span", {}, ["每回合結束前 15 秒觸發神焰燒繩與滴答音效，歸零自動換回合"]),
         ]),
-        h("div", { class: "filter-group" }, [
-          h("button", {
-            type: "button",
-            class: `chip-btn${settings.battleSpeed === "normal" ? " is-active" : ""}`,
-            "data-action": "setting-speed",
-            "data-val": "normal",
-          }, ["標準節奏"]),
-          h("button", {
-            type: "button",
-            class: `chip-btn${settings.battleSpeed === "fast" ? " is-active" : ""}`,
-            "data-action": "setting-speed",
-            "data-val": "fast",
-          }, ["極速快節奏"]),
-        ]),
+        renderSelect({
+          name: "setting-turn-timer",
+          value: String(turnSecs),
+          ariaLabel: "每回合倒數秒數",
+          options: TURN_TIMER_OPTIONS,
+        }),
       ]),
 
       h("div", { class: "setting-card" }, [
         h("div", { class: "sc-meta" }, [
-          h("strong", {}, ["戰場震動與勝出粒子特效"]),
-          h("span", {}, ["舊款手機或偏好簡潔畫面可切換為精簡模式"]),
+          h("strong", {}, ["對戰節奏與特效品質"]),
+          h("span", {}, ["調整 AI 出牌速度、攻擊衝鋒斬擊與勝方粒子效果"]),
         ]),
-        h("div", { class: "filter-group" }, [
-          h("button", {
-            type: "button",
-            class: `chip-btn${settings.fxEnabled ? " is-active" : ""}`,
-            "data-action": "setting-fx",
-            "data-val": "true",
-          }, ["華麗全開"]),
-          h("button", {
-            type: "button",
-            class: `chip-btn${!settings.fxEnabled ? " is-active" : ""}`,
-            "data-action": "setting-fx",
-            "data-val": "false",
-          }, ["精簡省電"]),
+        h("div", { class: "sc-control is-col" }, [
+          renderSelect({
+            name: "setting-speed",
+            value: settings.battleSpeed,
+            label: "AI 出牌節奏",
+            compact: true,
+            options: [
+              { value: "normal", label: "標準電影節奏（推薦）" },
+              { value: "fast", label: "極速快節奏" },
+            ],
+          }),
+          renderSelect({
+            name: "setting-fx",
+            value: String(settings.fxEnabled),
+            label: "戰鬥與勝方特效",
+            compact: true,
+            options: [
+              { value: "true", label: "華麗全開（衝鋒斬擊＋粒子慶典）" },
+              { value: "false", label: "精簡省電模式" },
+            ],
+          }),
         ]),
       ]),
 

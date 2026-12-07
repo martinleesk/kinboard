@@ -1,37 +1,21 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-Hant" translate="no">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#070b16" />
-    <meta name="description" content="神裔棋盤：固定六席。選好模式和人物後，均等抽一則故事並攤開專用地圖。" />
-    <title>神裔棋盤 Kinboard</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%23070b16' width='64' height='64'/%3E%3Cpath d='M32 8l16 8v12c0 12-7 20-16 24C23 48 16 40 16 28V16z' fill='none' stroke='%23e6c56a' stroke-width='3'/%3E%3C/svg%3E" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./css/styles.css" />
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "./vendor/three/build/three.module.js",
-          "three/addons/": "./vendor/three/examples/jsm/"
-        }
-      }
-    </script>
-  </head>
-  <body>
-    <aside class="duel-portal-bar" aria-label="全新主打模式入口">
-      <div class="dpb-copy">
-        <span class="dpb-tag">NEW · 主打新作</span>
-        <strong>《神裔對決 Kinboard Duel》</strong>
-        <span class="dpb-sub">日韓賽璐璐 SSR 立繪 · 16:9 橫向 1v1 神話卡牌對戰（免 3D 載入即開即玩）</span>
-      </div>
-      <a class="dpb-cta" href="./duel.html">立即進入對決 →</a>
-    </aside>
-    <div id="app"></div>
-    <noscript><p class="noscript">需要開啟 JavaScript，才能入局。</p></noscript>
-    <script type="module" src="./js/main.js"></script>
-  </body>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#070a12" />
+  <meta name="description" content="《神裔對決 Kinboard Duel》— 希臘神話 1v1 橫向戰術卡牌對戰，支援自訂牌組、神話圖鑑與 Firebase 即時好友開房。" />
+  <title>神裔對決 Kinboard Duel</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%23070a12' width='64' height='64'/%3E%3Cpath d='M32 8l16 8v12c0 12-7 20-16 24C23 48 16 40 16 28V16z' fill='none' stroke='%23e8cfa0' stroke-width='3'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/duel.css" />
+</head>
+<body>
+  <div id="duel-app" class="duel-root" aria-live="polite"></div>
+  <noscript><p style="padding:24px;color:#f4efe4">需要開啟 JavaScript 才能進入《神裔對決》。 </p></noscript>
+  <script type="module" src="./js/duel-ui.js"></script>
+</body>
 </html>

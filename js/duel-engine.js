@@ -356,7 +356,7 @@ function cleanupDeadMinions(state, creditSideKey = null) {
     side.board = side.board.filter((m) => m.hp > 0);
     for (const d of dead) {
       side.graveyard.push(d.cardId);
-      pushEvent(state, { kind: "death", side: sideKey, uid: d.uid, cardId: d.cardId, name: d.name });
+      pushEvent(state, { kind: "death", side: sideKey, uid: d.uid, cardId: d.cardId, name: d.name, faction: d.faction });
       addLog(state, `「${d.name}」陣亡。`, { kind: "death", side: sideKey, cardId: d.cardId });
       if (creditSideKey && creditSideKey !== sideKey) {
         state[creditSideKey].stats.minionsSlain += 1;
@@ -577,7 +577,16 @@ export function attackWithMinion(state, sideKey, attackerUid, target) {
   const oppKey = otherSide(sideKey);
 
   if (target.type === "hero") {
-    pushEvent(state, { kind: "attack", side: sideKey, attackerUid: minion.uid, targetSide: oppKey, targetType: "hero" });
+    pushEvent(state, {
+      kind: "attack",
+      side: sideKey,
+      attackerUid: minion.uid,
+      attackerFaction: minion.faction,
+      amount: minion.atk,
+      targetSide: oppKey,
+      targetType: "hero",
+      targetTaunt: false,
+    });
     dealDamageToHero(state, oppKey, minion.atk, sideKey, minion.cardId);
     addLog(state, `「${minion.name}」直擊 ${state[oppKey].name}，造成 ${minion.atk} 點傷害！`, {
       kind: "attack",
@@ -592,9 +601,12 @@ export function attackWithMinion(state, sideKey, attackerUid, target) {
       kind: "attack",
       side: sideKey,
       attackerUid: minion.uid,
+      attackerFaction: minion.faction,
+      amount: minion.atk,
       targetSide: oppKey,
       targetType: "minion",
       targetUid: defender.uid,
+      targetTaunt: Boolean(defender.taunt),
     });
     const atkDmg = minion.atk;
     const defDmg = defender.atk;

@@ -26,12 +26,26 @@ import {
   validTargetList,
 } from "./duel-engine.js";
 import { stepDuelAi } from "./duel-ai.js";
-import { isMuted, playSfx, setMuted, setVolume, toggleMute } from "./arena-audio.js";
+import {
+  isMuted,
+  playSfx,
+  setBgmEnabled,
+  setBgmScene,
+  setBgmVolume,
+  setMuted,
+  setVolume,
+  toggleMute,
+  unlockAudioOnGesture,
+} from "./duel-audio.js";
 import { svgIcon } from "./duel-icons.js";
 import {
+  animateMinionLunge,
   attachFoilTilt,
+  spawnAttackSlash,
+  spawnDeathBurst,
   spawnFloater,
   spawnShatterShards,
+  spawnShieldDeflect,
   spawnShockwave,
   startVictoryCanvas,
   triggerShake,
@@ -46,6 +60,7 @@ import {
   deleteCustomDeck,
   exportDeckCode,
   getDeckById,
+  getTurnTimerWarningThreshold,
   importDeckCode,
   loadMeta,
   recordDuelResult,
@@ -78,6 +93,9 @@ const DRAG_THRESHOLD_PX = 8;
 let meta = loadMeta();
 setMuted(meta.settings.muted);
 setVolume((meta.settings.sfxVolume ?? 85) / 100);
+setBgmEnabled(meta.settings.bgmEnabled !== false);
+setBgmVolume((meta.settings.bgmVolume ?? 48) / 100);
+setBgmScene("lobby");
 
 let screen = "home"; // "home" | "decks" | "codex" | "profile" | "friends" | "settings" | "duel"
 let activePlayerDeckId = meta.selectedDeckId;
@@ -108,6 +126,16 @@ let portraitDismissed = !meta.settings.portraitPrompt;
 let toastText = "";
 let toastTimer = null;
 
+// Per-Round Countdown Timer & Burning Fuse State
+const turnClock = {
+  total: 45,
+  remaining: 45,
+  warningAt: 15,
+  turnKey: "",
+  lastTickSec: -1,
+  intervalId: null,
+};
+
 // Long-Press / Right-Click Inspector State
 let longPressTimer = null;
 let longPressStart = null;
@@ -137,10 +165,20 @@ function copyTextSafe(text) {
   }
 }
 
+function stopTurnTimer() {
+  if (turnClock.intervalId) {
+    clearInterval(turnClock.intervalId);
+    turnClock.intervalId = null;
+  }
+  turnClock.turnKey = "";
+  turnClock.lastTickSec = -1;
+}
+
 function clearTimers() {
   if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
   if (victoryTimer) { clearTimeout(victoryTimer); victoryTimer = null; }
   if (stopVictoryCanvas) { stopVictoryCanvas(); stopVictoryCanvas = null; }
+  stopTurnTimer();
   cancelLongPress();
 }
 
@@ -433,18 +471,78 @@ function getElementCenter(selector) {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, rect: r };
 }
 
-function flushEngineEvents() {
+/**
+ * Snapshots screen centers of every minion & hero BEFORE state mutations/re-renders,
+ * so attack lunges, slash beams, and death shatters spawn at exact pre-death coordinates.
+ */
+function captureBoardCoords() {
+  const coords = { minions: {}, heroes: {} };
+  if (!stageHost) return coords;
+  stageHost.querySelectorAll("[data-minion-uid]").forEach((el) => {
+    const uid = el.getAttribute("data-minion-uid");
+    const r = el.getBoundingClientRect();
+    coords.minions[uid] = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  stageHost.querySelectorAll("[data-hero-side]").forEach((el) => {
+    const side = el.getAttribute("data-hero-side");
+    const r = el.getBoundingClientRect();
+    coords.heroes[side] = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  return coords;
+}
+
+function flushEngineEvents(preCoords = null) {
   if (!state) return;
   const events = drainEvents(state);
   if (!events.length) return;
 
+  const hasAttackEvent = events.some((e) => e.kind === "attack");
+  const fxOn = meta.settings.fxEnabled !== false;
+
   for (const ev of events) {
     if (ev.kind === "summon") {
       playSfx("slam");
-      requestAnimationFrame(() => {
-        const pt = getElementCenter(`[data-minion-uid="${ev.uid}"]`);
-        if (pt) spawnShockwave(fxLayer, pt.x, pt.y, ev.side === "player" ? "gold" : "crimson");
-      });
+      if (fxOn) {
+        requestAnimationFrame(() => {
+          const pt = getElementCenter(`[data-minion-uid="${ev.uid}"]`);
+          if (pt) spawnShockwave(fxLayer, pt.x, pt.y, ev.side === "player" ? "gold" : "crimson");
+        });
+      }
+    } else if (ev.kind === "attack") {
+      const isHeavy = (ev.amount || 0) >= 4;
+      playSfx(ev.targetTaunt ? "attack-shield" : isHeavy ? "attack-heavy" : "attack-light");
+      if (fxOn) {
+        triggerShake(stageHost, isHeavy ? "heavy" : "normal");
+        requestAnimationFrame(() => {
+          const src = preCoords?.minions?.[ev.attackerUid]
+            || getElementCenter(`[data-minion-uid="${ev.attackerUid}"]`)
+            || { x: window.innerWidth * 0.5, y: ev.side === "player" ? window.innerHeight * 0.62 : window.innerHeight * 0.34 };
+          const dst = ev.targetType === "hero"
+            ? (preCoords?.heroes?.[ev.targetSide] || getElementCenter(`[data-hero-side="${ev.targetSide}"]`) || { x: window.innerWidth * 0.5, y: ev.targetSide === "enemy" ? window.innerHeight * 0.14 : window.innerHeight * 0.84 })
+            : (preCoords?.minions?.[ev.targetUid] || getElementCenter(`[data-minion-uid="${ev.targetUid}"]`) || { x: window.innerWidth * 0.5, y: window.innerHeight * 0.44 });
+
+          // Physical lunge on surviving attacker token
+          const atkEl = stageHost?.querySelector(`[data-minion-uid="${ev.attackerUid}"]`);
+          if (atkEl) animateMinionLunge(atkEl, dst.x - src.x, dst.y - src.y);
+
+          // Directional faction blade/lightning/tide slash + hit sparks
+          spawnAttackSlash(fxLayer, src.x, src.y, dst.x, dst.y, ev.attackerFaction || "olympus", isHeavy);
+          if (ev.targetTaunt) {
+            spawnShieldDeflect(fxLayer, dst.x, dst.y);
+          }
+          // Brief white impact recoil on target
+          const targetSel = ev.targetType === "hero"
+            ? `[data-hero-side="${ev.targetSide}"]`
+            : `[data-minion-uid="${ev.targetUid}"]`;
+          const targetEl = stageHost?.querySelector(targetSel);
+          if (targetEl) {
+            targetEl.classList.remove("is-hit-flash");
+            void targetEl.offsetWidth;
+            targetEl.classList.add("is-hit-flash");
+            setTimeout(() => targetEl.classList.remove("is-hit-flash"), 260);
+          }
+        });
+      }
     } else if (ev.kind === "skill") {
       playSfx("skill");
       if (ev.skillName) {
@@ -454,8 +552,10 @@ function flushEngineEvents() {
         });
       }
     } else if (ev.kind === "damage") {
-      playSfx(ev.amount >= 4 ? "heavy" : "slash");
-      triggerShake(stageHost, ev.amount >= 5 ? "heavy" : "normal");
+      if (!hasAttackEvent) {
+        playSfx(ev.amount >= 4 ? "attack-heavy" : "attack-light");
+        if (fxOn) triggerShake(stageHost, ev.amount >= 5 ? "heavy" : "normal");
+      }
       requestAnimationFrame(() => {
         const sel = ev.targetType === "hero"
           ? `[data-hero-side="${ev.side}"]`
@@ -463,10 +563,20 @@ function flushEngineEvents() {
         const fallback = ev.side === "enemy"
           ? { x: window.innerWidth * 0.5, y: window.innerHeight * 0.34 }
           : { x: window.innerWidth * 0.5, y: window.innerHeight * 0.62 };
-        const pt = getElementCenter(sel) || fallback;
+        const pt = (ev.targetType === "hero" ? preCoords?.heroes?.[ev.side] : preCoords?.minions?.[ev.uid])
+          || getElementCenter(sel)
+          || fallback;
         spawnFloater(fxLayer, pt.x, pt.y - 10, `-${ev.amount}`, "damage");
-        spawnShockwave(fxLayer, pt.x, pt.y, "crimson");
+        if (fxOn && !hasAttackEvent) spawnShockwave(fxLayer, pt.x, pt.y, "crimson");
       });
+    } else if (ev.kind === "death") {
+      playSfx("death-shatter");
+      if (fxOn) {
+        requestAnimationFrame(() => {
+          const pt = preCoords?.minions?.[ev.uid];
+          if (pt) spawnDeathBurst(fxLayer, pt.x, pt.y, ev.faction || "olympus");
+        });
+      }
     } else if (ev.kind === "heal") {
       playSfx("heal");
       requestAnimationFrame(() => {
@@ -496,6 +606,7 @@ function triggerVictorySequence(winner) {
   closeInspector();
   pending = null;
   clearDragVisuals();
+  setBgmScene("silent");
 
   // Persist match stats & MVP into Player Profile
   recordDuelResult(meta, state, activePlayerDeckName);
@@ -516,25 +627,130 @@ function triggerVictorySequence(winner) {
     }
   }
 
-  // Phase 2 & 3: Reveal full-screen Canvas celebration + MVP 3D Foil Card
+  // Phase 2 & 3: Reveal full-screen Canvas celebration + 4.5s Grand Orchestral Fanfare + 3D Foil MVP
   victoryTimer = setTimeout(() => {
     victoryOverlayVisible = true;
-    playSfx(winner === "player" ? "fanfare" : "boss-hit");
+    playSfx(winner === "player" ? "victory-fanfare" : "defeat-elegy");
     render();
-  }, meta.settings.fxEnabled ? 880 : 320);
+  }, meta.settings.fxEnabled ? 860 : 300);
+}
+
+// --- Per-Round 45s Countdown Timer & Last-15s Burning Fuse ("Rope") ---
+
+function updateTurnTimerDom() {
+  if (!stageHost) return;
+  const total = Math.max(1, turnClock.total);
+  const rem = Math.max(0, turnClock.remaining);
+  const ratio = rem / total;
+  const ceilSec = Math.ceil(rem);
+  const isWarning = turnClock.warningAt > 0 && rem <= turnClock.warningAt && rem > 0;
+
+  const arc = stageHost.querySelector(".et-timer-arc");
+  if (arc) {
+    const circumference = 251.33; // 2 * PI * 40
+    arc.style.strokeDashoffset = `${(circumference * (1 - ratio)).toFixed(2)}`;
+    arc.classList.toggle("is-urgent", isWarning);
+  }
+  const numEl = stageHost.querySelector(".et-timer-num");
+  if (numEl) {
+    numEl.textContent = `${ceilSec}s`;
+    numEl.classList.toggle("is-urgent", isWarning);
+  }
+  const rope = stageHost.querySelector(".turn-rope-bar");
+  if (rope) {
+    rope.classList.toggle("is-burning", isWarning);
+    const fill = rope.querySelector(".turn-rope-fill");
+    if (fill && isWarning) {
+      const ropePct = Math.max(0, Math.min(100, (rem / Math.max(1, turnClock.warningAt)) * 100));
+      fill.style.width = `${ropePct.toFixed(1)}%`;
+    }
+  }
+}
+
+function performEndTurn(isAutoTimeout = false) {
+  if (!state || state.winner || state.phase !== "play" || state.active !== "player") return;
+  stopTurnTimer();
+  pending = null;
+  closeInspector();
+  clearDragVisuals();
+  if (isAutoTimeout) {
+    toastText = "回合倒數結束，自動切換回合！";
+  }
+  const pre = captureBoardCoords();
+  endTurn(state);
+  playSfx("card");
+  render();
+  flushEngineEvents(pre);
+  if (onlineRoom) {
+    syncOnlineStateAfterAction();
+  } else {
+    scheduleAiTurn();
+  }
+}
+
+function syncTurnTimer() {
+  const configured = Number(meta.settings.turnTimerSeconds ?? 45);
+  const activePlayerTurn = screen === "duel"
+    && state
+    && state.phase === "play"
+    && !state.winner
+    && state.active === "player"
+    && configured > 0;
+
+  if (!activePlayerTurn) {
+    stopTurnTimer();
+    return;
+  }
+
+  const key = `${state.turn}:${state.active}:${configured}`;
+  if (turnClock.turnKey !== key) {
+    stopTurnTimer();
+    turnClock.total = configured;
+    turnClock.remaining = configured;
+    turnClock.warningAt = getTurnTimerWarningThreshold(configured);
+    turnClock.turnKey = key;
+    turnClock.lastTickSec = Math.ceil(configured);
+    const startedAt = performance.now();
+
+    turnClock.intervalId = setInterval(() => {
+      if (!state || state.winner || state.phase !== "play" || state.active !== "player" || screen !== "duel") {
+        stopTurnTimer();
+        return;
+      }
+      const elapsed = (performance.now() - startedAt) / 1000;
+      turnClock.remaining = Math.max(0, turnClock.total - elapsed);
+      const secInt = Math.ceil(turnClock.remaining);
+
+      if (secInt !== turnClock.lastTickSec && secInt > 0) {
+        turnClock.lastTickSec = secInt;
+        if (secInt <= 5) {
+          playSfx("rope-urgent");
+        } else if (secInt <= turnClock.warningAt) {
+          playSfx("rope-tick");
+        }
+      }
+      updateTurnTimerDom();
+
+      if (turnClock.remaining <= 0) {
+        performEndTurn(true);
+      }
+    }, 120);
+  }
+  updateTurnTimerDom();
 }
 
 function scheduleAiTurn() {
   if (onlineRoom) return;
   if (!state || state.winner || state.active !== "enemy") return;
   if (aiTimer) clearTimeout(aiTimer);
-  const delay = meta.settings.battleSpeed === "fast" ? 340 : 720;
+  const delay = meta.settings.battleSpeed === "fast" ? 360 : 760;
   aiTimer = setTimeout(() => {
     aiTimer = null;
     if (onlineRoom || !state || state.winner || state.active !== "enemy") return;
+    const pre = captureBoardCoords();
     const res = stepDuelAi(state, "enemy");
     render();
-    flushEngineEvents();
+    flushEngineEvents(pre);
     if (!state.winner && state.active === "enemy" && !res.done) {
       scheduleAiTurn();
     }
@@ -916,6 +1132,12 @@ function renderDuelTable() {
             ? enemy.board.map((m) => renderMinionToken(m, "enemy", targets))
             : [h("span", { class: "lane-watermark" }, [`${enemy.name} 陣線`])]),
 
+          h("div", { class: "turn-rope-bar", "aria-hidden": "true" }, [
+            h("div", { class: "turn-rope-fill" }, [
+              h("span", { class: "turn-rope-ember" }),
+            ]),
+          ]),
+
           h("div", { class: `battle-callout${statusPrompt ? " is-visible" : ""}` }, [statusPrompt || ""]),
 
           h("section", { class: "minion-lane is-player-lane", "data-drop-lane": "player" }, player.board.length
@@ -943,18 +1165,33 @@ function renderDuelTable() {
         ]),
       ]),
 
-      // Right Rail: Physical Decks & Sleek Metallic End Turn Ring
+      // Right Rail: Physical Decks & Sleek Metallic End Turn Ring with 45s Countdown Arc
       h("aside", { class: "right-rail" }, [
         renderDeckStack(enemy, "敵方牌庫"),
-        h("button", {
-          type: "button",
-          class: `end-turn-medallion${endTurnHighlight ? " is-ready-end" : ""}${!isMyTurn ? " is-enemy-turn" : ""}`,
-          "data-action": "end-turn",
-          disabled: !isMyTurn ? "disabled" : null,
-        }, [
-          h("span", { class: "et-main" }, [isMyTurn ? "結束回合" : "敵方回合"]),
-          h("span", { class: "et-sub" }, [isMyTurn ? (endTurnHighlight ? "READY" : "END TURN") : "WAIT"]),
-        ]),
+        (() => {
+          const timerSecs = Number(meta.settings.turnTimerSeconds ?? 45);
+          const showTimer = isMyTurn && timerSecs > 0;
+          const ringSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          ringSvg.setAttribute("class", "et-timer-ring");
+          ringSvg.setAttribute("viewBox", "0 0 92 92");
+          ringSvg.setAttribute("aria-hidden", "true");
+          ringSvg.innerHTML = `
+            <circle class="et-timer-track" cx="46" cy="46" r="40" />
+            <circle class="et-timer-arc" cx="46" cy="46" r="40" stroke-dasharray="251.33" stroke-dashoffset="0" />
+          `;
+          return h("button", {
+            type: "button",
+            class: `end-turn-medallion${endTurnHighlight ? " is-ready-end" : ""}${!isMyTurn ? " is-enemy-turn" : ""}`,
+            "data-action": "end-turn",
+            disabled: !isMyTurn ? "disabled" : null,
+          }, [
+            showTimer ? ringSvg : null,
+            h("span", { class: "et-main" }, [isMyTurn ? "結束回合" : "敵方回合"]),
+            showTimer
+              ? h("span", { class: "et-timer-num" }, [`${Math.ceil(turnClock.remaining || timerSecs)}s`])
+              : h("span", { class: "et-sub" }, [isMyTurn ? (endTurnHighlight ? "READY" : "END TURN") : "WAIT"]),
+          ]);
+        })(),
         renderDeckStack(player, "我方牌庫"),
       ]),
     ]),
@@ -973,8 +1210,10 @@ function render() {
   }
   stageHost.innerHTML = "";
   if (screen === "duel" && state) {
+    setBgmScene(state.winner ? "silent" : "battle");
     stageHost.appendChild(renderDuelTable());
   } else {
+    setBgmScene("lobby");
     stageHost.appendChild(renderMetaHub({
       meta,
       screen,
@@ -984,6 +1223,8 @@ function render() {
       onlineStatus: getOnlineStatus(),
     }));
   }
+
+  syncTurnTimer();
 
   if (screen === "duel" && state?.winner && victoryOverlayVisible) {
     const canvas = stageHost.querySelector(".victory-canvas");
@@ -1245,10 +1486,11 @@ function handlePointerEnd(ev) {
     clearDragVisuals();
 
     if (need && directTarget) {
+      const pre = captureBoardCoords();
       const res = playCard(state, "player", session.index, directTarget, session.insertIndex);
       if (res.ok) {
         render();
-        flushEngineEvents();
+        flushEngineEvents(pre);
         syncOnlineStateAfterAction();
       }
     } else if (need && overBoard) {
@@ -1256,10 +1498,11 @@ function handlePointerEnd(ev) {
       showToast(`請點選「${def.skillName || def.name}」的發光目標`);
       render();
     } else if (!need && overBoard) {
+      const pre = captureBoardCoords();
       const res = playCard(state, "player", session.index, null, session.insertIndex);
       if (res.ok) {
         render();
-        flushEngineEvents();
+        flushEngineEvents(pre);
         syncOnlineStateAfterAction();
       } else {
         showToast("目前無法放置此牌");
@@ -1274,10 +1517,11 @@ function handlePointerEnd(ev) {
     clearDragVisuals();
 
     if (target) {
+      const pre = captureBoardCoords();
       const res = attackWithMinion(state, "player", session.uid, target);
       if (res.ok) {
         render();
-        flushEngineEvents();
+        flushEngineEvents(pre);
         syncOnlineStateAfterAction();
       } else {
         showToast("敵方有【守護】隨從，必須優先擊破！");
@@ -1296,9 +1540,14 @@ window.addEventListener("pointercancel", () => {
   clearDragVisuals();
 });
 
+// Auto-unlock orchestral Web Audio & BGM on the very first user gesture
+window.addEventListener("pointerdown", () => unlockAudioOnGesture(), { passive: true });
+window.addEventListener("keydown", () => unlockAudioOnGesture(), { passive: true });
+
 // --- Click Interactions & Accessibility Fallback ---
 
 root.addEventListener("click", (ev) => {
+  unlockAudioOnGesture();
   if (suppressNextClick) {
     suppressNextClick = false;
     return;
@@ -1739,29 +1988,12 @@ root.addEventListener("click", (ev) => {
     showMetaToast("已清除 Firebase 設定並切回單機模式");
     return;
   }
-  if (action === "setting-mute") {
-    const val = actionEl.getAttribute("data-val") === "true";
-    meta.settings.muted = setMuted(val);
-    saveMeta(meta);
-    render();
+  if (action === "test-attack-sfx") {
+    playSfx("attack-heavy");
     return;
   }
-  if (action === "test-sfx") {
-    playSfx("skill");
-    return;
-  }
-  if (action === "setting-speed") {
-    meta.settings.battleSpeed = actionEl.getAttribute("data-val") === "fast" ? "fast" : "normal";
-    saveMeta(meta);
-    playSfx("card");
-    render();
-    return;
-  }
-  if (action === "setting-fx") {
-    meta.settings.fxEnabled = actionEl.getAttribute("data-val") !== "false";
-    saveMeta(meta);
-    playSfx("card");
-    render();
+  if (action === "test-victory-sfx") {
+    playSfx("victory-fanfare");
     return;
   }
   if (action === "reset-all-meta") {
@@ -1774,6 +2006,8 @@ root.addEventListener("click", (ev) => {
     saveMeta(meta);
     setMuted(meta.settings.muted);
     setVolume(meta.settings.sfxVolume / 100);
+    setBgmEnabled(meta.settings.bgmEnabled !== false);
+    setBgmVolume((meta.settings.bgmVolume ?? 48) / 100);
     hubUi.editingDeckId = meta.selectedDeckId;
     hubUi.confirmReset = false;
     playSfx("break");
@@ -1801,18 +2035,7 @@ root.addEventListener("click", (ev) => {
   if (state.phase !== "play" || state.active !== "player" || state.winner) return;
 
   if (action === "end-turn") {
-    pending = null;
-    closeInspector();
-    clearDragVisuals();
-    endTurn(state);
-    playSfx("card");
-    render();
-    flushEngineEvents();
-    if (onlineRoom) {
-      syncOnlineStateAfterAction();
-    } else {
-      scheduleAiTurn();
-    }
+    performEndTurn(false);
     return;
   }
 
@@ -1827,23 +2050,25 @@ root.addEventListener("click", (ev) => {
     const valid = activeTargets();
     if (isTargetMatch(valid, target.side, target.type, target.uid)) {
       if (pending.kind === "card-target") {
+        const pre = captureBoardCoords();
         const res = playCard(state, "player", pending.index, target, pending.insertIndex ?? null);
         pending = null;
         aimSvg.innerHTML = "";
         if (res.ok) {
           render();
-          flushEngineEvents();
+          flushEngineEvents(pre);
           syncOnlineStateAfterAction();
         }
         return;
       }
       if (pending.kind === "minion-attack") {
+        const pre = captureBoardCoords();
         const res = attackWithMinion(state, "player", pending.uid, target);
         pending = null;
         aimSvg.innerHTML = "";
         if (res.ok) {
           render();
-          flushEngineEvents();
+          flushEngineEvents(pre);
           syncOnlineStateAfterAction();
         }
         return;
@@ -1873,10 +2098,11 @@ root.addEventListener("click", (ev) => {
       return;
     }
     pending = null;
+    const pre = captureBoardCoords();
     const res = playCard(state, "player", idx);
     if (res.ok) {
       render();
-      flushEngineEvents();
+      flushEngineEvents(pre);
       syncOnlineStateAfterAction();
     }
     return;
@@ -1904,7 +2130,90 @@ root.addEventListener("click", (ev) => {
   }
 });
 
-// Live Inputs (Deck Name & Volume Slider)
+// Unified Luxury Pull-Down Menu (`<select data-select="...">`) Change Handler
+root.addEventListener("change", (ev) => {
+  unlockAudioOnGesture();
+  const sel = ev.target?.closest?.("select[data-select]");
+  if (!sel) return;
+  const kind = sel.getAttribute("data-select");
+  const val = sel.value;
+
+  if (kind === "showcase-leader") {
+    meta.profile.showcaseLeader = val || "athena";
+    hubUi.quoteIndex = 0;
+    saveMeta(meta);
+    playSfx("card");
+    render();
+  } else if (kind === "home-player-deck") {
+    meta.selectedDeckId = val;
+    saveMeta(meta);
+    playSfx("card");
+    render();
+  } else if (kind === "home-enemy-deck") {
+    meta.selectedEnemyPresetId = val;
+    saveMeta(meta);
+    playSfx("card");
+    render();
+  } else if (kind === "deck-faction") {
+    hubUi.deckFaction = val || "all";
+    render();
+  } else if (kind === "deck-cost") {
+    hubUi.deckCost = val || "all";
+    render();
+  } else if (kind === "edit-deck") {
+    hubUi.editingDeckId = val;
+    hubUi.showImportBox = false;
+    playSfx("card");
+    render();
+  } else if (kind === "deck-leader") {
+    const deck = getDeckById(meta, hubUi.editingDeckId);
+    if (deck && !deck.preset) {
+      deck.leaderId = val || "athena";
+      saveMeta(meta);
+      playSfx("card");
+      render();
+    }
+  } else if (kind === "codex-filter") {
+    hubUi.codexFilter = val || "all";
+    render();
+  } else if (kind === "avatar-leader") {
+    meta.profile.avatarLeader = val || "athena";
+    saveMeta(meta);
+    if (getOnlineStatus().connected) connectFirebaseOnline(meta.profile, meta.selectedDeckId);
+    playSfx("card");
+    render();
+  } else if (kind === "player-title") {
+    meta.profile.title = val || meta.profile.title;
+    saveMeta(meta);
+    if (getOnlineStatus().connected) connectFirebaseOnline(meta.profile, meta.selectedDeckId);
+    playSfx("card");
+    render();
+  } else if (kind === "setting-bgm-enabled") {
+    const enabled = val !== "false";
+    meta.settings.bgmEnabled = setBgmEnabled(enabled);
+    saveMeta(meta);
+    playSfx("card");
+    render();
+  } else if (kind === "setting-turn-timer") {
+    const secs = Math.max(0, Number(val) || 0);
+    meta.settings.turnTimerSeconds = secs;
+    saveMeta(meta);
+    playSfx("card");
+    showMetaToast(secs > 0 ? `已設定每回合倒數 ${secs} 秒` : "已切換為單機不限時練習模式");
+  } else if (kind === "setting-speed") {
+    meta.settings.battleSpeed = val === "fast" ? "fast" : "normal";
+    saveMeta(meta);
+    playSfx("card");
+    render();
+  } else if (kind === "setting-fx") {
+    meta.settings.fxEnabled = val !== "false";
+    saveMeta(meta);
+    playSfx("card");
+    render();
+  }
+});
+
+// Live Inputs (Deck Name, SFX & BGM Volume Sliders)
 root.addEventListener("input", (ev) => {
   const kind = ev.target?.getAttribute?.("data-input");
   if (kind === "deck-name") {
@@ -1912,15 +2221,20 @@ root.addEventListener("input", (ev) => {
     if (deck && !deck.preset) {
       deck.name = String(ev.target.value || "").slice(0, 18) || "自訂牌組";
       saveMeta(meta);
-      const pill = root.querySelector(`[data-action="select-edit-deck"][data-deck-id="${deck.id}"] span`);
-      if (pill) pill.textContent = deck.name;
     }
   } else if (kind === "sfx-volume") {
     const val = Math.max(0, Math.min(100, Number(ev.target.value) || 0));
     meta.settings.sfxVolume = val;
     setVolume(val / 100);
     saveMeta(meta);
-    const lbl = root.querySelector(".vol-val");
+    const lbl = root.querySelector(".is-sfx-val");
+    if (lbl) lbl.textContent = `${val}%`;
+  } else if (kind === "bgm-volume") {
+    const val = Math.max(0, Math.min(100, Number(ev.target.value) || 0));
+    meta.settings.bgmVolume = val;
+    setBgmVolume(val / 100);
+    saveMeta(meta);
+    const lbl = root.querySelector(".is-bgm-val");
     if (lbl) lbl.textContent = `${val}%`;
   }
 });

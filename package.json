@@ -1,13 +1,9 @@
 {
-  "name": "kinboard",
+  "name": "kinboard-duel",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 47321 --bind 0.0.0.0",
-    "build:heroes": "python3 tools/build-heroes.py",
     "test": "node --test"
-  },
-  "devDependencies": {
-    "three": "^0.170.0"
   }
 }

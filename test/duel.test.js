@@ -240,4 +240,29 @@ test("online PvP serialization, perspective swap, room code, and Firebase config
   assert.equal(loadFirebaseConfig(fakeStorage), null);
 });
 
+test("attack and death events carry faction, amount, and targetTaunt metadata for combat VFX and Foley SFX", () => {
+  const s = createDuelState({ playerLeader: "poseidon", enemyLeader: "hades", seed: 707 });
+  confirmMulligan(s, []);
+  s.player.board = [
+    { uid: "p-att", cardId: "kraken-leviathan", name: "深淵海皇巨獸克拉肯", art: DUEL_CARDS["kraken-leviathan"].art, faction: "ocean", cost: 6, atk: 6, baseAtk: 6, hp: 7, maxHp: 7, taunt: true, summoningSick: false, attacked: false },
+  ];
+  s.enemy.board = [
+    { uid: "e-def", cardId: "cerberus-pup", name: "地獄三頭犬幼獸", art: DUEL_CARDS["cerberus-pup"].art, faction: "underworld", cost: 3, atk: 3, baseAtk: 3, hp: 4, maxHp: 4, taunt: true, summoningSick: false, attacked: false },
+  ];
+  drainEvents(s);
+  const res = attackWithMinion(s, "player", "p-att", { side: "enemy", type: "minion", uid: "e-def" });
+  assert.equal(res.ok, true);
+  const evts = drainEvents(s);
+  const atk = evts.find((e) => e.kind === "attack");
+  const death = evts.find((e) => e.kind === "death");
+  assert.ok(atk);
+  assert.equal(atk.attackerFaction, "ocean");
+  assert.equal(atk.amount, 6);
+  assert.equal(atk.targetTaunt, true);
+  assert.ok(death);
+  assert.equal(death.uid, "e-def");
+  assert.equal(death.faction, "underworld");
+});
+
+
 
