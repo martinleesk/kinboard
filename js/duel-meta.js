@@ -127,6 +127,19 @@ function generateUid(seedNum = null) {
   return `KB-${n}-${tag}`;
 }
 
+export const TURN_TIMER_OPTIONS = [
+  { value: 45, label: "標準對戰 · 每回合 45 秒（最後 15 秒燒繩）" },
+  { value: 30, label: "極速對決 · 每回合 30 秒（最後 12 秒燒繩）" },
+  { value: 60, label: "從容思考 · 每回合 60 秒（最後 15 秒燒繩）" },
+  { value: 0, label: "單機練習 · 不限時" },
+];
+
+export function getTurnTimerWarningThreshold(totalSeconds) {
+  const secs = Number(totalSeconds) || 0;
+  if (secs <= 0) return 0;
+  return Math.min(15, Math.max(8, Math.floor(secs * 0.4)));
+}
+
 export function createDefaultMeta(seedNum = null) {
   return {
     version: 2,
@@ -155,6 +168,9 @@ export function createDefaultMeta(seedNum = null) {
     settings: {
       muted: false,
       sfxVolume: 85,
+      bgmEnabled: true,
+      bgmVolume: 48,
+      turnTimerSeconds: 45, // 45 | 30 | 60 | 0
       battleSpeed: "normal", // "normal" | "fast"
       fxEnabled: true,
       portraitPrompt: true,
