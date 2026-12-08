@@ -264,5 +264,33 @@ test("attack and death events carry faction, amount, and targetTaunt metadata fo
   assert.equal(death.faction, "underworld");
 });
 
+test("all leaders and cards reference existing JPEG art on disk, and all 4 leaders + 10 Olympus units have 100% unique art", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const { DUEL_LEADER_LIST } = await import("../js/duel-cards.js");
+  const rootDir = path.resolve(import.meta.dirname, "..");
+
+  const leaderArts = new Set();
+  for (const leader of DUEL_LEADER_LIST) {
+    const abs = path.resolve(rootDir, leader.art);
+    assert.ok(fs.existsSync(abs), `Missing leader art: ${leader.art}`);
+    assert.ok(fs.statSync(abs).size > 10000, `Leader art too small: ${leader.art}`);
+    leaderArts.add(leader.art);
+  }
+  assert.equal(leaderArts.size, 4, "All 4 leaders must have unique art");
+
+  const olympusArts = new Set();
+  for (const card of Object.values(DUEL_CARDS)) {
+    const abs = path.resolve(rootDir, card.art);
+    assert.ok(fs.existsSync(abs), `Missing card art: ${card.art}`);
+    assert.ok(fs.statSync(abs).size > 10000, `Card art too small: ${card.art}`);
+    if (card.faction === "olympus" && !card.token) {
+      olympusArts.add(card.art);
+    }
+  }
+  assert.equal(olympusArts.size, 10, "All 10 Olympus collectible units must have 100% unique art");
+});
+
+
 
 
