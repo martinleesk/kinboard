@@ -762,7 +762,7 @@ function scheduleAiTurn() {
 function renderHandCard(card, { index, playable, selected, mulliganSwap, isGhost = false }) {
   const isCoin = card.type === "coin";
   return h("div", {
-    class: `lux-card${playable ? " is-playable" : ""}${selected ? " is-selected" : ""}${mulliganSwap ? " is-swap" : ""}${card.taunt ? " is-taunt-card" : ""}${card.legendary ? " is-legendary" : ""}${isGhost ? " is-drag-ghost" : ""}`,
+    class: `lux-card is-faction-${card.faction || "neutral"}${playable ? " is-playable" : ""}${selected ? " is-selected" : ""}${mulliganSwap ? " is-swap" : ""}${card.taunt ? " is-taunt-card" : ""}${card.legendary ? " is-legendary" : ""}${isGhost ? " is-drag-ghost" : ""}`,
     "data-hand-index": index,
     "data-card-id": card.id,
     "data-inspect-card": isGhost ? null : card.id,
@@ -770,6 +770,7 @@ function renderHandCard(card, { index, playable, selected, mulliganSwap, isGhost
     role: isGhost ? null : "button",
     tabindex: isGhost ? null : (playable || state?.phase === "mulligan" ? "0" : "-1"),
   }, [
+    card.legendary ? h("span", { class: "lux-legend-crown", "aria-hidden": "true" }) : null,
     // 100% Full-Bleed Character Art
     h("div", { class: "lux-card-art" }, [
       h("img", { src: card.art, alt: card.name, draggable: "false" }),
@@ -814,7 +815,7 @@ function renderMinionToken(minion, sideKey, targets) {
   const targetable = isTargetMatch(targets, sideKey, "minion", minion.uid);
 
   return h("div", {
-    class: `lux-token${minion.taunt ? " has-taunt" : ""}${readyToAttack && !pending ? " is-ready" : ""}${selected ? " is-selected" : ""}${targetable ? " is-targetable" : ""}${minion.summoningSick ? " is-sick" : ""}${minion.legendary ? " is-legendary" : ""}`,
+    class: `lux-token is-faction-${minion.faction || "neutral"}${minion.taunt ? " has-taunt" : ""}${readyToAttack && !pending ? " is-ready" : ""}${selected ? " is-selected" : ""}${targetable ? " is-targetable" : ""}${minion.summoningSick ? " is-sick" : ""}${minion.legendary ? " is-legendary" : ""}`,
     "data-minion-uid": minion.uid,
     "data-side": sideKey,
     "data-target-side": sideKey,
@@ -826,6 +827,7 @@ function renderMinionToken(minion, sideKey, targets) {
     role: "button",
     tabindex: readyToAttack || targetable ? "0" : "-1",
   }, [
+    minion.legendary && !minion.taunt ? h("span", { class: "lux-legend-crown is-sm", "aria-hidden": "true" }) : null,
     minion.taunt ? h("div", { class: "taunt-crown" }, [
       svgIcon("shield", "taunt-rim-ico"),
     ]) : null,

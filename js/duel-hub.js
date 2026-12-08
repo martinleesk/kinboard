@@ -331,13 +331,14 @@ function renderDeckBuilderView(meta, hubUi) {
         const inCount = check.counts[card.id] || 0;
         const maxed = inCount >= MAX_COPIES || check.count >= DECK_SIZE;
         return h("div", {
-          class: `col-card${isCustom && !maxed ? " is-addable" : ""}${inCount > 0 ? " is-in-deck" : ""}`,
+          class: `col-card is-faction-${card.faction || "neutral"}${card.legendary ? " is-legendary" : ""}${isCustom && !maxed ? " is-addable" : ""}${inCount > 0 ? " is-in-deck" : ""}`,
           "data-action": "deck-add-card",
           "data-card-id": card.id,
           "data-inspect-card": card.id,
           role: "button",
           tabindex: "0",
         }, [
+          card.legendary ? h("span", { class: "lux-legend-crown is-sm", "aria-hidden": "true" }) : null,
           h("img", { src: card.art, alt: card.name, draggable: "false" }),
           h("div", { class: "col-card-scrim" }),
           h("div", { class: "lux-cost-gem is-sm" }, [h("span", {}, [String(card.cost)])]),
@@ -537,11 +538,12 @@ function renderCodexView(hubUi) {
 
       units.length ? h("div", { class: "codex-grid" }, units.map((card) => h("button", {
         type: "button",
-        class: `col-card is-codex${card.legendary ? " is-legendary" : ""}`,
+        class: `col-card is-codex is-faction-${card.faction || "neutral"}${card.legendary ? " is-legendary" : ""}`,
         "data-action": "open-codex-inspect",
         "data-card-id": card.id,
         "data-inspect-card": card.id,
       }, [
+        card.legendary ? h("span", { class: "lux-legend-crown is-sm", "aria-hidden": "true" }) : null,
         h("img", { src: card.art, alt: card.name, draggable: "false" }),
         h("div", { class: "col-card-scrim" }),
         h("div", { class: "lux-cost-gem is-sm" }, [h("span", {}, [String(card.cost)])]),
@@ -956,7 +958,8 @@ export function renderMetaHub({ meta, screen, hubUi, isMuted, bannerMsg, onlineS
   else if (screen === "settings") content = renderSettingsView(meta, hubUi, onlineStatus);
   else content = renderHomeView(meta, hubUi);
 
-  return h("div", { class: "meta-shell" }, [
+  const sceneClass = screen === "home" ? "is-scene-home" : "is-scene-sanctuary";
+  return h("div", { class: `meta-shell ${sceneClass}` }, [
     h("div", { class: "lobby-bg" }),
     h("div", { class: "lobby-scrim" }),
     h("div", { class: "meta-container" }, [
