@@ -2778,89 +2778,151 @@ body {
 }
 
 /* ==========================================================================
-   MILESTONE 2: COMMERCIAL SCULPTED MATERIAL UI & DEDICATED SCENIC BACKGROUNDS
-   (Shadowverse: Worlds Beyond / Yu-Gi-Oh! Master Duel / Runeterra Inspired)
+   COMMERCIAL JP/KR CONSOLE-GAME UI SYSTEM (ZERO AI BOX BORDERS)
+   Inspired by Honkai: Star Rail, Shadowverse: Worlds Beyond & Wuthering Waves:
+   - True 100vw x 100dvh edge-to-edge scenic presentation (no outer framed box)
+   - Soft tonal elevation, ambient shadows & whisper-light glass edges (no 1px gold wireframes)
+   - Clean rounded card silhouettes with subtle faction bottom accents (no jagged CSS crowns)
    ========================================================================== */
 
-/* --- 1. Dedicated High-Res Per-Screen Scenic Backgrounds (No Dark-Blur Murk!) --- */
+/* --- 1. Full-Bleed Scenic Backgrounds (Edge-to-Edge Breathable Atmosphere) --- */
 .meta-shell.is-scene-home .lobby-bg {
   background-image: url("../assets/duel/bg-home-temple.jpg");
-  filter: saturate(1.06) brightness(0.92);
-  transform: scale(1.015);
+  filter: saturate(1.04) brightness(0.95);
+  transform: scale(1.01);
 }
 .meta-shell.is-scene-sanctuary .lobby-bg {
   background-image: url("../assets/duel/bg-sanctuary-archive.jpg");
-  filter: saturate(1.05) brightness(0.84);
-  transform: scale(1.015);
+  filter: saturate(1.02) brightness(0.82);
+  transform: scale(1.01);
 }
 .meta-shell.is-scene-home .lobby-scrim {
   background:
-    radial-gradient(circle at 22% 45%, rgba(255, 224, 152, 0.14), transparent 52%),
-    linear-gradient(105deg, rgba(10, 14, 24, 0.34) 0%, rgba(11, 15, 26, 0.62) 55%, rgba(9, 12, 22, 0.82) 100%);
+    radial-gradient(circle at 24% 48%, rgba(255, 224, 152, 0.12), transparent 52%),
+    linear-gradient(100deg, rgba(8, 11, 20, 0.18) 0%, rgba(9, 13, 24, 0.56) 52%, rgba(8, 11, 20, 0.82) 100%);
 }
 .meta-shell.is-scene-sanctuary .lobby-scrim {
   background:
-    radial-gradient(circle at 50% 18%, rgba(246, 206, 122, 0.16), transparent 54%),
-    linear-gradient(180deg, rgba(8, 12, 22, 0.56) 0%, rgba(7, 10, 18, 0.78) 100%);
+    radial-gradient(circle at 50% 12%, rgba(246, 206, 122, 0.12), transparent 55%),
+    linear-gradient(180deg, rgba(8, 11, 20, 0.58) 0%, rgba(7, 10, 18, 0.82) 100%);
 }
 
-/* Sculpted Marble Duel Arena Surface (Master Duel Clarity & Depth) */
 .board-surface {
   background:
-    radial-gradient(ellipse at 50% 50%, rgba(255, 240, 198, 0.12) 0%, transparent 48%),
-    linear-gradient(180deg, rgba(8, 10, 18, 0.38) 0%, rgba(8, 10, 18, 0.08) 26%, rgba(8, 10, 18, 0.06) 74%, rgba(8, 10, 18, 0.44) 100%),
+    linear-gradient(180deg, rgba(8, 10, 18, 0.42) 0%, rgba(8, 10, 18, 0.06) 24%, rgba(8, 10, 18, 0.05) 76%, rgba(8, 10, 18, 0.48) 100%),
     url("../assets/duel/bg-arena-marble.jpg") center / cover no-repeat;
 }
+.board-surface::after {
+  display: none;
+}
 
-/* --- 2. Sculpted Architectural Marble & Forged-Bronze Client Shell (Zero Flat AI Boxes!) --- */
+/* --- 2. Edge-to-Edge Borderless Client Layout (Kill Giant Outer Frame Boxes!) --- */
 .meta-container {
-  border: 2px solid rgba(226, 192, 124, 0.68);
-  background:
-    linear-gradient(165deg, rgba(22, 28, 44, 0.72) 0%, rgba(12, 16, 28, 0.84) 55%, rgba(16, 20, 34, 0.88) 100%);
-  backdrop-filter: blur(10px) saturate(1.12);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 210, 0.32),
-    inset 0 0 0 4px rgba(10, 13, 22, 0.68),
-    inset 0 0 0 5px rgba(212, 175, 106, 0.3),
-    0 32px 90px rgba(0, 0, 0, 0.88);
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: none !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  grid-template-rows: 68px 1fr;
 }
-.meta-shell.is-scene-home .meta-container {
-  background:
-    linear-gradient(100deg, rgba(16, 20, 34, 0.44) 0%, rgba(13, 17, 29, 0.76) 54%, rgba(11, 15, 26, 0.86) 100%);
+.meta-body {
+  width: 100%;
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 18px clamp(16px, 2.8vw, 36px) 24px;
 }
 
-/* Forged Antique-Bronze Header Ribbon with Carved Gold Specular Edge */
+.tabletop-viewport {
+  padding: 0;
+}
+.tabletop-frame {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* --- 3. Floating Borderless Top Navigation Ribbon --- */
 .hub-topbar {
-  background:
-    linear-gradient(180deg, rgba(28, 34, 52, 0.94) 0%, rgba(14, 18, 30, 0.96) 100%);
-  border-bottom: 1px solid rgba(232, 198, 130, 0.52);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 242, 206, 0.25),
-    0 6px 20px rgba(0, 0, 0, 0.45);
+  padding: 0 clamp(14px, 2.5vw, 32px);
+  border: none !important;
+  background: linear-gradient(180deg, rgba(8, 11, 20, 0.82) 0%, rgba(8, 11, 20, 0.36) 72%, rgba(8, 11, 20, 0) 100%) !important;
+  box-shadow: none !important;
+}
+.hub-player-chip {
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 999px;
+  padding: 4px 14px 4px 5px;
+  background: rgba(12, 16, 28, 0.62);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+.hub-player-chip:hover {
+  background: rgba(24, 30, 48, 0.76);
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+.hub-player-chip img {
+  border: none !important;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(240, 214, 156, 0.55);
+}
+
+.hub-nav-tabs {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.56);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.26);
 }
 .hub-tab {
   position: relative;
-  border-radius: 2px;
+  min-height: 40px;
+  padding: 6px 16px;
+  border: none !important;
+  border-radius: 999px;
+  color: rgba(235, 238, 248, 0.72);
+  background: transparent;
+}
+.hub-tab:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
 }
 .hub-tab.is-active {
-  background: linear-gradient(180deg, rgba(242, 208, 134, 0.24) 0%, rgba(176, 132, 58, 0.14) 100%);
-  border-color: rgba(242, 208, 134, 0.72);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 248, 220, 0.4),
-    0 4px 14px rgba(226, 184, 96, 0.2);
+  color: #15120c;
+  background: linear-gradient(135deg, #f8e6bd 0%, #e4be73 100%) !important;
+  box-shadow: 0 4px 16px rgba(232, 194, 114, 0.32) !important;
 }
 .hub-tab.is-active::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -1px;
-  width: 24px;
-  height: 3px;
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, transparent, #fff1c2, transparent);
+  display: none;
 }
 
-/* Carved Architectural Panels (Home Battle Plaque, Deck Sheet, Profile, Settings, Friends) */
+.uid-pill {
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 999px;
+  background: rgba(12, 16, 28, 0.62);
+  backdrop-filter: blur(12px);
+  color: #e6d8ba;
+}
+.uid-pill:hover {
+  background: rgba(24, 30, 48, 0.78);
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/* --- 4. Kill ALL 1px Gold Wireframe Panels & L-Brackets -> Soft Elevated Surfaces --- */
+.home-battle-card::before,
+.home-battle-card::after,
+.builder-sheet::before,
+.builder-sheet::after {
+  display: none !important;
+  content: none !important;
+}
+
 .home-battle-card,
 .builder-sheet,
 .profile-card,
@@ -2870,220 +2932,457 @@ body {
 .my-uid-card,
 .add-friend-card,
 .friend-row,
+.online-room-strip,
+.mana-curve-box,
+.cstat-tile,
+.uid-copy-box,
+.rm-row,
+.deck-row,
+.mulligan-plaque,
+.inspect-card-panel,
+.victory-mvp-col,
+.portrait-box {
+  border: 1px solid rgba(255, 255, 255, 0.085) !important;
+  border-radius: 16px;
+  background: rgba(13, 17, 29, 0.74) !important;
+  backdrop-filter: blur(18px) saturate(1.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 40px rgba(0, 0, 0, 0.38) !important;
+}
+
+.rm-row,
+.deck-row,
+.cstat-tile,
+.uid-copy-box,
+.mana-curve-box,
+.stat-cell {
+  border-radius: 12px;
+  background: rgba(22, 28, 44, 0.56) !important;
+  box-shadow: none !important;
+}
+.deck-row.is-removable:hover {
+  background: rgba(96, 28, 44, 0.55) !important;
+  border-color: rgba(255, 118, 138, 0.38) !important;
+}
 .online-room-strip {
-  position: relative;
-  border: 1px solid rgba(226, 190, 122, 0.46);
-  background:
-    linear-gradient(170deg, rgba(26, 33, 52, 0.88) 0%, rgba(13, 17, 29, 0.93) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 204, 0.2),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
-    0 12px 28px rgba(0, 0, 0, 0.48);
+  background: linear-gradient(100deg, rgba(16, 34, 48, 0.78), rgba(14, 19, 32, 0.76)) !important;
+}
+.proto-badge {
+  border: none !important;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: rgba(20, 34, 56, 0.78);
+  color: #a9e2ff;
+}
+.proto-badge.is-online {
+  background: rgba(16, 56, 42, 0.82);
+  color: #98f5cb;
 }
 
-/* Embossed Champagne-Gold Corner Filigree Brackets on Key Feature Plaques */
-.home-battle-card::before,
-.home-battle-card::after,
-.builder-sheet::before,
-.builder-sheet::after {
-  content: "";
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-  border-color: rgba(247, 217, 148, 0.88);
-  border-style: solid;
+/* Home Showcase Character Poster: Clean Floating Soft-Shadow Art (NO Gold Border!) */
+.showcase-figure {
+  border: none !important;
+  border-radius: 20px;
+  background: transparent;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
 }
-.home-battle-card::before,
-.builder-sheet::before {
-  top: -1px;
-  left: -1px;
-  border-width: 2px 0 0 2px;
+.showcase-rim {
+  background: linear-gradient(180deg, transparent 52%, rgba(8, 11, 20, 0.88) 92%, rgba(8, 11, 20, 0.96) 100%);
 }
-.home-battle-card::after,
-.builder-sheet::after {
-  bottom: -1px;
-  right: -1px;
-  border-width: 0 2px 2px 0;
+.showcase-quote-box {
+  border: none !important;
+  border-radius: 14px;
+  background: rgba(10, 14, 24, 0.58) !important;
+  backdrop-filter: blur(12px);
+  padding: 12px 16px;
+}
+.showcase-switcher {
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 14px;
+  background: rgba(12, 16, 28, 0.68) !important;
+  backdrop-filter: blur(14px);
 }
 
-/* Sculpted Game-Menu Feature Tiles (Warm Metallic Bevel + Hover Sweep) */
+/* Home Matchup & Feature Tiles */
+.hbc-side {
+  border: none !important;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  padding: 8px 10px;
+}
+.hbc-side img,
+.codex-leader-card img,
+.fr-avatar,
+.rm-mvp-thumb {
+  border: none !important;
+  border-radius: 10px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
 .hub-tile {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid rgba(226, 190, 122, 0.42);
-  background:
-    linear-gradient(155deg, rgba(30, 38, 60, 0.86) 0%, rgba(14, 19, 32, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 14px;
+  background: rgba(16, 21, 35, 0.72) !important;
+  backdrop-filter: blur(14px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 240, 204, 0.2),
-    0 8px 20px rgba(0, 0, 0, 0.42);
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 24px rgba(0, 0, 0, 0.3) !important;
+  transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 .hub-tile:hover {
-  border-color: #f6dc9b;
+  background: rgba(26, 33, 54, 0.84) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
   transform: translateY(-2px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 248, 224, 0.36),
-    0 12px 26px rgba(0, 0, 0, 0.56),
-    0 0 22px rgba(232, 194, 114, 0.22);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 16px 32px rgba(0, 0, 0, 0.42) !important;
 }
 
-/* Sculpted Primary Gold Seal CTA */
+/* --- 5. Clean Tactile Buttons, Inputs & Pull-Down Menus (No Sharp Gold Rectangles!) --- */
+.lux-btn,
+.icon-seal,
+.chip-btn {
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-radius: 10px;
+  background: rgba(22, 28, 44, 0.74);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+}
+.icon-seal {
+  border-radius: 50%;
+}
+.lux-btn:hover,
+.icon-seal:hover,
+.chip-btn:hover {
+  background: rgba(34, 42, 66, 0.88);
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
 .cta-seal {
-  border: 1px solid #fff0be;
-  background:
-    linear-gradient(180deg, #fae3a2 0%, #d8a64a 48%, #a97625 100%);
-  color: #171006;
-  text-shadow: 0 1px 0 rgba(255, 248, 220, 0.45);
+  border: none !important;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f8e4af 0%, #dca84e 55%, #b97f28 100%) !important;
+  color: #1a1207;
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.45);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    inset 0 -2px 0 rgba(88, 52, 12, 0.6),
-    0 10px 26px rgba(0, 0, 0, 0.55),
-    0 0 24px rgba(232, 186, 92, 0.28);
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 10px 26px rgba(208, 152, 54, 0.32) !important;
 }
 .cta-seal:hover:not(:disabled) {
-  filter: brightness(1.07);
+  filter: brightness(1.06);
+  transform: translateY(-1px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 12px 30px rgba(0, 0, 0, 0.62),
-    0 0 32px rgba(248, 212, 128, 0.48);
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 14px 32px rgba(226, 174, 74, 0.42) !important;
 }
 
-/* --- 3. Commercial Sculpted Card Frames by Faction & Rarity (Hand, Board & Codex) --- */
+.lux-select,
+.lux-input,
+.lux-textarea {
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  border-radius: 10px;
+  background: rgba(14, 19, 32, 0.84) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.lux-select:hover,
+.lux-select:focus,
+.lux-input:focus,
+.lux-textarea:focus {
+  border-color: rgba(244, 214, 148, 0.58) !important;
+  box-shadow: 0 0 0 3px rgba(244, 214, 148, 0.14);
+}
+.lux-select-wrap::after {
+  border-color: rgba(242, 224, 184, 0.82);
+}
+
+.meta-toast {
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 999px;
+  padding: 10px 24px;
+  background: rgba(14, 18, 30, 0.92);
+  backdrop-filter: blur(14px);
+}
+
+/* --- 6. Commercial Rounded Cards & Board Tokens (NO Neon Gold Wireframe / NO Jagged Crown!) --- */
+.lux-legend-crown {
+  display: none !important;
+}
+.lux-card-inner-frame,
+.token-inner-rim {
+  display: none !important;
+}
+
 .lux-card,
 .lux-token,
 .col-card {
-  --frame-hi: #f5dda0;
-  --frame-mid: #b88b3b;
-  --frame-lo: #4b3516;
-  --frame-glow: rgba(235, 198, 116, 0.42);
+  --faction-accent: #e8c374;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 12px;
+  overflow: visible;
+  box-shadow:
+    0 12px 26px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
 }
-.is-faction-olympus {
-  --frame-hi: #fff0bd;
-  --frame-mid: #d6a447;
-  --frame-lo: #5c3f14;
-  --frame-glow: rgba(246, 206, 116, 0.5);
+.is-faction-olympus { --faction-accent: #f2ca6b; }
+.is-faction-underworld { --faction-accent: #e05372; }
+.is-faction-ocean { --faction-accent: #42d4d8; }
+
+.lux-card-art,
+.token-art-wrap {
+  border-radius: 11px;
+  overflow: hidden;
 }
-.is-faction-underworld {
-  --frame-hi: #ff98ac;
-  --frame-mid: #9c304b;
-  --frame-lo: #32101d;
-  --frame-glow: rgba(226, 68, 102, 0.5);
+.col-card {
+  overflow: hidden;
 }
-.is-faction-ocean {
-  --frame-hi: #aafaf2;
-  --frame-mid: #289aa8;
-  --frame-lo: #0f3a47;
-  --frame-glow: rgba(74, 218, 224, 0.5);
+.col-card::after,
+.lux-card-art::after,
+.token-art-wrap::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--faction-accent);
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 4;
 }
 
-.lux-card {
-  border: 2px solid var(--frame-mid);
-  box-shadow:
-    inset 0 0 0 1px var(--frame-hi),
-    inset 0 -2px 6px rgba(0, 0, 0, 0.7),
-    0 14px 28px rgba(0, 0, 0, 0.72);
-}
 .lux-card.is-playable {
-  border-color: var(--frame-hi);
+  border-color: rgba(255, 240, 200, 0.52) !important;
   box-shadow:
-    inset 0 0 0 1px #ffffff88,
-    0 0 18px var(--frame-glow),
-    0 14px 28px rgba(0, 0, 0, 0.78);
+    0 0 0 2px rgba(248, 224, 162, 0.28),
+    0 14px 30px rgba(0, 0, 0, 0.65) !important;
 }
 .lux-card.is-legendary,
 .lux-token.is-legendary,
 .col-card.is-legendary {
-  border-color: #ffe99e;
+  border-color: rgba(255, 226, 146, 0.55) !important;
   box-shadow:
-    inset 0 0 0 1px #fff7d6,
-    0 0 20px rgba(255, 214, 112, 0.46),
-    0 12px 26px rgba(0, 0, 0, 0.72);
+    0 0 0 1px rgba(255, 232, 166, 0.25),
+    0 12px 28px rgba(0, 0, 0, 0.64),
+    0 0 20px rgba(246, 204, 108, 0.22) !important;
 }
 
 .lux-token {
-  border: 2px solid var(--frame-mid);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 245, 218, 0.45),
-    0 10px 22px rgba(0, 0, 0, 0.68);
+  border-radius: 14px;
 }
 .lux-token.is-ready {
-  border-color: var(--frame-hi);
+  border-color: rgba(132, 248, 206, 0.72) !important;
   box-shadow:
-    0 0 0 2px rgba(255, 242, 198, 0.55),
-    0 0 22px var(--frame-glow),
-    0 12px 26px rgba(0, 0, 0, 0.75);
+    0 0 0 2px rgba(98, 238, 186, 0.34),
+    0 12px 28px rgba(0, 0, 0, 0.65) !important;
 }
-.col-card {
-  border: 2px solid var(--frame-mid);
+.lux-token.is-targetable,
+.hero-medallion.is-targetable {
   box-shadow:
-    inset 0 0 0 1px rgba(255, 244, 212, 0.25),
-    0 10px 22px rgba(0, 0, 0, 0.55);
-}
-.col-card:hover {
-  border-color: var(--frame-hi);
-  box-shadow:
-    0 0 18px var(--frame-glow),
-    0 14px 28px rgba(0, 0, 0, 0.68);
+    0 0 0 3px rgba(255, 92, 114, 0.78),
+    0 0 28px rgba(255, 76, 102, 0.45) !important;
 }
 
-/* Sculpted Holographic Legendary Crest Crown (Top Center of Legendary SSR Cards) */
-.lux-legend-crown {
-  position: absolute;
-  top: -10px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 34px;
-  height: 15px;
-  z-index: 9;
-  pointer-events: none;
-  background: linear-gradient(180deg, #fff8d2 0%, #f0be4f 55%, #8f5c14 100%);
-  clip-path: polygon(0% 100%, 14% 22%, 34% 62%, 50% 0%, 66% 62%, 86% 22%, 100% 100%);
-  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 8px rgba(255, 216, 118, 0.75));
-}
-.lux-legend-crown.is-sm {
-  top: -8px;
-  width: 26px;
-  height: 12px;
-}
-
-/* Faceted Mana Gemstone & Forged Bronze/Ruby Attack-HP Medallions */
+/* Clean Rounded Gemstone Cost & Stat Badges */
 .lux-cost-gem {
-  background: linear-gradient(145deg, #69e1ff 0%, #1d7ed6 52%, #0c3572 100%);
-  border: 1.5px solid #d4f6ff;
-  box-shadow:
-    inset 0 1px 2px rgba(255, 255, 255, 0.75),
-    0 4px 12px rgba(10, 40, 96, 0.85);
+  border-radius: 50%;
+  transform: none !important;
+  border: 1.5px solid rgba(226, 248, 255, 0.82) !important;
+  background: radial-gradient(circle at 32% 28%, #8be8ff 0%, #2384e0 52%, #0e3878 100%) !important;
+  box-shadow: 0 4px 12px rgba(6, 28, 72, 0.75) !important;
+}
+.lux-cost-gem span {
+  transform: none !important;
+}
+.lux-crest,
+.token-stat {
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.62) !important;
 }
 .lux-crest.is-atk,
 .token-stat.is-atk {
-  background: linear-gradient(180deg, #543817 0%, #2b1a09 100%);
-  border: 1.5px solid #f0c36a;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.45), 0 3px 8px rgba(0, 0, 0, 0.75);
+  background: linear-gradient(180deg, #c9862c 0%, #6b3e0d 100%) !important;
 }
 .lux-crest.is-hp,
 .token-stat.is-hp {
-  background: linear-gradient(180deg, #6b1a2a 0%, #360b14 100%);
-  border: 1.5px solid #ff8c9e;
-  box-shadow: inset 0 1px 0 rgba(255, 214, 222, 0.45), 0 3px 8px rgba(0, 0, 0, 0.75);
+  background: linear-gradient(180deg, #c8334e 0%, #661324 100%) !important;
+}
+.lux-badge {
+  border: none !important;
+  border-radius: 50%;
+  background: rgba(12, 16, 28, 0.82);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
 }
 
-/* Carved Marble & Gold Battle HUD Medallions & Rails */
-.hero-medallion {
-  border: 1.5px solid rgba(235, 202, 134, 0.65);
-  background: linear-gradient(180deg, rgba(28, 34, 52, 0.92), rgba(12, 16, 28, 0.95));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 245, 214, 0.3),
-    0 10px 26px rgba(0, 0, 0, 0.72);
-}
+/* --- 7. Clean Floating Duel Tabletop HUD (No Boxy Grid Lines!) --- */
 .history-rail,
 .right-rail {
-  background: linear-gradient(180deg, rgba(14, 18, 30, 0.82), rgba(8, 11, 20, 0.88));
-  border-color: rgba(226, 190, 122, 0.42);
+  border: none !important;
+  background: linear-gradient(180deg, rgba(10, 14, 24, 0.56), rgba(10, 14, 24, 0.34)) !important;
+  backdrop-filter: blur(8px);
+}
+.rail-title {
+  border: none !important;
+  color: rgba(240, 224, 186, 0.72);
+}
+.history-tile {
+  border: none !important;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.52);
+}
+.hero-medallion {
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 999px;
+  padding: 4px 14px 4px 5px;
+  background: rgba(12, 16, 28, 0.78) !important;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55) !important;
+}
+.hero-portrait-frame {
+  border: none !important;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px rgba(242, 214, 154, 0.6);
+}
+.hero-hp-crest {
+  border: none !important;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #cf3450, #741527);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
 }
 .mana-tray {
-  border: 1px solid rgba(114, 216, 255, 0.42);
-  background: linear-gradient(180deg, rgba(16, 28, 48, 0.9), rgba(9, 15, 28, 0.94));
-  box-shadow: inset 0 1px 0 rgba(190, 240, 255, 0.25), 0 8px 20px rgba(0, 0, 0, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 14px;
+  background: rgba(10, 16, 30, 0.74) !important;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+}
+.deck-pile {
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 10px;
+  background: rgba(16, 22, 38, 0.76);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.48);
+}
+.turn-badge,
+.enemy-stat-pill {
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 999px;
+  background: rgba(12, 16, 28, 0.72);
+  backdrop-filter: blur(10px);
+}
+.battle-callout {
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.84);
+  backdrop-filter: blur(12px);
+}
+.end-turn-medallion {
+  border: none !important;
+  background: radial-gradient(circle at 35% 30%, #3a4668 0%, #1b2236 70%, #101524 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.24),
+    0 12px 28px rgba(0, 0, 0, 0.62);
+}
+.end-turn-medallion.is-ready-end {
+  background: radial-gradient(circle at 35% 30%, #fae3a4 0%, #cf983c 68%, #8f5f18 100%);
+  color: #1a1106;
+  box-shadow: 0 0 26px rgba(242, 198, 102, 0.55), 0 12px 26px rgba(0, 0, 0, 0.58);
 }
 
+/* Inspector & Victory Showcase Polish */
+.inspect-art-frame,
+.victory-portrait-wrap,
+.mvp-foil-card {
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+}
+.inspect-skill-block,
+.inspect-kw-block,
+.istat {
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 12px;
+  background: rgba(22, 28, 44, 0.64);
+}
+.inspect-skill-block {
+  border-left: 3px solid var(--gold) !important;
+}
+.rm-outcome {
+  border: none !important;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.rm-row.is-win .rm-outcome { background: rgba(78, 214, 155, 0.16); color: #8af0c4; }
+.rm-row.is-loss .rm-outcome { background: rgba(224, 83, 114, 0.18); color: #ff99ac; }
+.card-back-mini {
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 6px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+.lane-watermark {
+  border: none !important;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.28);
+  backdrop-filter: blur(4px);
+}
+.taunt-crown {
+  border: none !important;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f9e4ab, #d99f3c);
+  color: #181106;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.inspect-rarity-chip {
+  border: none !important;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.inspect-close-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 50%;
+  background: rgba(22, 28, 44, 0.85);
+}
+.mvp-art {
+  border-bottom: none !important;
+}
 
+/* --- 8. Responsive Compact Rules (Must follow desktop borderless overrides) --- */
+@media (max-height: 520px), (max-width: 980px) {
+  .meta-container {
+    grid-template-rows: 50px 1fr;
+  }
+  .hub-topbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .hub-nav-tabs {
+    padding: 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hub-nav-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .hub-tab {
+    min-height: 36px;
+    padding: 4px 11px;
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+  .meta-body {
+    padding: 10px 12px 14px;
+  }
+  .home-battle-card,
+  .builder-sheet,
+  .profile-card,
+  .recent-matches-box,
+  .setting-card {
+    border-radius: 12px;
+  }
+  .right-rail {
+    background: linear-gradient(180deg, rgba(10, 14, 24, 0.72), rgba(10, 14, 24, 0.88)) !important;
+  }
+}
